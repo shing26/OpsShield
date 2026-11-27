@@ -251,3 +251,12 @@ H2 主库中的一行用户记录（sub + bcrypt 口令 + tenant + auth_level + 
 
 **领域包（Domain Pack）**:
 一次部署所选的领域内容集合：manifest（id / schema / 语料默认路径 / 止损段标记 / 诊断段标记 / 诊断排除词）+ 语料根。薄切片只有语料与段名两组内容；Prompt/文案、指纹归一化、命令族不在包内（ADR-0031 草案，未评审）。两个实例：`sre`（第一个参考实现）与 `dba`（第二个参考实现）。选择口是启动期单值 `opspilot.domain`：默认 `sre`、未知即启动失败、不自动回退（同 `storage.mode` 的配置期口径）；生产路径由 `DomainRegistry` 构造器显式注入，**没有**未初始化回落 SRE 的全局单例。领域是**部署选择**，不是租户维度、不是权限维度。pack 只能收紧、不能放松安全条款，也不得定义新行为枚举。_对外_: 无对外别名。_Avoid_: 插件 jar（本形态没有可执行插件，只有内容包）、多租户模板（领域不是租户）
+
+**复盘报告（Incident Report）**:
+由**已结单事故快照**确定性渲染的 Markdown 文档（[ADR-0050](adr/0050-incident-report-case-archive.md)）：只读 query / diagnosis / timeline / closeNote，不调用 LLM、不访问网络；同一快照 + 固定时钟字节一致，落库带 SHA-256。它不是"再生成一次答案"，而是把事故单里已经发生的事实整理成可归档、可复核的文本。_对外_: 无对外别名。_Avoid_: 自动复盘（暗示自动写回知识库）、AI 总结（本报告零模型调用）
+
+**事故案例（Incident Case）**:
+一次结单周期对应的一条 append-only 记录（V14 `incident_cases`），承载复盘报告、结论摘要、结单结论与检索维度（service / errorCode / 环境）。唯一键 `(tenant, incident_id, source_closed_at)`：同一结单周期只归档一次，重开再结单才产生新案例；没有编辑/删除端点。案例是**独立表**，不是 ES/Qdrant/corpus 的一部分。_对外_: 无对外别名。_Avoid_: 知识库条目（会误导为已进入 RAG 语料）、故障工单（案例是复盘产物，不是处置单元）
+
+**案例库（Case Library）**:
+租户内案例的检索面：按关键词（title / symptom）、service、errorCode 做 SQL 匹配，或在事故详情页按 service/errorCode 查相似案例。v1 **不做向量召回**，也不跨租户共享；案例要进入 RAG 语料仍需人工/离线提升。_对外_: 无对外别名。_Avoid_: 语义检索（v1 没有）、知识回灌（未发生）

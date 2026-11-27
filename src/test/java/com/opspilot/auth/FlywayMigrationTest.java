@@ -139,6 +139,42 @@ class FlywayMigrationTest {
         }
     }
 
+    /** V14 新增独立案例库：16 列、结单周期唯一键、匹配索引，且 append-only 表真的在。 */
+    private static void assertIncidentCases(DataSource ds) throws Exception {
+        try (Connection c = ds.getConnection(); Statement st = c.createStatement()) {
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM incident_cases")) {
+                assertTrue(rs.next());
+                assertEquals(0, rs.getInt(1), "V14 必须建出空的案例库表");
+            }
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS"
+                    + " WHERE TABLE_NAME = 'INCIDENT_CASES'")) {
+                assertTrue(rs.next());
+                assertEquals(16, rs.getInt(1), "V14 案例列数必须与契约一致");
+            }
+            try (ResultSet rs = st.executeQuery("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.INDEX_COLUMNS"
+                    + " WHERE INDEX_NAME = 'UQ_INCIDENT_CASES_PERIOD' ORDER BY ORDINAL_POSITION")) {
+                java.util.List<String> columns = new java.util.ArrayList<>();
+                while (rs.next()) columns.add(rs.getString(1));
+                assertEquals(java.util.List.of("TENANT", "INCIDENT_ID", "SOURCE_CLOSED_AT"), columns,
+                        "一个结单周期一个案例的唯一键列顺序必须是 (tenant, incident_id, source_closed_at)");
+            }
+            st.execute("INSERT INTO incident_cases (case_id, tenant, incident_id, source_closed_at,"
+                    + " title, symptom, report_md, report_sha256, created_by)"
+                    + " VALUES ('case_v14', 'tenant-1', 'INC-V14-1', TIMESTAMP '2026-11-20 09:30:00',"
+                    + " 'V14', '症状', '# 报告', 'abc', 't1-alice')");
+            boolean rejected = false;
+            try {
+                st.execute("INSERT INTO incident_cases (case_id, tenant, incident_id, source_closed_at,"
+                        + " title, symptom, report_md, report_sha256, created_by)"
+                        + " VALUES ('case_v14b', 'tenant-1', 'INC-V14-1', TIMESTAMP '2026-11-20 09:30:00',"
+                        + " 'V14', '症状', '# 报告', 'abc', 't1-alice')");
+            } catch (java.sql.SQLException e) {
+                rejected = true;
+            }
+            assertTrue(rejected, "同一 (tenant, incident_id, source_closed_at) 第二次归档必须被拒");
+        }
+    }
+
     @Test
     void v6UpgradesExistingV5DataAndAddsAssignmentTable() throws Exception {
         DataSource ds = ds("v5-to-v6");
@@ -250,11 +286,17 @@ class FlywayMigrationTest {
                 assertTrue(rs.next());
                 assertEquals(1, rs.getInt(1), "空库一次跑完必须留下 V13 版本记录");
             }
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '14' AND \"success\"")) {
+                assertTrue(rs.next());
+                assertEquals(1, rs.getInt(1), "空库一次跑完必须留下 V14 版本记录");
+            }
         }
         assertEquals(4000, bodyColumnWidth(ds), "空库跑完 V1..V9 后 body 应为 VARCHAR(4000)");
         assertHistoryCursorIndex(ds);
         assertPushOutbox(ds);
         assertAlertHistoryIndex(ds);
+        assertIncidentCases(ds);
     }
 
     /** V11 库升级到 V12：只新增 outbox 表，既有事故/通知数据必须原样保留。 */

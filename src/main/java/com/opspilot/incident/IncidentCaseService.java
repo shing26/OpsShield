@@ -1,0 +1,297 @@
+package com.opspilot.incident;
+
+import com.opspilot.auth.UserContext;
+import com.opspilot.metrics.AuditService;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * 复盘报告 → 案例库（契约 plans/incident-report-case-accept.md）。
+ *
+ * <p>三条边界写在这一层而不是 UI 上：
+ * <ul>
+ *   <li>只归档「已结单 + 非拒答 + 有结论 + 有引用 + 有结单结论」的事故；</li>
+ *   <li>案例是独立表，不写 corpus / ES / Qdrant；</li>
+ *   <li>append-only + 一个结单周期一个案例，重复归档返回既有 caseId。</li>
+ * </ul>
+ */
+@Service
+public class IncidentCaseService {
+
+    private static final int MAX_TITLE = 200;
+    private static final int MAX_TAGS = 10;
+    private static final int MAX_TAG_LENGTH = 32;
+    private static final int MAX_QUERY = 200;
+    private static final int DEFAULT_LIST_LIMIT = 20;
+    private static final int MAX_LIST_LIMIT = 50;
+    private static final int DEFAULT_SIMILAR_LIMIT = 5;
+    private static final int MAX_SIMILAR_LIMIT = 20;
+    private static final int ROOT_CAUSE_LIMIT = 2000;
+
+    private final IncidentStore incidents;
+    private final IncidentCaseStore cases;
+    private final IncidentReportRenderer renderer;
+    private final AuditService audit;
+    private final ObjectMapper json;
+
+    public IncidentCaseService(IncidentStore incidents, IncidentCaseStore cases,
+                               IncidentReportRenderer renderer, AuditService audit, ObjectMapper json) {
+        this.incidents = incidents;
+        this.cases = cases;
+        this.renderer = renderer;
+        this.audit = audit;
+        this.json = json;
+    }
+
+    public record Preview(String incidentId, String title, String markdown, Instant generatedAt,
+                          Instant sourceClosedAt, String archivedCaseId, String reportSha256) {
+    }
+
+    public record Archived(String caseId, String incidentId, String title, String reportSha256,
+                           Instant createdAt, boolean created) {
+    }
+
+    public Preview preview(UserContext user, String incidentId) {
+        requireReader(user);
+        Incident inc = load(user, incidentId);
+        JsonNode diagnosis = eligibleDiagnosis(inc);
+        Instant now = Instant.now();
+        String markdown = renderer.render(inc, now, diagnosis);
+        requireSize(markdown);
+        String caseId = cases.findByPeriod(user.tenantId(), inc.id(), inc.closedAt())
+                .map(IncidentCase::caseId).orElse(null);
+        return new Preview(inc.id(), inc.title(), markdown, now, inc.closedAt(), caseId,
+                renderer.sha256(markdown));
+    }
+
+    public Archived archive(UserContext user, String incidentId, String title, List<String> tags, Boolean confirm) {
+        requireReader(user);
+        Incident inc = load(user, incidentId);
+        requireManager(user, inc);
+        if (!Boolean.TRUE.equals(confirm)) {
+            audit.logIncident(user, inc.id(), "case", "invalid", "confirm != true");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "归档必须带 confirm=true");
+        }
+        JsonNode diagnosis;
+        try {
+            diagnosis = eligibleDiagnosis(inc);
+        } catch (ResponseStatusException denied) {
+            audit.logIncident(user, inc.id(), "case", "invalid", String.valueOf(denied.getReason()));
+            throw denied;
+        }
+
+        String finalTitle = normalizeTitle(title, inc);
+        String tagsJson = normalizeTags(tags);
+
+        Optional<IncidentCase> existing = cases.findByPeriod(user.tenantId(), inc.id(), inc.closedAt());
+        if (existing.isPresent()) {
+            IncidentCase c = existing.get();
+            audit.logIncident(user, inc.id(), "case", "ok", "caseId=" + c.caseId() + " (existing)");
+            return new Archived(c.caseId(), c.incidentId(), c.title(), c.reportSha256(),
+                    c.createdAt(), false);
+        }
+
+        Instant now = Instant.now();
+        String markdown = renderer.render(inc, now, diagnosis);
+        requireSize(markdown);
+        String sha = renderer.sha256(markdown);
+        IncidentCase draft = new IncidentCase(
+                "case_" + UUID.randomUUID(),
+                inc.tenant(),
+                inc.id(),
+                inc.closedAt(),
+                finalTitle,
+                nz(inc.service()),
+                nz(inc.errorCode()),
+                nz(inc.env()),
+                inc.query(),
+                rootCause(diagnosis.path("answer").asText("")),
+                nz(inc.closeNote()),
+                markdown,
+                sha,
+                tagsJson,
+                user.sub(),
+                now);
+        try {
+            cases.insert(draft);
+        } catch (DuplicateKeyException race) {
+            // 并发归档：唯一键是最终判据，回查后返回既有案例，不产生第二行。
+            IncidentCase c = cases.findByPeriod(user.tenantId(), inc.id(), inc.closedAt())
+                    .orElseThrow(() -> race);
+            audit.logIncident(user, inc.id(), "case", "ok", "caseId=" + c.caseId() + " (race)");
+            return new Archived(c.caseId(), c.incidentId(), c.title(), c.reportSha256(),
+                    c.createdAt(), false);
+        }
+        audit.logIncident(user, inc.id(), "case", "ok", "caseId=" + draft.caseId());
+        return new Archived(draft.caseId(), draft.incidentId(), draft.title(), draft.reportSha256(),
+                draft.createdAt(), true);
+    }
+
+    public List<IncidentCase.Summary> list(UserContext user, String q, String service,
+                                           String errorCode, String limit) {
+        requireReader(user);
+        int n = parseLimit(limit, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT);
+        String query = q == null ? null : q.trim();
+        if (query != null && query.length() > MAX_QUERY) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "q 超长（上限 200）");
+        }
+        return cases.search(user.tenantId(), query, service, errorCode, n);
+    }
+
+    public IncidentCase getCase(UserContext user, String caseId) {
+        requireReader(user);
+        return cases.find(user.tenantId(), caseId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "案例不存在"));
+    }
+
+    public List<IncidentCase.Summary> similar(UserContext user, String incidentId, String limit) {
+        requireReader(user);
+        Incident inc = load(user, incidentId);
+        if (isBlank(inc.service()) && isBlank(inc.errorCode())) {
+            return List.of();
+        }
+        int n = parseLimit(limit, DEFAULT_SIMILAR_LIMIT, MAX_SIMILAR_LIMIT);
+        return cases.similar(user.tenantId(), inc.service(), inc.errorCode(), inc.id(), n);
+    }
+
+    // ---- 内部 ----
+
+    private Incident load(UserContext user, String incidentId) {
+        return incidents.find(user.tenantId(), incidentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "事故单不存在"));
+    }
+
+    /** 归档门槛的唯一实现：预览与归档共用，避免两条路径各自放松。 */
+    private JsonNode eligibleDiagnosis(Incident inc) {
+        if (!inc.closed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "事故未结单，不能生成复盘报告");
+        }
+        if (inc.closedAt() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "事故缺少结单时刻，不能生成复盘报告");
+        }
+        if (isBlank(inc.closeNote())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "结单结论为空，不能归档为案例");
+        }
+        if (isBlank(inc.diagnosisJson())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "事故没有诊断快照，不能生成复盘报告");
+        }
+        JsonNode diagnosis;
+        try {
+            diagnosis = json.readTree(inc.diagnosisJson());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "诊断快照损坏，不能生成复盘报告");
+        }
+        JsonNode meta = diagnosis.path("meta");
+        String gate = meta.path("gate").asText("none");
+        if ("refuse".equals(gate) || "clarify".equals(gate) || meta.path("refused").asBoolean(false)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "拒答/澄清的诊断不能归档为案例");
+        }
+        if (isBlank(diagnosis.path("answer").asText(""))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "诊断结论为空，不能归档为案例");
+        }
+        JsonNode refs = diagnosis.path("refs");
+        if (!refs.isArray() || refs.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "诊断缺少引用，不能归档为案例");
+        }
+        return diagnosis;
+    }
+
+    private void requireSize(String markdown) {
+        if (IncidentReportRenderer.utf8Length(markdown) > IncidentReportRenderer.MAX_REPORT_BYTES) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "复盘报告超过 128KB，拒绝归档");
+        }
+    }
+
+    private String normalizeTitle(String raw, Incident inc) {
+        String title = raw == null ? "" : raw.trim();
+        if (title.isEmpty()) title = inc.title();
+        if (title.length() > MAX_TITLE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title 超长（上限 200）");
+        }
+        return title;
+    }
+
+    private String normalizeTags(List<String> raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        LinkedHashSet<String> tags = new LinkedHashSet<>();
+        for (String t : raw) {
+            if (t == null) continue;
+            String tag = t.trim();
+            if (tag.isEmpty()) continue;
+            if (tag.length() > MAX_TAG_LENGTH) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "单个标签超长（上限 32）");
+            }
+            tags.add(tag);
+        }
+        if (tags.size() > MAX_TAGS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "标签最多 10 个");
+        }
+        return tags.isEmpty() ? null : json.writeValueAsString(new ArrayList<>(tags));
+    }
+
+    /** 结论摘要只取第一段可读正文，不复制完整答案：案例列表要短，完整内容在 report_md。 */
+    private static String rootCause(String answer) {
+        for (String line : answer.split("\\R")) {
+            String t = line.trim();
+            if (t.isEmpty()) continue;
+            if (t.startsWith("#") || t.startsWith("|") || t.startsWith("```")) continue;
+            t = t.replaceFirst("^[-*>\\s]+", "")
+                    .replaceFirst("^\\d+[.)]\\s*", "")
+                    .replace("**", "")
+                    .replace("`", "")
+                    .trim();
+            if (t.isEmpty()) continue;
+            return t.length() > ROOT_CAUSE_LIMIT ? t.substring(0, ROOT_CAUSE_LIMIT) : t;
+        }
+        return "";
+    }
+
+    private void requireManager(UserContext user, Incident inc) {
+        boolean manages = user.sub().equals(inc.createdBy())
+                || user.sub().equals(inc.owner())
+                || "platform".equals(user.role());
+        if (!manages) {
+            audit.logIncident(user, inc.id(), "case", "forbidden", "需 created_by / owner / platform");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "只有创建人、负责人或平台管理员可以归档案例");
+        }
+    }
+
+    private static void requireReader(UserContext user) {
+        if (user == null || user.authLevel() < 1) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "缺少读取案例的权限");
+        }
+    }
+
+    private static int parseLimit(String raw, int fallback, int max) {
+        if (raw == null || raw.isBlank()) return fallback;
+        int n;
+        try {
+            n = Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit 必须是整数");
+        }
+        if (n < 1 || n > max) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit 必须在 1.." + max);
+        }
+        return n;
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
+    }
+}
