@@ -1,6 +1,6 @@
-# 事故复盘报告 → 案例库（薄切片）验收契约（FROZEN v1）
+# 事故复盘报告 → 案例库（薄切片）验收契约（FROZEN v1 + R1）
 
-> 状态：**FROZEN（2026-11-28，Lead 书面冻结）**。冻结后按 §9 判定，不放宽门槛。
+> 状态：**FROZEN R1（2026-11-28，Lead 书面冻结；同日 R1 修订 §8）**。冻结后按 §9 判定，不放宽门槛。
 > 上位：`OPS.md` §5.1「复盘 → 知识回灌」；`docs/positioning-aiops.md` ④
 > Task ID：`incident-report-case`；基线 `main@8a0a86b`
 > 判定：**走链路**（新增 API、数据库 schema、权限判定、前端入口，按高一档）。
@@ -161,9 +161,10 @@ SQL 匹配，不走向量检索。把案例提升为 RAG 语料仍是人工/离�
 - `e2e/**`
 - `scripts/check_panel_contract.sh`（新增面板键时同步）
 - `docs/adr/0050-*.md`（新增，Proposed；若编号被占用则顺延并记录）
-- `docs/repo-map.md`（仅 ADR 计数行与 incident/case 相关行）
-- `README.md`（仅 ADR 计数与一条能力说明）
+- `docs/repo-map.md`（仅 ADR 计数行、测试计数行与 incident/case 相关行）
+- `README.md`（仅 ADR 计数、测试计数与一条能力说明）
 - `docs/CONTEXT.md`（仅新增“复盘报告/案例库”术语）
+- `plans/agent-bounded-productization-a3.md`（R1：Lead 同轮指示的独立草案，不参与本切片实现）
 
 **禁止修改**：`offline/corpus/**`、`offline/eval/**`、ES/Qdrant 写入路径、
 `IngestionRunner`、既有 `incidents` 表字段语义、v1–v3/B0/A1/A2 的已签收报告与
@@ -260,3 +261,16 @@ git status --short
   §9 AC-1..AC-12、§12 Forbidden。
 - 基线：`main@8a0a86b`；实现分支 `codex/incident-case-loop`。
 - 未签收：实现与独立验收完成后由 Lead 书面签收（M5），本文件不改写判定结果。
+
+### R1 修订（2026-11-28，Lead 书面确认「按 R1 修订冻结」）
+
+只改 §8 Allowed paths，不改 §9 AC 与 §12 Forbidden：
+
+1. 增补 `plans/agent-bounded-productization-a3.md`：Lead 同轮指示「立 A3 草案」的
+   独立文档，不参与本切片实现。
+2. 把 `README.md` / `docs/repo-map.md` 的**测试计数**纳入允许面：
+   新增测试会改变 `offline/doc_numbers.json` 的 `java_test_declarations` 派生值，
+   §8 原文与 AC-11 的 doc_numbers 门闩互相矛盾；以 AC-11 为准，计数同步是门闩强制，
+   不是扩大实现面。
+
+依据：Verifier M2 报告 `plans/incident-report-case-verify.md` P1-4。
