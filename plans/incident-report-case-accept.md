@@ -1,6 +1,6 @@
-# 事故复盘报告 → 案例库（薄切片）验收契约（FROZEN v1 + R1）
+# 事故复盘报告 → 案例库（薄切片）验收契约（FROZEN v1 + R1 + R2）
 
-> 状态：**FROZEN R1（2026-11-28，Lead 书面冻结；同日 R1 修订 §8）**。冻结后按 §9 判定，不放宽门槛。
+> 状态：**FROZEN R2（2026-11-28，Lead 书面冻结；同日 R1/R2 两次修订 §8）**。冻结后按 §9 判定，不放宽门槛。
 > 上位：`OPS.md` §5.1「复盘 → 知识回灌」；`docs/positioning-aiops.md` ④
 > Task ID：`incident-report-case`；基线 `main@8a0a86b`
 > 判定：**走链路**（新增 API、数据库 schema、权限判定、前端入口，按高一档）。
@@ -165,6 +165,7 @@ SQL 匹配，不走向量检索。把案例提升为 RAG 语料仍是人工/离�
 - `README.md`（仅 ADR 计数、测试计数与一条能力说明）
 - `docs/CONTEXT.md`（仅新增“复盘报告/案例库”术语）
 - `plans/agent-bounded-productization-a3.md`（R1：Lead 同轮指示的独立草案，不参与本切片实现）
+- `plans/incident-report-case-verify.md`（R2：AC-12 要求的独立验收证据；只读产物，不参与实现）
 
 **禁止修改**：`offline/corpus/**`、`offline/eval/**`、ES/Qdrant 写入路径、
 `IngestionRunner`、既有 `incidents` 表字段语义、v1–v3/B0/A1/A2 的已签收报告与
@@ -274,3 +275,12 @@ git status --short
    不是扩大实现面。
 
 依据：Verifier M2 报告 `plans/incident-report-case-verify.md` P1-4。
+
+### R2 修订（2026-11-28，Lead 书面确认「按 R2 修订冻结」）
+
+只改 §8 Allowed paths，不改 §9 AC 与 §12 Forbidden：
+
+1. 增补 `plans/incident-report-case-verify.md`：AC-12 要求独立 Verifier 产出验收证据，
+   该文件是**证据产物**，不是实现面；不列入 §8 会让每一轮复验都把「证据本身」判成越界。
+
+依据：Verifier 第二轮报告（同文件「第二轮（HEAD 6a2a6b7）」）P1-4。

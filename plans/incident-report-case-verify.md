@@ -163,3 +163,190 @@ HTTP 取证脚本共 59 项检查，57 项直接通过；2 项为实现方契约
 - E2E 未执行：M3 才冻结 UI/E2E 门槛；`src/main/resources/static/index.html`、`e2e/**` 零 diff。
 - AC-9 UI 判 `NOT IMPLEMENTED (M3)`，不判 FAIL。
 - 独立环境为临时 H2 文件库 + 真实 fat jar；所有临时脚本/DB 均在 `C:\Users\Shing\AppData\Local\Temp\m2verify-20261128`，未进入仓库。
+
+---
+
+## 第二轮（HEAD 6a2a6b7）
+
+### R2.0 绑定与环境
+
+- 工作树：`C:\Users\Shing\AppData\Local\Temp\opspilot-impl-rca`
+- 分支：`codex/incident-case-loop`
+- HEAD：`6a2a6b740b42852e8386d56680b9a76024b935be`
+- 基线：`8a0a86b`
+- `git status --short`：空（本报告写入前）；写入后仅 ` M plans/incident-report-case-verify.md`
+- 验收时间：2026-11-28 17:00–17:15 +08:00
+- 契约：`plans/incident-report-case-accept.md`（**FROZEN R1**；§8 已含 A3 草案与测试计数行；AC 与 Forbidden 未改）
+- 环境：PowerShell；`JAVA_HOME=E:\java\jdk21`；真实 fat jar + 临时 H2 文件库
+  `C:\Users\Shing\AppData\Local\Temp\m2r2-20261128\verifydb`；用户由 H2 直接预置，JWT 由本 Verifier
+  按 HS256 独立签发；未采信第一轮报告中的“口头修复”或实现方自评。
+- 说明：本轮只读复核；除本报告外未改源码、契约、测试或配置。
+
+### R2.1 命令与真实结果
+
+| 命令 | 退出码 | 关键输出 |
+| --- | --- | --- |
+| `mvn -B test "-Dtest=IncidentReportRendererTest,IncidentCaseServiceTest,IncidentCaseEndpointTest,FlywayMigrationTest"` | 0 | `Tests run: 26, Failures: 0, Errors: 0, Skipped: 0`；`BUILD SUCCESS` |
+| `mvn -B test` | 0 | `Tests run: 660, Failures: 0, Errors: 0, Skipped: 0`；`BUILD SUCCESS` |
+| `mvn -B -DskipTests package` | 0 | `BUILD SUCCESS`；`target/opspilot-gateway-1.0.0.jar` 95,415,662 bytes |
+| `cd offline; python doc_numbers.py --check` | 0 | `OK 34 条文档数字与产物一致（53 处引用全部命中且相符）` |
+| `cd offline; python -m pytest tests/ -q` | 0 | `703 passed, 1 warning in 136.06s`（warning 为 GBK 解码告警，不影响退出码） |
+| `git diff --check` | 0 | 无输出 |
+| `bash scripts/check_panel_contract.sh` | 1 | `/bin/bash` 不存在（WSL relay `execvpe(/bin/bash) failed`）——环境限制，见 R2.7 |
+| `git rev-parse HEAD` | 0 | `6a2a6b740b42852e8386d56680b9a76024b935be` |
+| `git status --short` | 0 | 空（本报告写入前） |
+
+### R2.2 P1-1 相似案例上限：**CLOSED**
+
+真实进程（18082，memory/mock）中创建 8 条同 `service=sim-svc`、`errorCode=SIM-1` 的事故，
+逐条结单并归档；随后对 `INC-1128-9972` 调用相似案例接口：
+
+```text
+GET /api/v1/copilot/cases?service=sim-svc&errorCode=SIM-1&limit=50 -> 200, count=8
+GET /api/v1/copilot/incidents/{id}/similar-cases?limit=20 -> 200, count=5
+GET /api/v1/copilot/incidents/{id}/similar-cases?limit=5  -> 200, count=5
+GET /api/v1/copilot/incidents/{id}/similar-cases?limit=21 -> 400 {"code":"HTTP_400","message":"limit 必须在 1..20"}
+```
+
+- `limit=20` 不是 400，且返回条数为 5，满足 AC-7“最多 5 条”。
+- 受理区间为 1..20，满足 §5.4“上限 20”；实现取 `min(limit,5)`，不再有第一轮的 5/20 冲突。
+- DB 复核：`SELECT COUNT(*) ... service='sim-svc' AND error_code='SIM-1'` = 8。
+
+### R2.3 P1-2 预览门槛：**CLOSED**
+
+创建事故 `INC-1128-8107`，结单时**不带** `closeNote`，诊断 answer 非空、refs=2、gate=none：
+
+```text
+GET  /api/v1/copilot/incidents/INC-1128-8107/report
+  -> 200, markdown 956 bytes, reportSha256=763a912d82628952a33653ed3da688aac900d40af64d04b9f192ed9a4d806ada
+POST /api/v1/copilot/incidents/INC-1128-8107/case {"confirm":true}
+  -> 409 {"code":"HTTP_409","message":"结单结论为空，不能归档为案例"}
+GET  /api/v1/copilot/cases?q=预览无结单结论 -> 200, count=0
+```
+
+- 预览按 §5.1 只要求“已结单 + 非拒答 + answer 非空 + refs≥1”，不再被 `closeNote` 额外收紧。
+- 归档仍按 AC-3 拒绝空结单结论；DB 独立复核该事故在 `incident_cases` 中为 **0 行**。
+
+### R2.4 P1-3 参数审计：**CLOSED**
+
+对合法已结单事故 `INC-1128-3085`（服务 `audit-svc`/`AUD-1`）执行两次非法归档：
+
+```text
+先取 GET /api/v1/admin/audit/recent?since=0&limit=200 -> max_seq=32
+POST /incidents/{id}/case {"confirm":true,"title":"x"*201}
+  -> 400 {"code":"HTTP_400","message":"title 超长（上限 200）"}
+POST /incidents/{id}/case {"confirm":true,"tags":["t0"..."t10"]}
+  -> 400 {"code":"HTTP_400","message":"标签最多 10 个"}
+GET  /api/v1/admin/audit/recent?since=32&limit=200
+  -> 新增 ev=incident && action=case 共 2 条，outcome 均为 invalid
+GET  /api/v1/copilot/cases?q=参数校验审计单 -> 200, count=0
+```
+
+- 两条参数校验失败各新增 1 条 `action=case`、`outcome=invalid` 审计，满足 AC-8“非法各落审计”。
+- 审计详情不含报告正文；案例行数 0；DB 独立复核该事故为 **0 行**。
+
+### R2.5 P1-4 Allowed paths：**OPEN（残留 1 路径）**
+
+按 R1 后 §8 逐路径比对 `git diff --name-status 8a0a86b..HEAD`：
+
+| 路径 | 判定 | 依据 |
+| --- | --- | --- |
+| `README.md` | 允许 | §8 R1 允许 ADR 计数、测试计数；diff 仅 `642→660`、`49→50` |
+| `docs/repo-map.md` | 允许 | 仅测试计数 `642→660`、ADR 计数 `49→50` 与 0050 行 |
+| `docs/CONTEXT.md` | 允许 | 仅新增“复盘报告/事故案例/案例库”术语 |
+| `docs/adr/0050-incident-report-case-archive.md` | 允许 | §8 新增 ADR，状态 Proposed |
+| `plans/agent-bounded-productization-a3.md` | 允许 | R1 §8 增补项 |
+| `plans/incident-report-case-accept.md` | 允许 | §8 第 1 条（本文件） |
+| `plans/incident-report-case-verify.md` | **不允许** | §8 无此路径；由 `87a0a97` 新增 165 行 |
+| `src/main/java/com/opspilot/incident/**`（6 个新增文件） | 允许 | §8 |
+| `src/main/resources/db/migration/V14__incident_cases.sql` | 允许 | §8 |
+| `src/test/java/com/opspilot/auth/FlywayMigrationTest.java` | 允许 | §8（迁移计数断言） |
+| `src/test/java/com/opspilot/incident/**`（3 个新增文件） | 允许 | §8 |
+
+- 第一轮点名的三处实现面已由 R1 关闭：A3 草案、README/repo-map 测试计数均在 §8 允许面内。
+- 仍越界的是 `plans/incident-report-case-verify.md`：它是 Verifier 的报告产物，不是实现代码；
+  但在 HEAD 中已被 `87a0a97` 提交，因而出现在 `8a0a86b..HEAD` 的 diff 中，而 §8 未列出该路径。
+- 该残留不涉及运行期代码/数据/权限，只影响 Allowed paths 的闭合判定；冻结 §8 未给 Verifier
+  报告路径豁免，故按严格口径记 OPEN。最小复核命令：
+
+```text
+git diff --name-status 8a0a86b..HEAD -- plans/incident-report-case-verify.md
+# A plans/incident-report-case-verify.md
+```
+
+### R2.6 独立 DB / 哈希 / 租户 / 幂等回归
+
+停止真实进程后，用独立 Java JDBC 程序直读 H2，对所有 `incident_cases.report_md` 的 UTF-8
+字节重算 SHA-256：
+
+```text
+TOTAL_CASES=8 MISMATCH=0
+case=case_c3aaac1c-... bytes=1504 db_sha=2c44d7b4bd95cc3eeff6a5607d1e6d17798e4e21e8bfcd54c97c06cdfe43d451
+  calc_sha=2c44d7b4bd95cc3eeff6a5607d1e6d17798e4e21e8bfcd54c97c06cdfe43d451 MATCH=true
+PowerShell Get-FileHash SHA256=2c44d7b4bd95cc3eeff6a5607d1e6d17798e4e21e8bfcd54c97c06cdfe43d451
+incident_cases_columns=16
+unique_index_present=true
+flyway_max_version=14
+sim-svc/SIM-1=8
+P1-2 rows=0
+P1-3 rows=0
+duplicate period groups=0
+rows_leaking_comment_or_override=0
+```
+
+真实 HTTP 回归：
+
+```text
+跨租户（carol/tenant-2 访问 tenant-1 事故）：
+  preview -> 404；archive -> 404；similar -> 404；case detail -> 404
+重复归档（同一事故、同一结单周期）：
+  POST /case -> 200，caseId 与首次相同；列表仍为 8 条，未新增行
+```
+
+### R2.7 硬性禁令与禁改面
+
+| 检查项 | 判定 | 证据 |
+| --- | --- | --- |
+| 改/删/弱化既有断言 | PASS | `git diff 8a0a86b..HEAD -- src/test` 无 `-@Test`、无 `-assert`、无 `@Disabled` |
+| 跳过测试不记录 | PASS | `mvn -B test`：`Skipped: 0`；窄测 `Skipped: 0` |
+| 关闭 lint/typecheck 消警 | PASS | 无构建配置/lint 配置改动 |
+| 触碰 Forbidden 目录 | PASS | `offline/corpus`、`offline/eval`、`src/main/resources/policy`、`ingest` 均零 diff |
+| 改 `incidents` 既有字段语义 | PASS | `Incident.java` / `IncidentService.java` / `IncidentStore.java` / `IncidentController.java` 零 diff |
+| 改 V1–V13 迁移 | PASS | 仅新增 `V14__incident_cases.sql` |
+| 运行期写 ES/Qdrant/corpus | PASS | 新案例代码仅注释提到 ES/Qdrant/corpus；写路径只有 `INSERT INTO incident_cases` |
+| 自动归档 | PASS | `archive()` 唯一调用点是 `IncidentCaseController`；案例类无 `@Scheduled`/启动钩子 |
+| 提供编辑/删除端点 | PASS | Controller 仅 4 个 GET + 1 个 POST；无 PUT/DELETE/PATCH |
+| Implementer 自宣通过 / 无签收合并 | PASS | HEAD 仍在 `codex/incident-case-loop`；本报告不改 §15 签收记录 |
+| 跨租户共享/tenant 入请求体 | PASS | 跨租户四端点 404；tenant 只来自 JWT |
+
+### R2.7.1 本轮 Acceptance criteria 覆盖
+
+| Criterion | 结果 | 证据出处 |
+| --- | --- | --- |
+| AC-7 相似案例“最多 5 条” | PASS | R2.2：`limit=20` → 200/count=5；`limit=5` → 5；`limit=21` → 400 |
+| §5.1 预览门槛不含 closeNote | PASS | R2.3：`GET /report` → 200；同事故 `POST /case` → 409；DB 0 行 |
+| AC-8 非法归档落审计 | PASS | R2.4：title 201 / tags 11 各 400，`since=32` 新增 2 条 `action=case`/`outcome=invalid`，DB 0 行 |
+| §8 Allowed paths | **FAIL** | R2.5：`plans/incident-report-case-verify.md` 不在 §8，仍出现在 `8a0a86b..HEAD` |
+| AC-11 回归 | PASS（panel 环境受限） | R2.1：`mvn test` 660/0/0/0、offline 703 passed、doc_numbers 34/53、`git diff --check` 0；`check_panel_contract.sh` 因 bash 缺失未执行 |
+| AC-12 独立验收 | PASS | 本 Verifier 亲跑命令、真实进程 HTTP、直读 H2 重算哈希；未采信实现方日志/自评 |
+
+### R2.8 结论
+
+**M2 FAIL。**
+
+- P1-1 相似案例上限：**CLOSED**
+- P1-2 预览门槛：**CLOSED**
+- P1-3 参数审计：**CLOSED**
+- P1-4 Allowed paths：**OPEN**，唯一残留 `plans/incident-report-case-verify.md`（Verifier 报告产物，
+  被 `87a0a97` 提交进 HEAD，§8 未列该路径）
+- P0：0
+- 剩余 P1：1（P1-4 路径闭合）
+- 功能/回归命令全部退出码 0；本轮不签收、不合并，不改写契约 §15。
+
+### R2.9 环境限制与未覆盖项
+
+- `bash scripts/check_panel_contract.sh` 因本机 WSL `/bin/bash` 缺失无法执行（退出码 1，未伪造结果）。
+- E2E 未执行：M3 才冻结 UI/E2E 门槛；`src/main/resources/static/index.html`、`e2e/**`、
+  `scripts/check_panel_contract.sh` 在 `8a0a86b..HEAD` 均零 diff。
+- 本轮独立环境为临时 H2 文件库 + 真实 fat jar；脚本/DB/JWT 均在
+  `C:\Users\Shing\AppData\Local\Temp\m2r2-20261128`，未进入仓库。
