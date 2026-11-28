@@ -87,6 +87,7 @@ copilot_map=$( { api_paths_for src/main/java/com/opspilot/gateway/CopilotControl
   api_paths_for src/main/java/com/opspilot/gateway/SearchController.java
   api_paths_for src/main/java/com/opspilot/action/ActionOpsController.java
   api_paths_for src/main/java/com/opspilot/incident/IncidentController.java
+  api_paths_for src/main/java/com/opspilot/incident/IncidentCaseController.java
   api_paths_for src/main/java/com/opspilot/incident/IncidentNotificationController.java; } | sort -u || true)
 copilot_paths=$(grep -oE "/api/v1/copilot/[a-z/-]+" "$HTML" | sort -u || true)
 for p in $copilot_paths; do

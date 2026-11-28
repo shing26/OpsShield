@@ -713,6 +713,21 @@
     .rail-foot{display:none}
     .statusbar #storestat{display:none}
   }
+  /* 复盘报告 / 案例库（2026-11-28，ADR-0050） */
+  .case-search{display:flex;gap:8px;align-items:center}
+  .case-search input,#reportFoot input{flex:1;min-width:0;background:var(--bg);color:var(--txt);
+    border:1px solid var(--line);border-radius:7px;padding:7px 9px;font:inherit;font-size:12px}
+  .case-search input:focus,#reportFoot input:focus{outline:none;border-color:var(--accent)}
+  .case-list{display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto;padding-right:4px}
+  .case-item{text-align:left;width:100%;background:var(--surface-2);border:1px solid var(--line);
+    border-radius:9px;padding:10px 12px;cursor:pointer;color:var(--txt);font:inherit}
+  .case-item:hover{border-color:var(--txt-2)}
+  .case-item .t{display:block;font-weight:600;font-size:13px}
+  .case-item .m{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5}
+  .case-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+  .case-detail{max-height:52vh;overflow:auto;border:1px solid var(--line-soft);border-radius:8px;
+    background:var(--bg);padding:10px 12px}
+  .case-kv{display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -736,6 +751,7 @@
   </button>
   <span class="health" id="healthchip"><span class="dot" id="healthdot"></span><span id="healthtext">未接入</span></span>
   <span class="pill warn" id="llmchip" hidden>LLM MOCK</span>
+  <button class="btn gho" id="casesbtn" data-act="opencases" aria-haspopup="dialog">案例库</button>
   <button class="btn gho" id="healthbtn" data-act="opendrawer" aria-expanded="false" aria-controls="drawer">运行态</button>
   <button class="btn gho" id="advbtn" data-popbtn="advpop" aria-haspopup="dialog" aria-expanded="false">高级</button>
   <button class="pillbtn" id="acct" data-popbtn="acctpop" aria-haspopup="dialog" aria-expanded="false">
@@ -926,6 +942,20 @@
   </form>
 </dialog>
 
+<dialog class="modal" id="caseDialog" aria-labelledby="caseTitle">
+  <header class="modal-hd"><b id="caseTitle">案例库</b>
+    <button type="button" class="x" data-close="caseDialog" aria-label="关闭">✕</button></header>
+  <div class="modal-bd" id="caseBody"></div>
+  <footer class="modal-ft" id="caseFoot"></footer>
+</dialog>
+
+<dialog class="modal" id="reportDialog" aria-labelledby="reportTitle">
+  <header class="modal-hd"><b id="reportTitle">复盘报告</b>
+    <button type="button" class="x" data-close="reportDialog" aria-label="关闭">✕</button></header>
+  <div class="modal-bd" id="reportBody"></div>
+  <footer class="modal-ft" id="reportFoot"></footer>
+</dialog>
+
 <div id="auth" role="dialog" aria-modal="true" aria-labelledby="authtitle"><div class="card">
   <b id="authtitle" style="font-size:15px">凭证已失效</b>
   <div class="msg" id="authmsg"></div>
@@ -965,7 +995,8 @@ const S = {
   alerts: [], alertMeta: null, alertNextCursor: null, alertHasMore: false,
   alertHistoryLoaded: false, alertLoadingMore: false,
   notifications: [], notifyUnread: 0, notifyHidden: false,
-  quick: '', drawerOpen: false, mfactsOpen: false
+  quick: '', drawerOpen: false, mfactsOpen: false,
+  cases: { q: '', rows: [] }, similar: {}
 };
 
 try {
@@ -2612,7 +2643,8 @@ function incidentHeader(inc) {
     + (stale ? '<div class="warnline">当前输入已修改；下方结论仍对应旧输入，重新诊断后才会更新。</div>' : '')
     + '</div><div class="wk-actions">'
     + (inc.status === 'closed'
-        ? '<button type="button" class="btn gho" data-act="reopen">重新打开</button>'
+        ? '<button type="button" class="btn pri" data-act="previewreport">生成复盘报告</button>'
+          + '<button type="button" class="btn gho" data-act="reopen">重新打开</button>'
         : '<button type="button" class="btn gho" data-act="transfer">转交</button>'
           + '<button type="button" class="btn gho" data-act="diag">' + (S.a.token ? '↻ 重新诊断' : '接入并诊断') + '</button>'
           + '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>')
@@ -2689,8 +2721,13 @@ function renderWorkspace() {
   }
   cv.className = 'canvas';
   $('diff').innerHTML = '';
-  if (!S.a.r) { cv.innerHTML = emptyDiagnosis(inc) + discussionCard(inc) + timelineCard(inc); return; }
-  cv.innerHTML = diagnosisSections(S.a.r, 'a', inc) + discussionCard(inc) + timelineCard(inc);
+  ensureSimilar(inc);
+  if (!S.a.r) {
+    cv.innerHTML = emptyDiagnosis(inc) + discussionCard(inc) + timelineCard(inc) + similarCasesCard(inc);
+    return;
+  }
+  cv.innerHTML = diagnosisSections(S.a.r, 'a', inc) + discussionCard(inc) + timelineCard(inc)
+    + similarCasesCard(inc);
 }
 
 /* ==================== 顶栏 / 弹层 ==================== */
@@ -2825,6 +2862,202 @@ function closePops() {
   $('notifybtn').setAttribute('aria-expanded', 'false');
   if (had) restoreFocus();
 }
+
+/* ==================== 复盘报告 / 案例库（契约 incident-report-case） ==================== */
+const SIMILAR_TTL = 30000;
+
+function errText(e) {
+  if (!e) return '未知错误';
+  if (e.message) return e.message;
+  if (e.err) return e.err;
+  if (e.auth) return 'HTTP ' + e.auth;
+  return '未知错误';
+}
+
+/** 归档权限与后端同口径：创建人 / 负责人 / 平台。前端隐藏只是少一个误点，服务端仍强制校验。 */
+function canArchive(inc) {
+  if (!inc) return false;
+  const me = S.a.tokenUser || S.a.user;
+  return S.platform === true || me === inc.createdBy || me === inc.owner;
+}
+
+function caseTags(tags) {
+  return (tags || []).map(t => '<span class="tag">' + esc(t) + '</span>').join('');
+}
+
+function caseItem(c) {
+  return '<button type="button" class="case-item" data-case="' + esc(c.caseId) + '">'
+    + '<span class="t">' + esc(c.title) + '</span>'
+    + '<span class="m">' + esc([c.service, c.errorCode, c.env].filter(Boolean).join(' · ') || '未标注服务')
+    + ' · ' + esc(fmtDT(c.createdAt)) + '</span>'
+    + (c.rootCause ? '<span class="m">' + esc(String(c.rootCause).slice(0, 120)) + '</span>' : '')
+    + ((c.tags || []).length ? '<span class="case-tags">' + caseTags(c.tags) + '</span>' : '')
+    + '</button>';
+}
+
+async function openCaseLibrary(q) {
+  S.cases.q = typeof q === 'string' ? q : (S.cases.q || '');
+  $('caseTitle').textContent = '案例库';
+  $('caseFoot').innerHTML = '<span class="note" style="margin-right:auto">租户内可检索；结单后归档的复盘才会出现在这里。</span>'
+    + '<button type="button" class="btn gho" data-close="caseDialog">关闭</button>';
+  $('caseBody').innerHTML = '<div class="case-search">'
+    + '<input id="caseQ" type="search" maxlength="200" placeholder="搜索标题 / 症状" aria-label="搜索案例" value="' + esc(S.cases.q) + '">'
+    + '<button type="button" class="btn gho" data-act="casesearch">搜索</button></div>'
+    + '<div id="caseList" class="case-list"><div class="note">加载中…</div></div>';
+  const d = $('caseDialog');
+  if (d.open) d.close();
+  d.showModal();
+  const qi = $('caseQ');
+  if (qi) qi.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); loadCases(qi.value); }
+  });
+  await loadCases(S.cases.q);
+  setTimeout(() => { const el = $('caseQ'); if (el) el.focus(); }, 0);
+}
+
+async function loadCases(q) {
+  S.cases.q = q == null ? '' : q;
+  const box = $('caseList');
+  if (box) box.innerHTML = '<div class="note">加载中…</div>';
+  try {
+    const data = await api('/api/v1/copilot/cases?limit=20'
+      + (S.cases.q ? '&q=' + encodeURIComponent(S.cases.q) : ''));
+    S.cases.rows = data.cases || [];
+    renderCaseList();
+  } catch (e) {
+    if (box) box.innerHTML = '<div class="empty">案例库加载失败：' + esc(errText(e)) + '</div>';
+  }
+}
+
+function renderCaseList() {
+  const box = $('caseList');
+  if (!box) return;
+  if (!S.cases.rows.length) {
+    box.innerHTML = '<div class="empty">没有匹配的案例。结单后在事故单详情生成复盘报告并归档，案例会出现在这里。</div>';
+    return;
+  }
+  box.innerHTML = S.cases.rows.map(caseItem).join('');
+}
+
+async function openCase(caseId) {
+  $('caseTitle').textContent = '案例详情';
+  $('caseBody').innerHTML = '<div class="note">加载中…</div>';
+  $('caseFoot').innerHTML = '<button type="button" class="btn gho" data-act="caseback">返回列表</button>'
+    + '<button type="button" class="btn gho" data-close="caseDialog">关闭</button>';
+  try {
+    const c = await api('/api/v1/copilot/cases/' + encodeURIComponent(caseId));
+    $('caseTitle').textContent = c.title || '案例详情';
+    $('caseBody').innerHTML = '<div class="case-kv"><span>' + esc(c.caseId) + '</span>'
+      + '<span>事故单 ' + esc(c.incidentId) + '</span><span>归档 ' + esc(fmtDT(c.createdAt)) + '</span></div>'
+      + '<div class="case-kv">' + esc([c.service, c.errorCode, c.env].filter(Boolean).join(' · ') || '未标注服务') + '</div>'
+      + ((c.tags || []).length ? '<div class="case-tags">' + caseTags(c.tags) + '</div>' : '')
+      + '<div class="case-detail">' + md(c.reportMd || '') + '</div>';
+  } catch (e) {
+    $('caseBody').innerHTML = '<div class="empty">案例加载失败：' + esc(errText(e)) + '</div>';
+  }
+}
+
+async function openReportPreview() {
+  const inc = activeIncident();
+  if (!inc) return;
+  $('reportTitle').textContent = '复盘报告 · ' + inc.id;
+  $('reportBody').innerHTML = '<div class="note">生成中…</div>';
+  $('reportFoot').innerHTML = '';
+  const d = $('reportDialog');
+  if (d.open) d.close();
+  d.showModal();
+  try {
+    const r = await api('/api/v1/copilot/incidents/' + encodeURIComponent(inc.id) + '/report');
+    renderReportPreview(inc, r);
+  } catch (e) {
+    $('reportBody').innerHTML = '<div class="empty">' + esc(errText(e)) + '</div>'
+      + '<div class="note">只有「已结单 + 非拒答/澄清 + 有结论 + 有引用」的事故单才能生成复盘报告。</div>';
+    $('reportFoot').innerHTML = '<button type="button" class="btn gho" data-close="reportDialog">关闭</button>';
+  }
+}
+
+function renderReportPreview(inc, r) {
+  const archived = !!r.archivedCaseId;
+  $('reportBody').innerHTML = '<div class="case-kv"><span>事故单 ' + esc(r.incidentId) + '</span>'
+    + '<span>结单 ' + esc(fmtDT(r.sourceClosedAt)) + '</span>'
+    + '<span>SHA-256 ' + esc(String(r.reportSha256 || '').slice(0, 12)) + '…</span></div>'
+    + '<div class="case-detail">' + md(r.markdown || '') + '</div>'
+    + (archived ? '<div class="note">已归档为案例 ' + esc(r.archivedCaseId) + '（同一结单周期不会重复归档）</div>' : '');
+  if (archived) {
+    $('reportFoot').innerHTML = '<button type="button" class="btn gho" data-case="' + esc(r.archivedCaseId) + '">查看案例</button>'
+      + '<button type="button" class="btn gho" data-close="reportDialog">关闭</button>';
+    return;
+  }
+  if (!canArchive(inc)) {
+    $('reportFoot').innerHTML = '<span class="note" style="margin-right:auto">归档仅限创建人 / 负责人 / 平台管理员</span>'
+      + '<button type="button" class="btn gho" data-close="reportDialog">关闭</button>';
+    return;
+  }
+  $('reportFoot').innerHTML = '<input id="caseTitleInput" maxlength="200" placeholder="案例标题（默认事故单标题）" value="' + esc(inc.title) + '">'
+    + '<input id="caseTagsInput" maxlength="200" placeholder="标签，逗号分隔">'
+    + '<button type="button" class="btn pri" data-act="archivecase">归档为案例</button>';
+}
+
+async function archivePreviewedReport(btn) {
+  const inc = activeIncident();
+  if (!inc) return;
+  const titleEl = $('caseTitleInput');
+  const tagsEl = $('caseTagsInput');
+  const title = titleEl && titleEl.value.trim() ? titleEl.value.trim() : undefined;
+  const tags = tagsEl
+    ? tagsEl.value.split(/[,，]/).map(x => x.trim()).filter(Boolean).slice(0, 10)
+    : [];
+  if (btn) { btn.disabled = true; btn.textContent = '归档中…'; }
+  try {
+    // 服务端重新渲染报告并校验哈希；客户端不提交正文。
+    await incidentApi('POST', '/api/v1/copilot/incidents/' + encodeURIComponent(inc.id) + '/case',
+      { confirm: true, title, tags: tags.length ? tags : undefined });
+    toast('已归档为案例', 'ok');
+    S.similar = {};
+    const r = await api('/api/v1/copilot/incidents/' + encodeURIComponent(inc.id) + '/report');
+    renderReportPreview(inc, r);
+    ensureSimilar(inc, true);
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '归档为案例'; }
+    toast('归档失败：' + errText(e), 'err');
+  }
+}
+
+/** 相似案例按事故单缓存 30s：renderWorkspace 会被轮询频繁重建，不能每次渲染都发请求。 */
+function ensureSimilar(inc, force) {
+  if (!inc || (!inc.service && !inc.errorCode) || !S.a.token) return;
+  const c = S.similar[inc.id];
+  if (!force && c && (c.loading || Date.now() - c.at < SIMILAR_TTL)) return;
+  S.similar[inc.id] = { rows: c ? c.rows : [], loading: true, at: c ? c.at : 0 };
+  api('/api/v1/copilot/incidents/' + encodeURIComponent(inc.id) + '/similar-cases?limit=5')
+    .then(d => {
+      S.similar[inc.id] = { rows: (d.cases || []).slice(0, 3), loading: false, at: Date.now() };
+      renderWorkspace();
+    })
+    .catch(() => {
+      S.similar[inc.id] = { rows: [], loading: false, at: Date.now(), error: true };
+      renderWorkspace();
+    });
+}
+
+function similarCasesCard(inc) {
+  if (!inc || (!inc.service && !inc.errorCode)) return '';
+  const c = S.similar[inc.id];
+  let body;
+  if (!c || (c.loading && !c.rows.length)) {
+    body = '<div class="empty">检索同类案例…</div>';
+  } else if (!c.rows.length) {
+    body = '<div class="empty">还没有同类案例。结单后归档本次复盘，下一次就能在这里看到。</div>';
+  } else {
+    body = c.rows.slice(0, 3).map(caseItem).join('');
+  }
+  return '<section class="card" data-testid="similar-cases">'
+    + '<div class="card-hd"><span class="k">相似案例</span>'
+    + '<span class="pill">' + (c ? c.rows.length : 0) + '</span><span class="spacer"></span>'
+    + '<button type="button" class="linkbtn" data-act="opencases">案例库</button></div>'
+    + '<div class="card-bd"><div class="case-list">' + body + '</div></div></section>';
+}
+
 
 /* ==================== 负责人分配 ==================== */
 async function openAssignPop() {
@@ -3891,7 +4124,7 @@ document.addEventListener('click', async e => {
   const raw = e.target;
   if (!(raw instanceof Element)) return;
   // 列表项/按钮内部通常还有 span/code；动作必须从实际点击位置的最近 data-* 祖先解析。
-  const t = raw.closest('[data-act],[data-inc],[data-filter],[data-close],[data-view],'
+  const t = raw.closest('[data-act],[data-inc],[data-case],[data-filter],[data-close],[data-view],'
     + '[data-assign],[data-copy],[data-fill],[data-near],[data-preset],[data-contrast],[data-mention],'
     + '[data-notify]') || raw;
 
@@ -3919,6 +4152,9 @@ document.addEventListener('click', async e => {
   const incId = t.dataset.inc;
   if (incId) { selectIncident(incId); return; }
 
+  const caseId = t.dataset.case;
+  if (caseId) { await openCase(caseId); return; }
+
   if (t.dataset.mention !== undefined) { insertMention(t.dataset.mention); return; }
   if (t.dataset.notify !== undefined) {
     await openNotification(t.dataset.notify, t.dataset.incident);
@@ -3941,6 +4177,11 @@ document.addEventListener('click', async e => {
     if (act === 'openacct') { openPop('acctpop'); return; }
     if (act === 'covtoggle') { S.covOpen = !S.covOpen; renderRail(); return; }
     if (act === 'newinc') { openIncidentDialog({ mode: 'create' }); return; }
+    if (act === 'opencases') { await openCaseLibrary(t.dataset.q || ''); return; }
+    if (act === 'casesearch') { await loadCases($('caseQ') ? $('caseQ').value : ''); return; }
+    if (act === 'caseback') { await openCaseLibrary(S.cases.q); return; }
+    if (act === 'previewreport') { await openReportPreview(); return; }
+    if (act === 'archivecase') { await archivePreviewedReport(t); return; }
     if (act === 'loadmore') { await loadMoreIncidents(); return; }
     if (act === 'alertmore') { await loadAlertHistory(false); return; }
     if (act === 'editinc') { openIncidentDialog({ mode: 'edit', inc: activeIncident() }); return; }

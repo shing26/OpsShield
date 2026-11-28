@@ -53,7 +53,7 @@
 | `offline/load/sweep.py` | **并发-延迟曲线**：扫 25/50/100/200/300/500 六档出 P50/P95/P99 + 失败率 + RPS，标出**首次 L1 触发档**与各档**实到并发/在途峰值**。原始 locust 产物留本地（`.gitignore`），只入汇总报告 | ✅ |
 | `offline/load/cache_savings.py` | **缓存节省账**：受控混合负载 → 命中/未命中延迟差 × 命中率 = 单请求平均节省。归因靠本脚本自己的负载（`hits/total_requests` 的分母含 Single-Flight follower，是浑的） | ✅ |
 | `offline/tests/` | pytest（切分器不变量 + 告警投递 seam / 生产者判定 + 本地 HTTP 契约 + 行动契约/预设探针的判据极性/变异，**不触网**由 fixture 强制） | ✅ |
-| `e2e/` | **浏览器级 E2E**（[ADR-0040](adr/0040-browser-e2e.md)）：Python + Playwright + Chromium headless；session 级夹具起真 fat jar（memory/mock + 全新 H2 + 随机端口），登录走 UI、业务数据只走公开 API；五条旅程（登录 / 排障 SSE+引用 / 事故协作 / 历史分页 / 告警幂等），失败留 screenshot + trace + `server.log` | ✅ |
+| `e2e/` | **浏览器级 E2E**（[ADR-0040](adr/0040-browser-e2e.md)）：Python + Playwright + Chromium headless；session 级夹具起真 fat jar（memory/mock + 全新 H2 + 随机端口），登录走 UI、业务数据只走公开 API；六条旅程（登录 / 排障 SSE+引用 / 事故协作 / 历史分页 / 告警幂等 / 复盘报告→案例库），失败留 screenshot + trace + `server.log` | ✅ |
 | `offline/requirements-dev.txt` | 开发/验证依赖的**锁定版本**（运行时代码零第三方依赖，全 stdlib） | ✅ |
 | `offline/localapi.py` | **验收/评测脚本的本机 HTTP 单点**（SSRF 白名单 + token 路径解析；基址可用 `OPSPILOT_BASE` 覆盖）——新增脚本复用它，别再造轮子 | ✅ |
 | `offline/acceptance_a2.py` / `acceptance_a3.py` | A2 机制验收 / A3 综合验收 | ✅ |
