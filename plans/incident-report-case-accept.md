@@ -261,7 +261,8 @@ git status --short
 - 冻结范围：§4 数据模型、§5 API、§6 报告契约、§7 UI、§8 Allowed paths、
   §9 AC-1..AC-12、§12 Forbidden。
 - 基线：`main@8a0a86b`；实现分支 `codex/incident-case-loop`。
-- 未签收：实现与独立验收完成后由 Lead 书面签收（M5），本文件不改写判定结果。
+- 已签收：2026-11-28，Lead 书面确认「签收 M3」；本文件不改写判定结果，
+  签收记录与证据索引如下。
 
 ### R1 修订（2026-11-28，Lead 书面确认「按 R1 修订冻结」）
 
@@ -284,3 +285,11 @@ git status --short
    该文件是**证据产物**，不是实现面；不列入 §8 会让每一轮复验都把「证据本身」判成越界。
 
 依据：Verifier 第二轮报告（同文件「第二轮（HEAD 6a2a6b7）」）P1-4。
+
+### M5 签收（2026-11-28）
+
+- M2：PASS（第三轮，AC-1..AC-8、AC-10；P0=0、P1=0）。
+- M3：PASS（第五轮，AC-9、AC-11；P0=0、P1=0）。
+- 证据：`plans/incident-report-case-verify.md` 第五轮（HEAD `839c22c`）。
+- ADR：`docs/adr/0050-incident-report-case-archive.md` 转 Accepted。
+- 合并：`codex/incident-case-loop` → `main`。

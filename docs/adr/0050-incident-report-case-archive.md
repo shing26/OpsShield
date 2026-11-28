@@ -1,6 +1,6 @@
 # 0050. 复盘报告 → 独立案例库：确定性渲染 + 人工确认 + 不写主知识库
 
-- 状态：Proposed（2026-11-28，契约已冻结；待独立验收与 Lead 签收后转 accepted）
+- 状态：Accepted（2026-11-28，独立验收 PASS，Lead 书面签收；契约 FROZEN R2）
 - 日期：2026-11-28
 - 契约：`plans/incident-report-case-accept.md`（FROZEN）
 - 上位：`OPS.md` §5.1「复盘 → 知识回灌」；`docs/positioning-aiops.md` ④
