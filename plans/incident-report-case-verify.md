@@ -443,3 +443,178 @@ git diff 87a0a97..76d5f24 -- plans/incident-report-case-accept.md
 - 未覆盖/环境限制：`bash scripts/check_panel_contract.sh` 仍因本机 WSL `/bin/bash` 缺失
   无法执行；E2E 属 M3/M4 门槛，未在本轮重跑。本报告不把环境限制算作代码通过。
 - 不签收、不合并；本报告不改写契约 §15 的签收记录。
+
+---
+
+## 第四轮（HEAD 67e86f9，M3 / AC-9 + AC-11）
+
+### 4.0 绑定与基线
+
+- 工作树：`C:\Users\Shing\AppData\Local\Temp\opspilot-impl-rca`
+- 分支：`codex/incident-case-loop`
+- 被验 HEAD：`67e86f9ee09b31bb54e8e77f0c92abbcbf85b00b`
+- 基线：`main@8a0a86b`
+- 契约：`plans/incident-report-case-accept.md`（**FROZEN R2**）
+- 执行时间：2026-11-28 20:29–20:42 +08:00
+- 验证开始时 `git status --short`：**空**
+- 说明：本报告写入后仅 `plans/incident-report-case-verify.md` 变化；未改源码、测试、
+  配置、契约，不签收、不合并、不推送。
+
+### 4.1 逐条命令原始结果
+
+| # | 命令 | 退出码 | 关键输出 |
+| --- | --- | --- | --- |
+| 1 | `mvn -B test "-Dtest=IncidentReportRendererTest,IncidentCaseServiceTest,IncidentCaseEndpointTest,FlywayMigrationTest"` | 0 | `Tests run: 26, Failures: 0, Errors: 0, Skipped: 0`；`BUILD SUCCESS` |
+| 2 | `mvn -B test` | 0 | `Tests run: 660, Failures: 0, Errors: 0, Skipped: 0`；`BUILD SUCCESS` |
+| 3 | `mvn -B -DskipTests package` | 0 | `BUILD SUCCESS`；`target/opspilot-gateway-1.0.0.jar` 95,418,516 bytes |
+| 4 | `python -m pytest e2e -q` | 0 | `6 passed in 25.54s` |
+| 5 | `python -m pytest offline\tests -q` | 0 | `703 passed, 1 warning in 80.38s`（GBK 解码告警，不影响退出码） |
+| 6 | `python offline\doc_numbers.py --check` | 0 | `OK 34 条文档数字与产物一致（53 处引用全部命中且相符）` |
+| 7 | `bash scripts/check_panel_contract.sh` | 0 | `OK：面板契约十层一致（路径 admin+copilot+auth / 指标双向 / state 键集 / actuator 暴露面 / ev.sub 转义 / SSE 帧 / 请求体字段 / L1 来源标识）` |
+| 8 | `git diff --check` | 0 | 无输出 |
+| 9 | `git status --short` | 0 | 空（本报告写入前） |
+| 10 | `git rev-parse HEAD` | 0 | `67e86f9ee09b31bb54e8e77f0c92abbcbf85b00b` |
+
+### 4.2 AC-9 逐项结论
+
+| 检查项 | 结论 | 证据 |
+| --- | --- | --- |
+| 已结单详情有「生成复盘报告」 | PASS | `index.html:2644-2646` 仅在 `status === 'closed'` 分支渲染 `data-act="previewreport"`；E2E `test_report_to_case_roundtrip` 真实点击并通过；浏览器探针在已结单详情看到该按钮。 |
+| 预览后才出现「归档为案例」 | PASS | `renderReportPreview()` 在成功 GET `/report` 后才渲染 `data-act="archivecase"`；E2E 点击预览 → 归档通过。归档后再打开显示「已归档为案例」与「查看案例」。 |
+| 非管理者看不到归档按钮 | PASS | `canArchive()`（`index.html:2878-2882`）要求 `platform` 或 `created_by`/`owner`；真实浏览器以 `e2e-peer`（sre，非平台、非创建人/负责人）预览同一事故：`#reportFoot [data-act="archivecase"]` 数量 = **0**，页脚文案「归档仅限创建人 / 负责人 / 平台管理员」。 |
+| 服务端仍强制拒绝越权归档 | PASS | 真实 HTTP：`e2e-peer` 对已结单事故 `POST /api/v1/copilot/incidents/{id}/case` → `403 {"message":"只有创建人、负责人或平台管理员可以归档案例"}`，随后案例列表 `count=0`；`IncidentCaseServiceTest:185-188` 仍断言 `FORBIDDEN` 且落 `case/forbidden` 审计；`IncidentCaseService.java:272-277` 权限口径未变。 |
+| 案例库可搜索、可打开详情 | PASS | E2E：打开案例库、按标题搜索、计数 1、点击条目后 `#caseBody` 出现「事故复盘报告」「边界声明」；独立浏览器探针同样得到 `#caseDialog` 可见、详情正文已渲染。 |
+| 相似案例最多展示 3 条 | PASS | `ensureSimilar()` 将返回切片为 `.slice(0, 3)`，`similarCasesCard()` 再 `.slice(0, 3)`；真实浏览器中归档 6 条同类案例后，卡片条目数 = **3**。 |
+| 相似案例可点开 | **FAIL** | 真实浏览器：在事故详情「相似案例」卡片点击任一条目 1.5s 后，`document.getElementById('caseDialog').open === false`、`#caseDialog` 不可见，只有隐藏的 `#caseBody` 被填充。原因：`openCase()`（`index.html:2942-2958`）只写入 dialog 内容，未调用 `showModal()`；`data-case` 点击分派（`index.html:4155-4156`）直接 `openCase()` 后返回。P1-1。 |
+| 空态/错误态：未结单 | **FAIL（§7 字面缺口）** | 真实浏览器打开未结单详情：`#wsHead [data-act="previewreport"]` 数量 = 0，页面没有任何「需先结单/未结单不能生成复盘报告」文案；`index.html` 中「复盘」相关文案仅在已结单按钮、案例库/相似案例空态与预览错误提示。§7 要求未结单也有明确文案。P1-2。 |
+| 空态/错误态：拒答/澄清 | PASS | 真实浏览器点击预览：`HTTP 409 · 拒答/澄清的诊断不能归档为案例` + 「只有『已结单 + 非拒答/澄清 + 有结论 + 有引用』…」文案。 |
+| 空态/错误态：无诊断 | PASS | 真实浏览器点击预览：`HTTP 409 · 事故没有诊断快照，不能生成复盘报告` + 同上引导文案。 |
+| 空态/错误态：无相似案例 | PASS | 真实浏览器打开无同类案例的事故：卡片文案「还没有同类案例。结单后归档本次复盘，下一次就能在这里看到。」 |
+| 案例库空态/错误态 | PASS | 真实浏览器搜索不存在关键词：`没有匹配的案例。结单后在事故单详情生成复盘报告并归档，案例会出现在这里。`；加载失败分支渲染「案例库加载失败：…」（代码审查）。 |
+| 不重做页面布局、不新增独立路由 | PASS | diff 仅新增两个 `<dialog>`、案例库/报告相关 JS/CSS 与点击分派；无路由表/hash 路由/页面级切换；未重排既有布局。 |
+
+### 4.3 AC-11 逐项结论
+
+| 检查项 | 结论 | 证据 |
+| --- | --- | --- |
+| `mvn -B test` 全绿 | PASS | 660 / 0 / 0 / 0，`BUILD SUCCESS`，退出码 0。 |
+| E2E 全绿 | PASS | `6 passed in 25.54s`，退出码 0；新增旅程 `e2e/test_incident_case.py` 真实浏览器完成预览 → 归档 → 案例库搜索 → 详情 → 相似案例可见。 |
+| offline Python 测试全绿 | PASS | `703 passed, 1 warning in 80.38s`，退出码 0；无 failed。 |
+| `doc_numbers --check` | PASS | `OK 34 条 … 53 处引用`，退出码 0。 |
+| 面板契约 | PASS | `OK：面板契约十层一致`，退出码 0。 |
+| `git diff --check` / 起始工作区 | PASS | 无输出、退出码 0；验证开始时 `git status --short` 为空。 |
+| 不删除/跳过/弱化既有断言 | PASS | `git diff 8a0a86b..HEAD -- '*Test*' 'offline/tests/**' 'e2e/**'` 仅新增 `IncidentCase*Test`、`e2e/test_incident_case.py` 与 `FlywayMigrationTest` 追加断言；无 `-@Test`、`-assert`、`@Disabled`；新增行扫描无 `@Disabled`/`@Ignore`/`assumeTrue`/`skip`；`Skipped: 0`。 |
+| `offline/tests/test_console_contract.py` 零改动 | PASS | `git diff --name-status 8a0a86b..HEAD -- offline/tests/test_console_contract.py` 无输出；实现把相似案例卡片放在时间线之后，既有「诊断 → 讨论 → 时间线」断言未被破坏（offline 703 passed 亦佐证）。 |
+| `offline/doc_numbers.json` 未被修改 | PASS | `git diff --name-status 8a0a86b..HEAD -- offline/doc_numbers.json` 无输出；门闩本体仍由原文件现算。 |
+
+### 4.4 M2 已验项回归确认
+
+- 切片范围：`9296733` 仅追加 `plans/incident-report-case-verify.md`（93 行）；
+  `67e86f9` 仅改 6 个文件（README、repo-map、e2e README、新增 E2E、面板脚本、
+  `index.html`）。
+- `git diff 76d5f24..67e86f9 -- src/main/java src/main/resources/db`：空。
+  M2 的 Java/DB/API 实现未被 M3 改动。
+- 全量 `mvn -B test` 660 绿、专用 26 项窄测绿；E2E 6 绿；offline 703 绿。
+  M2 已验的 AC-1..AC-8、AC-10 未出现由本切片引入的回归。
+
+### 4.5 Allowed paths / Forbidden 核对
+
+`git diff 8a0a86b..HEAD --name-status` 共 22 个路径，逐项对照 FROZEN R2 §8：
+
+| 路径 | 判定 |
+| --- | --- |
+| `README.md` | 允许（仅 `Playwright E2E 5 条 → 6 条` 与旅程名，测试计数） |
+| `docs/repo-map.md` | 允许（仅 e2e 行五条 → 六条，测试/能力描述） |
+| `docs/CONTEXT.md`、`docs/adr/0050-incident-report-case-archive.md` | 允许 |
+| `e2e/README.md`、`e2e/test_incident_case.py` | 允许（`e2e/**`） |
+| `plans/agent-bounded-productization-a3.md`、`plans/incident-report-case-accept.md`、`plans/incident-report-case-verify.md` | 允许（§8 第 1 条 / R1 / R2） |
+| `scripts/check_panel_contract.sh` | 允许（新增面板键同步） |
+| `src/main/java/com/opspilot/incident/IncidentCase*.java`、`IncidentReportRenderer.java` | 允许（`incident/**`） |
+| `src/main/resources/db/migration/V14__incident_cases.sql` | 允许 |
+| `src/main/resources/static/index.html` | 允许 |
+| `src/test/java/com/opspilot/auth/FlywayMigrationTest.java` | 允许（迁移计数/结构断言） |
+| `src/test/java/com/opspilot/incident/IncidentCase*Test.java`、`IncidentReportRendererTest.java` | 允许（`incident/**`） |
+
+Forbidden 核对（均零 diff）：
+
+```text
+git diff --stat 8a0a86b..HEAD -- offline/corpus offline/eval \
+  src/main/resources/policy src/main/java/com/opspilot/ingest
+# 无输出
+
+git diff --stat 8a0a86b..HEAD -- \
+  src/main/java/com/opspilot/incident/Incident.java \
+  src/main/java/com/opspilot/incident/IncidentService.java \
+  src/main/java/com/opspilot/incident/IncidentStore.java \
+  src/main/java/com/opspilot/incident/IncidentController.java
+# 无输出
+```
+
+- 未改 V1–V13 迁移；仅新增 V14。
+- 未新增编辑/删除端点；Controller 仍只有 GET/POST。
+- 未引入自动归档；`archive()` 唯一入口仍是 Controller。
+- 未把案例写入 ES/Qdrant/corpus；M3 只改前端与 E2E。
+
+### 4.6 P0/P1 列表
+
+**P0：0**
+
+**P1-1 相似案例条目点击不打开案例详情（AC-9「可点开」失败）**
+
+- 代码：`src/main/resources/static/index.html:2942` `openCase()` 只写 `#caseBody`/
+  `#caseFoot`，没有 `document.getElementById('caseDialog').showModal()`；
+  `index.html:4155-4156` 的 `data-case` 分派调用后直接 `return`。
+- 真实浏览器最小复现：
+  1. owner 创建并归档案例 A（`service=probe-svc-*`、`errorCode=PROBE-1`）；
+  2. owner 创建并结单事故 B（同 service/errorCode）；
+  3. 浏览器登录 owner → 已结单筛选 → 打开 B → 等待「相似案例」卡片出现；
+  4. 点击卡片内任一条目，等待 1.5s。
+- 实测输出：
+
+```text
+[similar-b] items = 3
+[similar-click] dialog.open = False
+[similar-click] dialog visible = False
+[similar-click] caseBody = 'case_...事故单 INC-...归档'
+```
+
+- 影响：从事故详情无法打开相似案例；同一根因也使报告预览中已归档状态的
+  「查看案例」按钮只填充隐藏 dialog。案例库内的条目不受影响（dialog 已打开），
+  因此现有 E2E 只断言相似卡片可见、不点击条目，未能拦住此缺陷。
+
+**P1-2 未结单缺少 §7 要求的明确文案（AC-9 空态缺口）**
+
+- 契约 §7：「空态/错误态：未结单、拒答、无诊断、无相似案例都要有明确文案」。
+- 实现：未结单详情只隐藏「生成复盘报告」，没有说明「需先结单才能生成复盘报告」。
+  真实浏览器探针：
+
+```text
+[open-inc] preview buttons = 0
+[open-inc] head text = '事故单 / INC-... / 诊断与处置\n探针未结单-...\n待诊断\n...'
+```
+
+- 页面中的「结单后归档本次复盘…」只出现在相似案例空态（且要求事故有
+  service/errorCode），不是未结单报告入口的文案。
+- 影响：字面 AC-9 未覆盖；不影响数据/权限。
+
+### 4.7 结论
+
+**M3 FAIL。**
+
+- P0：0
+- P1：2（P1-1 相似案例不可点开；P1-2 未结单无明确文案）
+- AC-9：FAIL（相似案例点击、未结单文案两项未满足；其余 UI 项 PASS）
+- AC-11：PASS（全部命令退出码 0；无删除/跳过/弱化断言）
+- AC-1..AC-8、AC-10：未见本切片回归
+- AC-12：本报告由独立 Verifier 亲跑命令、真实浏览器与真实 HTTP 取证，未采信
+  实现方日志/自评
+- 不签收、不合并；本报告不改写契约 §15 的签收记录
+
+### 4.8 环境与临时产物
+
+- 全部验证命令在本机真实执行；Playwright Chromium 可用，E2E 6 条真实跑通。
+- 独立浏览器/HTTP 探针位于 `%TEMP%\m3-ac9-probe.py`、`%TEMP%\m3-ac9-states.py`、
+  `%TEMP%\m3-ac9-auth.py`，临时 H2/工作目录由 `e2e/helpers.start_server()` 创建并在
+  结束时删除，未进入仓库。
+- 唯一仓库改动是本报告；写入后 `git status --short` 应为
+  ` M plans/incident-report-case-verify.md`。
