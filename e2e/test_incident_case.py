@@ -16,9 +16,7 @@ DIAGNOSIS = {
 }
 
 
-def _closed_incident(server, token, title: str, service: str, error_code: str) -> dict:
-    inc = create_incident(server, token, title, "支付回调大量超时，502 占比 37%",
-                          service=service, errorCode=error_code)
+def _close_incident(server, token, inc: dict) -> dict:
     _, saved = api(server, "PATCH", f"/api/v1/copilot/incidents/{inc['id']}", token, {
         "status": "closed",
         "closeNote": "扩容连接池并回滚配置后恢复",
@@ -28,16 +26,32 @@ def _closed_incident(server, token, title: str, service: str, error_code: str) -
     return saved
 
 
+def _closed_incident(server, token, title: str, service: str, error_code: str) -> dict:
+    inc = create_incident(server, token, title, "支付回调大量超时，502 占比 37%",
+                          service=service, errorCode=error_code)
+    return _close_incident(server, token, inc)
+
+
 def test_report_to_case_roundtrip(server, browser):
     token = login_api(server, "e2e-owner", server.owner_password)
     service = unique("svc-case")
     error_code = "E2E-CASE"
     title = unique("E2E 复盘单")
-    first = _closed_incident(server, token, title, service, error_code)
+    first = create_incident(server, token, title, "支付回调大量超时，502 占比 37%",
+                            service=service, errorCode=error_code)
 
     ctx, page = new_page(browser)
     try:
         ui_login(page, server, "e2e-owner", server.owner_password)
+        row = page.locator(f'button.inc[data-inc="{first["id"]}"]')
+        expect(row).to_be_visible(timeout=20000)
+        row.click()
+        note = page.locator('#wsHead [data-testid="report-gate-note"]')
+        expect(note).to_be_visible()
+        expect(note).to_contain_text("结单后才能生成复盘报告")
+
+        first = _close_incident(server, token, first)
+        page.reload()
         page.locator('#incFilter [data-filter="closed"]').click()
         row = page.locator(f'button.inc[data-inc="{first["id"]}"]')
         expect(row).to_be_visible(timeout=20000)
@@ -76,5 +90,9 @@ def test_report_to_case_roundtrip(server, browser):
         card = page.locator('[data-testid="similar-cases"]')
         expect(card).to_be_visible(timeout=20000)
         expect(card).to_contain_text(title, timeout=20000)
+        card.locator('[data-case]').filter(has_text=title).click()
+        expect(page.locator("#caseDialog")).to_be_visible(timeout=20000)
+        expect(page.locator("#caseBody")).to_contain_text("事故复盘报告")
+        page.locator('#caseDialog .modal-hd [data-close="caseDialog"]').click()
     finally:
         ctx.close()

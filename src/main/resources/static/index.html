@@ -2647,7 +2647,8 @@ function incidentHeader(inc) {
           + '<button type="button" class="btn gho" data-act="reopen">重新打开</button>'
         : '<button type="button" class="btn gho" data-act="transfer">转交</button>'
           + '<button type="button" class="btn gho" data-act="diag">' + (S.a.token ? '↻ 重新诊断' : '接入并诊断') + '</button>'
-          + '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>')
+          + '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>'
+          + '<span class="note" data-testid="report-gate-note">未结单：结单后才能生成复盘报告并归档为案例。</span>')
     + '</div></div>';
 }
 
@@ -2940,6 +2941,8 @@ function renderCaseList() {
 }
 
 async function openCase(caseId) {
+  const d = $('caseDialog');
+  if (!d.open) d.showModal();
   $('caseTitle').textContent = '案例详情';
   $('caseBody').innerHTML = '<div class="note">加载中…</div>';
   $('caseFoot').innerHTML = '<button type="button" class="btn gho" data-act="caseback">返回列表</button>'
