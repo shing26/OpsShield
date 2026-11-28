@@ -350,3 +350,96 @@ rows_leaking_comment_or_override=0
   `scripts/check_panel_contract.sh` 在 `8a0a86b..HEAD` 均零 diff。
 - 本轮独立环境为临时 H2 文件库 + 真实 fat jar；脚本/DB/JWT 均在
   `C:\Users\Shing\AppData\Local\Temp\m2r2-20261128`，未进入仓库。
+
+---
+
+## 第三轮（HEAD 76d5f24）收尾
+
+### R3.0 绑定
+
+- 工作树：`C:\Users\Shing\AppData\Local\Temp\opspilot-impl-rca`
+- 分支：`codex/incident-case-loop`
+- HEAD：`76d5f24ef04f1a023bbbbc830f91215fd7a9e893`
+- 基线：`8a0a86b`
+- `git status --short`：空（本报告写入前）；写入后仅 ` M plans/incident-report-case-verify.md`
+- 执行时间：2026-11-28 19:02 +08:00
+- 范围：只做 R2 契约回填后的收尾核对；按 Lead 指示**不重跑全量**。
+- 说明：除本报告外未改源码、契约、测试或配置；不签收。
+
+### R3.1 R2 提交范围
+
+```text
+git show --stat 76d5f24
+76d5f24 docs(contract): R2 纳入独立验收证据；回填第二轮复验报告
+ plans/incident-report-case-accept.md |  14 ++-
+ plans/incident-report-case-verify.md | 187 +++++++++++++++++++++++++++++++++++
+ 2 files changed, 199 insertions(+), 2 deletions(-)
+```
+
+```text
+git diff --name-status 6a2a6b7..76d5f24
+M  plans/incident-report-case-accept.md
+M  plans/incident-report-case-verify.md
+
+git diff --name-status 6a2a6b7..76d5f24 -- src e2e scripts offline
+# 空
+```
+
+- `git log`：`76d5f24` 的父提交是 `6a2a6b7`（R2 提交在 R1 之后）。
+- 本提交只有两份文档；代码、测试、迁移、E2E、offline 均零 diff。
+- `plans/incident-report-case-verify.md` 的 R2 段落与上一轮 Verifier 产物一致：
+  写入前 `git hash-object` 与 `HEAD:plans/incident-report-case-verify.md` 均为
+  `17aaa20ce67f6e7f5d1e72a9c98524113a3305bb`，`git diff HEAD --` 为空。
+
+### R3.2 P1-4 按 R2 后 §8 重判：**CLOSED**
+
+R2 §8 已增补：
+
+```text
+- `plans/incident-report-case-verify.md`（R2：AC-12 要求的独立验收证据；只读产物，不参与实现）
+```
+
+重新逐路径比对 `git diff --name-status 8a0a86b..HEAD`：
+
+| 路径组 | 判定 |
+| --- | --- |
+| `README.md`、`docs/CONTEXT.md`、`docs/repo-map.md`、`docs/adr/0050-*.md` | 允许（R1/R2 §8） |
+| `plans/agent-bounded-productization-a3.md` | 允许（R1 §8） |
+| `plans/incident-report-case-accept.md` | 允许（§8 第 1 条） |
+| `plans/incident-report-case-verify.md` | 允许（R2 §8 新增） |
+| `src/main/java/com/opspilot/incident/**`（6 个新增文件） | 允许 |
+| `src/main/resources/db/migration/V14__incident_cases.sql` | 允许 |
+| `src/test/java/com/opspilot/auth/FlywayMigrationTest.java` | 允许 |
+| `src/test/java/com/opspilot/incident/**`（3 个新增文件） | 允许 |
+
+- 18 个变更路径全部落在 R2 后 §8 内，无越界路径。
+- Forbidden 面复核：`offline/corpus`、`offline/eval`、`src/main/resources/policy`、
+  `src/main/java/com/opspilot/ingest` 在 `8a0a86b..HEAD` 零 diff。
+- 第一轮 P1-4 的唯一残留 `plans/incident-report-case-verify.md` 现已被 R2 §8 明确纳入；
+  **P1-4 CLOSED**。
+
+### R3.3 R1/R2 契约修订范围抽查
+
+```text
+git diff 87a0a97..76d5f24 -- plans/incident-report-case-accept.md
+@@ -1,6 +1,6 @@      # 标题 / 状态行：FROZEN v1 → FROZEN v1 + R1 + R2
+@@ -161,9 +161,11 @@ # §8 Allowed paths：R1/R2 两条增补
+@@ -260,3 +262,25 @@ # §15 签收记录：R1/R2 两条修订记录
+```
+
+- `§9 Acceptance criteria`、`§12 Forbidden` 及其余章节零 diff；R1/R2 的修订文字均声明
+  “只改 §8 Allowed paths，不改 §9 AC 与 §12 Forbidden”。
+- 标题/状态行是版本标记（FROZEN R2），不属于 AC/Forbidden 变更；除这三处外无其他契约改动。
+
+### R3.4 结论
+
+**M2 PASS。**
+
+- P0：0
+- P1：0（P1-1/P1-2/P1-3 已在第二轮 CLOSED；P1-4 本轮 CLOSED）
+- 第二轮 M2 FAIL 的唯一原因 P1-4 路径缺口已由 R2 §8 消除；第二轮的功能/回归证据不变。
+- 依据：R2 后 §8 已覆盖全部 18 个变更路径；本提交未改代码/测试/迁移，第二轮的功能与
+  回归证据继续有效，按指示未重跑全量。
+- 未覆盖/环境限制：`bash scripts/check_panel_contract.sh` 仍因本机 WSL `/bin/bash` 缺失
+  无法执行；E2E 属 M3/M4 门槛，未在本轮重跑。本报告不把环境限制算作代码通过。
+- 不签收、不合并；本报告不改写契约 §15 的签收记录。
