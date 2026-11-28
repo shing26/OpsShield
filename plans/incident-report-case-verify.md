@@ -618,3 +618,178 @@ git diff --stat 8a0a86b..HEAD -- \
   结束时删除，未进入仓库。
 - 唯一仓库改动是本报告；写入后 `git status --short` 应为
   ` M plans/incident-report-case-verify.md`。
+
+---
+
+## 第五轮（HEAD 839c22c，M3 P1 复验）
+
+### 5.0 绑定与基线
+
+- 工作树：`C:\Users\Shing\AppData\Local\Temp\opspilot-impl-rca`
+- 分支：`codex/incident-case-loop`
+- 被验 HEAD：`839c22c4d9a5d987ac3c900da70553533015b4ce`
+- 上一被验 HEAD：`67e86f9ee09b31bb54e8e77f0c92abbcbf85b00b`
+- 基线：`main@8a0a86b`
+- 契约：`plans/incident-report-case-accept.md`（**FROZEN R2**）
+- 执行时间：2026-11-28 20:53–20:59 +08:00
+- 验证开始时 `git status --short`：**空**
+- 说明：本报告写入后仅 `plans/incident-report-case-verify.md` 变化；未改源码、测试、
+  配置、契约，不签收、不合并、不推送。
+
+### 5.1 逐条命令原始结果
+
+| # | 命令 | 退出码 | 关键输出 |
+| --- | --- | --- | --- |
+| 1 | `mvn -o -B -DskipTests package` | 0 | `BUILD SUCCESS`；`target/opspilot-gateway-1.0.0.jar` 95,418,547 bytes，mtime `2026-11-28T20:53:52+08:00` |
+| 2 | `mvn -B test` | 0 | `Tests run: 660, Failures: 0, Errors: 0, Skipped: 0`；`BUILD SUCCESS` |
+| 3 | `python -m pytest e2e -q` | 0 | `6 passed in 27.86s`（使用步骤 1 重建后的 jar） |
+| 4 | `python -m pytest offline\tests -q` | 0 | `703 passed, 1 warning in 75.76s`（GBK 解码告警，不影响退出码） |
+| 5 | `python offline\doc_numbers.py --check` | 0 | `OK 34 条文档数字与产物一致（53 处引用全部命中且相符）` |
+| 6 | `bash scripts/check_panel_contract.sh` | 0 | `OK：面板契约十层一致（路径 admin+copilot+auth / 指标双向 / state 键集 / actuator 暴露面 / ev.sub 转义 / SSE 帧 / 请求体字段 / L1 来源标识）` |
+| 7 | `git diff --check` | 0 | 无输出 |
+| 8 | `git status --short` | 0 | 空（本报告写入前） |
+| 9 | `git rev-parse HEAD` | 0 | `839c22c4d9a5d987ac3c900da70553533015b4ce` |
+
+**关键前提已满足**：E2E 前亲自执行了 `mvn -o -B -DskipTests package` 并确认
+`BUILD SUCCESS`；jar 的 mtime 晚于 HEAD 检出时间，E2E 不是复用旧静态资源。
+
+### 5.2 修复 diff 审核
+
+```text
+git diff 67e86f9..839c22c --stat
+ e2e/test_incident_case.py            |  26 +++++-
+ plans/incident-report-case-verify.md | 175 +++++++++++++++++++++++++++++++++++
+ src/main/resources/static/index.html |   5 +-
+ 3 files changed, 201 insertions(+), 5 deletions(-)
+```
+
+- `8dbfe77`：仅新增 `plans/incident-report-case-verify.md` 175 行（第四轮报告），
+  无代码。
+- `839c22c`：仅 `e2e/test_incident_case.py`（26+/5-）与
+  `src/main/resources/static/index.html`（5+/1-）。
+- 无无关改动；无新增依赖/配置/路由。
+- 删除行扫描（`^-.*(@Test|assert|expect\(|@Disabled|skip|assumeTrue)`）为空；
+  E2E 仅把 `_closed_incident` 重构为 `_close_incident` + 包装函数，既有预览/归档/
+  搜索/详情/相似断言全部保留，并新增门槛文案与相似案例点击断言。
+
+### 5.3 P1-1 相似案例不可点开：**CLOSED**
+
+- 代码：`src/main/resources/static/index.html:2944-2945`
+  `const d = $('caseDialog'); if (!d.open) d.showModal();`，在加载详情前先打开 dialog。
+- 真实浏览器（独立探针，非实现方日志）：打开同 service/errorCode 的已归档案例与
+  已结单事故，点击「相似案例」卡片中的 `[data-case]` 条目：
+
+```text
+[P1-1] archive A -> 201
+[P1-1] dialog.open = True
+[P1-1] dialog visible = True
+[P1-1] body has report = True
+```
+
+- E2E 新增断言（`e2e/test_incident_case.py:93-95`）也实际点击相似条目并断言
+  `#caseDialog` 可见、`#caseBody` 含「事故复盘报告」；本轮 `6 passed`。
+- 回归：案例库内打开详情仍正常（dialog 已打开时 `if (!d.open)` 不重复
+  `showModal()`），探针 `[library] detail = True`；相似案例仍最多 3 条
+  （探针 `[max-3] count = 3`）。
+
+### 5.4 P1-2 未结单无明确文案：**CLOSED**
+
+- 代码：`src/main/resources/static/index.html:2651` 在未结单 actions 中输出
+  `<span class="note" data-testid="report-gate-note">未结单：结单后才能生成复盘报告并归档为案例。</span>`。
+- 真实浏览器（独立探针）：打开未结单事故详情：
+
+```text
+[P1-2] count = 1
+[P1-2] visible = True
+[P1-2] text = '未结单：结单后才能生成复盘报告并归档为案例。'
+[P1-2] computed = {'display': 'block', 'visibility': 'visible', 'opacity': '1',
+                   'w': 308, 'h': 21.6875}
+[P1-2] preview buttons = 0
+[P1-2] note on closed incident = 0
+[P1-2] preview on closed = 1
+```
+
+- 该文案是真实可见 DOM 节点：`display:block`、`visibility:visible`、`opacity:1`、
+  有实际宽高；不是隐藏元素、不是仅存在于 CSS/注释。结单后该节点消失，预览按钮出现，
+  语义与 §7 一致。
+- E2E 在 UI 中先选中进行中事故单并断言文案可见（`test_incident_case.py:47-51`），
+  再走 API 结单继续原旅程；本轮 `6 passed`。
+
+### 5.5 AC-9 其余项未回归
+
+| 检查项 | 结论 | 本轮证据 |
+| --- | --- | --- |
+| 已结单显示「生成复盘报告」 | PASS | 探针结单后 `preview on closed = 1`；E2E 点击预览成功。 |
+| 预览后才显示「归档为案例」 | PASS | E2E 预览 → 归档 → 「已归档为案例」；修复未触碰该路径。 |
+| 非管理者看不到归档按钮 | PASS | 真实浏览器 `e2e-peer`：`[peer] archive buttons = 0`，页脚「归档仅限创建人 / 负责人 / 平台管理员」。 |
+| 服务端仍强制拒绝越权 | PASS | 真实 HTTP：peer 归档 → `403 {"message":"只有创建人、负责人或平台管理员可以归档案例"}`；案例列表 `count=0`。 |
+| 案例库可搜索、可打开详情 | PASS | 探针搜索标题命中 1 条，点击后 `#caseDialog` 可见且含「事故复盘报告」；E2E 同路径通过。 |
+| 相似案例最多 3 条 | PASS | 归档 6 条同类案例后，卡片 `.case-item` 数量 = 3。 |
+| 相似案例可点开 | PASS | 见 §5.3，`dialog.open=True`。 |
+| 空态/错误态：未结单 | PASS | 见 §5.4，明确文案可见。 |
+| 空态/错误态：拒答/澄清 | PASS | 探针：`HTTP 409 · 拒答/澄清的诊断不能归档为案例` + 引导文案。 |
+| 空态/错误态：无诊断 | PASS | 探针：`HTTP 409 · 事故没有诊断快照，不能生成复盘报告`。 |
+| 空态/错误态：无相似案例 | PASS | 探针：「还没有同类案例。结单后归档本次复盘，下一次就能在这里看到。」 |
+| 案例库空态/错误态 | PASS | 探针：「没有匹配的案例。结单后在事故单详情生成复盘报告并归档，案例会出现在这里。」；加载失败分支保留错误文案。 |
+| 不重做布局、不新增独立路由 | PASS | 修复仅增加 1 个 `<span>` 与 1 行 `showModal()`；无路由/页面切换/布局改动。 |
+
+### 5.6 AC-11 逐项结论
+
+| 检查项 | 结论 | 证据 |
+| --- | --- | --- |
+| Java 全量测试 | PASS | 660 / 0 / 0 / 0，`BUILD SUCCESS`。 |
+| E2E 全量 | PASS | 6 passed（新 jar）。 |
+| offline Python | PASS | 703 passed，1 条既有 GBK warning，无 failed/skipped。 |
+| `doc_numbers` | PASS | 34 条 / 53 处。 |
+| 面板契约 | PASS | 十层一致。 |
+| `git diff --check` / 起始工作区 | PASS | 无输出、exit 0；开始时 `git status --short` 为空。 |
+| 不删除/跳过/弱化既有断言 | PASS | 删除行扫描为空；`Skipped: 0`；E2E 仅新增断言。 |
+| `offline/tests/test_console_contract.py` 零改动 | PASS | `git diff --name-status 8a0a86b..HEAD -- …` 无输出。 |
+| `offline/doc_numbers.json` 未被修改 | PASS | 同上，无输出。 |
+
+### 5.7 Allowed paths / Forbidden
+
+- `git diff 8a0a86b..HEAD --name-only` 仍为 **22 个路径**，修复提交未新增路径；
+  逐项均落在 FROZEN R2 §8（README/repo-map 仅测试计数与 e2e 描述、`e2e/**`、
+  `plans/**`、`scripts/check_panel_contract.sh`、`incident/**`、V14、`index.html`、
+  `src/test/java/com/opspilot/auth/FlywayMigrationTest.java`）。
+- Forbidden 面零 diff：
+
+```text
+git diff --stat 8a0a86b..HEAD -- offline/corpus offline/eval \
+  src/main/resources/policy src/main/java/com/opspilot/ingest \
+  src/main/java/com/opspilot/incident/Incident.java \
+  src/main/java/com/opspilot/incident/IncidentService.java \
+  src/main/java/com/opspilot/incident/IncidentStore.java \
+  src/main/java/com/opspilot/incident/IncidentController.java
+# 无输出
+```
+
+- V1–V13 迁移零 diff；无编辑/删除端点；无自动归档；无 ES/Qdrant/corpus 写路径。
+
+### 5.8 P0/P1 列表
+
+- **P0：0**
+- **P1-1：CLOSED**
+- **P1-2：CLOSED**
+- **P1 总数：0**
+
+### 5.9 结论
+
+**M3 PASS。**
+
+- AC-9：PASS（两个 P1 均 CLOSED；其余 UI 项无回归）
+- AC-11：PASS（全部命令退出码 0；无删除/跳过/弱化断言）
+- AC-1..AC-8、AC-10：M3 修复未改 Java/DB/API，未见回归
+- AC-12：本报告由独立 Verifier 亲跑命令、真实浏览器与真实 HTTP 取证，未采信
+  实现方日志/自评
+- P0：0；P1：0
+- 不签收、不合并、不推送；本报告不改写契约 §15 的签收记录
+
+### 5.10 环境与临时产物
+
+- 独立探针：`%TEMP%\m3r5-probe.py`（P1-1/P1-2 + 回归）、`%TEMP%\m3-ac9-states.py`
+  （空态/错误态）、`%TEMP%\m3-ac9-auth.py`（越权 403）；临时 H2/工作目录由
+  `e2e/helpers.start_server()` 创建并删除，未进入仓库。
+- 唯一仓库改动是本报告；写入后 `git status --short` 应为
+  ` M plans/incident-report-case-verify.md`。
