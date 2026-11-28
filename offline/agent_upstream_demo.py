@@ -32,6 +32,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
@@ -92,7 +93,8 @@ class GatewayClient:
     同一条 SSRF 防线，不另起炉灶。
     """
 
-    def __init__(self, base: str, username: str, password: str):
+    def __init__(self, base: str, username: str, password: str,
+                 token: str | None = None):
         # localapi 是**单基址**设计：所有原语（login/post_json/_open）都读模块级 BASE。
         # 故 --base 必须落到 localapi.BASE 上，否则登录会打到默认 8081 而与 chat 的基址错位。
         # 这是本 demo 对 localapi 的唯一写操作，且写的是它自己的公开覆盖口（同 _resolve_base 的意图）。
@@ -100,7 +102,8 @@ class GatewayClient:
         localapi.BASE = self.base
         self.username = username
         self.password = password
-        self._token: str | None = None
+        self._token: str | None = token
+        self._fixed_token = token is not None
 
     def _ensure_token(self) -> str:
         if not self._token:
@@ -133,7 +136,7 @@ class GatewayClient:
                 with localapi._open(req, 120) as resp:
                     return _join_sse(resp)
             except urllib.error.HTTPError as e:
-                if e.code == 401 and attempt == 1:
+                if e.code == 401 and attempt == 1 and not self._fixed_token:
                     self._token = None  # 过期/被吊销：重登一次再试
                     continue
                 detail = e.read().decode("utf-8", "ignore")[:200]
@@ -228,6 +231,46 @@ def new_trace_id() -> str:
     return "agent-" + uuid.uuid4().hex[:12]
 
 
+def incident_alert(incident: dict) -> dict:
+    """事故快照 → 告警形状；只取事实字段，不把诊断正文带进编排器。"""
+    text = (incident.get("query") or incident.get("title") or "").strip()
+    code = (incident.get("errorCode") or "").strip()
+    if code and code not in text:
+        text = (text + " " + code).strip()
+    labels = {k: incident[k] for k in ("service", "env") if incident.get(k)}
+    return {"text": text, "labels": labels,
+            "annotations": {"summary": incident.get("title") or text}}
+
+
+class BoundedLedger:
+    """Java 运行账本的客户端：只追加步骤与终态，不碰案例归档。"""
+
+    def __init__(self, base: str, token: str, run_id: str):
+        self.base = localapi.assert_local(base.rstrip("/"))
+        localapi.BASE = self.base
+        self.token = token
+        self.run_id = run_id
+        path = "/api/v1/copilot/agent-runs/" + urllib.parse.quote(run_id, safe="")
+        self.run = localapi.get_json(path, token)
+        if self.run.get("status") != "running":
+            raise RuntimeError("运行已结束，无需再执行")
+        self.trace_id = self.run["traceId"]
+        incident_id = urllib.parse.quote(self.run["incidentId"], safe="")
+        self.incident = localapi.get_json(
+            "/api/v1/copilot/incidents/" + incident_id, token)
+
+    def record(self, phase: str, outcome: str, calls: int, detail: str) -> None:
+        localapi.post_json(
+            "/api/v1/copilot/agent-runs/" + urllib.parse.quote(self.run_id, safe="") + "/steps",
+            {"phase": phase, "tool": "ask_ops", "outcome": outcome,
+             "calls": calls, "detail": str(detail)[:500]}, self.token)
+
+    def finish(self, status: str, outcome: str) -> None:
+        localapi.post_json(
+            "/api/v1/copilot/agent-runs/" + urllib.parse.quote(self.run_id, safe="") + "/finish",
+            {"status": status, "outcome": outcome}, self.token)
+
+
 class TriageAgent:
     """两步排障 agent：初问 → 按网关结论分支（补标识符追问 / 要只读契约 / 直接汇报）。
 
@@ -239,10 +282,16 @@ class TriageAgent:
       步骤2 仍拒答                → 升级给人（带 trace_id 与已试过的问法），绝不第三次调用。
     """
 
-    def __init__(self, client: GatewayClient, trace_id: str | None = None):
+    def __init__(self, client: GatewayClient, trace_id: str | None = None,
+                 ledger: BoundedLedger | None = None):
         self.client = client
         self.trace_id = trace_id or new_trace_id()
+        self.ledger = ledger
         self.steps: list[Step] = []
+
+    def _record(self, step: Step, phase: str, outcome: str, detail: str) -> None:
+        if self.ledger:
+            self.ledger.record(phase, outcome, step.calls, detail)
 
     def run(self, alert: dict) -> dict:
         query = build_query(alert)
@@ -259,10 +308,13 @@ class TriageAgent:
         # 再追问也只会把同一故障花掉第二次预算，故直接升级，不做"重试一轮"的滑坡。
         if first.failed:
             step1.outcome = "gateway-failed"
+            self._record(step1, "triage", "error", "网关回答异常中断，未取得可用结论")
             return self._escalate(report, "网关本轮回答异常中断（deliverFailure 帧），未取得可用结论")
 
         if not first.refusal and first.actions:
             step1.outcome = "answered"
+            self._record(step1, "triage", "answered",
+                         f"回答完成：引用 {len(first.refs)} 条，只读契约 {len(first.actions)} 条")
             report["answer"] = first
             return report
 
@@ -271,12 +323,16 @@ class TriageAgent:
             step1.outcome = "refusal"
             ids = alert_identifiers(alert)
             if not ids:
+                self._record(step1, "triage", "refused", "网关拒答，告警中无可补充标识符")
                 return self._escalate(report, "网关拒答且告警中无可补充的标识符（错误码/服务名）")
+            self._record(step1, "triage", "refused",
+                         f"网关拒答，准备补充 {len(ids)} 个标识符后追问")
             followup = (f"接上一条：你反馈「无足够相关的参考」。补充标识符后请重新给出排障结论与"
                         f"只读排查步骤。原始告警：{query}\n补充标识符：{'、'.join(ids)}")
             phase = "followup-refusal"
         else:
             step1.outcome = "no-actions"
+            self._record(step1, "triage", "answered", "回答完成但缺少只读契约，准备追问")
             followup = (f"接上一条：结论已收到，但缺少可执行的排查步骤。"
                         f"请针对上述问题给出只读行动契约（只读命令，不要任何写操作）。原始问题：{query}")
             phase = "followup-actions"
@@ -288,11 +344,15 @@ class TriageAgent:
 
         if second.failed:
             step2.outcome = "gateway-failed"
+            self._record(step2, "followup", "error", "追问回答异常中断，未取得可用结论")
             return self._escalate(report, "追问本轮回答异常中断（deliverFailure 帧），未取得可用结论")
         if second.refusal:
             step2.outcome = "refusal"
+            self._record(step2, "followup", "refused", "补充标识符后仍拒答，升级人工")
             return self._escalate(report, "补充标识符后网关仍拒答（知识库可能未覆盖该故障）")
         step2.outcome = "answered"
+        self._record(step2, "followup", "answered",
+                     f"追问完成：引用 {len(second.refs)} 条，只读契约 {len(second.actions)} 条")
         report["answer"] = second
         return report
 
@@ -345,12 +405,51 @@ SAMPLE_ALERT = {
 }
 
 
+def bounded_main(base: str, run_id: str) -> int:
+    """执行一次已创建的运行：只读调用网关，步骤与终态回写 Java 账本。"""
+    token = os.environ.get("OPSPILOT_AGENT_TOKEN")
+    if not token:
+        print("ERROR: OPSPILOT_AGENT_TOKEN 未设置（有界运行由网关触发并注入短时 JWT）",
+              file=sys.stderr)
+        return 1
+    try:
+        ledger = BoundedLedger(base, token, run_id)
+    except (RuntimeError, ValueError, urllib.error.HTTPError) as e:
+        print(f"[bounded] run={run_id} 无法开始：{e}", file=sys.stderr)
+        return 2
+
+    client = GatewayClient(base, "agent", "", token=token)
+    agent = TriageAgent(client, trace_id=ledger.trace_id, ledger=ledger)
+    try:
+        report = agent.run(incident_alert(ledger.incident))
+    except Exception as e:  # 网关/账本异常：尽力写 failed，绝不静默悬挂
+        try:
+            ledger.finish("failed", "error")
+        except Exception:
+            pass
+        print(f"[bounded] run={run_id} 执行失败：{e}", file=sys.stderr)
+        return 2
+
+    if report["escalated"]:
+        ledger.finish("escalated", "escalated")
+        print(f"[bounded] run={run_id} status=escalated calls={report['gateway_calls']} "
+              f"reason={report.get('escalation_reason', '')}")
+    else:
+        ledger.finish("done", "diagnosed")
+        print(f"[bounded] run={run_id} status=done calls={report['gateway_calls']}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="OpsShield 上游多步排障 agent demo")
     ap.add_argument("--alert-file", help="告警 JSON 文件（缺省用内置样例告警）")
     ap.add_argument("--base", default=os.environ.get("OPSPILOT_BASE", "http://localhost:8081"))
     ap.add_argument("--user", default="sre-full", help="登录用户名（缺省 demo 全权账号）")
+    ap.add_argument("--run-id", help="有界运行 ID；设置后进入产品账本模式（由网关触发）")
     args = ap.parse_args()
+
+    if args.run_id:
+        return bounded_main(args.base, args.run_id)
 
     if args.alert_file:
         alert = json.loads(Path(args.alert_file).read_text(encoding="utf-8"))

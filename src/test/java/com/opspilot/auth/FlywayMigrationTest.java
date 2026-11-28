@@ -175,6 +175,54 @@ class FlywayMigrationTest {
         }
     }
 
+    /** V15 新增有界排障运行账本：14 列、running_key 唯一、预算固定 2。 */
+    private static void assertAgentRuns(DataSource ds) throws Exception {
+        try (Connection c = ds.getConnection(); Statement st = c.createStatement()) {
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM agent_runs")) {
+                assertTrue(rs.next());
+                assertEquals(0, rs.getInt(1), "V15 必须建出空的运行账本表");
+            }
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS"
+                    + " WHERE TABLE_NAME = 'AGENT_RUNS'")) {
+                assertTrue(rs.next());
+                assertEquals(14, rs.getInt(1), "V15 运行账本列数必须与契约一致");
+            }
+            try (ResultSet rs = st.executeQuery("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.INDEX_COLUMNS"
+                    + " WHERE INDEX_NAME = 'UQ_AGENT_RUNS_RUNNING' ORDER BY ORDINAL_POSITION")) {
+                java.util.List<String> columns = new java.util.ArrayList<>();
+                while (rs.next()) columns.add(rs.getString(1));
+                assertEquals(java.util.List.of("RUNNING_KEY"), columns,
+                        "running_key 唯一索引必须存在");
+            }
+            st.execute("INSERT INTO agent_runs (run_id, tenant, incident_id, status, budget, used,"
+                    + " steps_json, trace_id, running_key, created_by, created_at)"
+                    + " VALUES ('run_v15', 'tenant-1', 'INC-V15-1', 'running', 2, 0,"
+                    + " '[]', 'agent-v15trace', 'tenant-1#INC-V15-1', 't1-alice', CURRENT_TIMESTAMP)");
+            boolean duplicateRejected = false;
+            try {
+                st.execute("INSERT INTO agent_runs (run_id, tenant, incident_id, status, budget, used,"
+                        + " steps_json, trace_id, running_key, created_by, created_at)"
+                        + " VALUES ('run_v15b', 'tenant-1', 'INC-V15-1', 'running', 2, 0,"
+                        + " '[]', 'agent-v15trace2', 'tenant-1#INC-V15-1', 't1-alice', CURRENT_TIMESTAMP)");
+            } catch (java.sql.SQLException e) {
+                duplicateRejected = true;
+            }
+            assertTrue(duplicateRejected, "同一事故第二个 running 必须被 running_key 唯一索引拒绝");
+            st.execute("UPDATE agent_runs SET running_key = NULL, status = 'done',"
+                    + " outcome = 'diagnosed', finished_at = CURRENT_TIMESTAMP WHERE run_id = 'run_v15'");
+            boolean budgetRejected = false;
+            try {
+                st.execute("INSERT INTO agent_runs (run_id, tenant, incident_id, status, budget, used,"
+                        + " steps_json, trace_id, created_by, created_at)"
+                        + " VALUES ('run_v15c', 'tenant-1', 'INC-V15-2', 'running', 3, 0,"
+                        + " '[]', 'agent-v15trace3', 't1-alice', CURRENT_TIMESTAMP)");
+            } catch (java.sql.SQLException e) {
+                budgetRejected = true;
+            }
+            assertTrue(budgetRejected, "V15 必须把预算固定为 2");
+        }
+    }
+
     @Test
     void v6UpgradesExistingV5DataAndAddsAssignmentTable() throws Exception {
         DataSource ds = ds("v5-to-v6");
@@ -291,12 +339,18 @@ class FlywayMigrationTest {
                 assertTrue(rs.next());
                 assertEquals(1, rs.getInt(1), "空库一次跑完必须留下 V14 版本记录");
             }
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '15' AND \"success\"")) {
+                assertTrue(rs.next());
+                assertEquals(1, rs.getInt(1), "空库一次跑完必须留下 V15 版本记录");
+            }
         }
         assertEquals(4000, bodyColumnWidth(ds), "空库跑完 V1..V9 后 body 应为 VARCHAR(4000)");
         assertHistoryCursorIndex(ds);
         assertPushOutbox(ds);
         assertAlertHistoryIndex(ds);
         assertIncidentCases(ds);
+        assertAgentRuns(ds);
     }
 
     /** V11 库升级到 V12：只新增 outbox 表，既有事故/通知数据必须原样保留。 */

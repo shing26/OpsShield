@@ -1,5 +1,6 @@
 package com.opspilot.incident;
 
+import com.opspilot.agent.AgentRunStore;
 import com.opspilot.auth.UserContext;
 import com.opspilot.metrics.AuditService;
 import java.time.Instant;
@@ -42,14 +43,17 @@ public class IncidentCaseService {
 
     private final IncidentStore incidents;
     private final IncidentCaseStore cases;
+    private final AgentRunStore agentRuns;
     private final IncidentReportRenderer renderer;
     private final AuditService audit;
     private final ObjectMapper json;
 
     public IncidentCaseService(IncidentStore incidents, IncidentCaseStore cases,
+                               AgentRunStore agentRuns,
                                IncidentReportRenderer renderer, AuditService audit, ObjectMapper json) {
         this.incidents = incidents;
         this.cases = cases;
+        this.agentRuns = agentRuns;
         this.renderer = renderer;
         this.audit = audit;
         this.json = json;
@@ -98,6 +102,7 @@ public class IncidentCaseService {
         Optional<IncidentCase> existing = cases.findByPeriod(user.tenantId(), inc.id(), inc.closedAt());
         if (existing.isPresent()) {
             IncidentCase c = existing.get();
+            agentRuns.linkCase(user.tenantId(), inc.id(), c.caseId());
             audit.logIncident(user, inc.id(), "case", "ok", "caseId=" + c.caseId() + " (existing)");
             return new Archived(c.caseId(), c.incidentId(), c.title(), c.reportSha256(),
                     c.createdAt(), false);
@@ -136,10 +141,12 @@ public class IncidentCaseService {
             // 并发归档：唯一键是最终判据，回查后返回既有案例，不产生第二行。
             IncidentCase c = cases.findByPeriod(user.tenantId(), inc.id(), inc.closedAt())
                     .orElseThrow(() -> race);
+            agentRuns.linkCase(user.tenantId(), inc.id(), c.caseId());
             audit.logIncident(user, inc.id(), "case", "ok", "caseId=" + c.caseId() + " (race)");
             return new Archived(c.caseId(), c.incidentId(), c.title(), c.reportSha256(),
                     c.createdAt(), false);
         }
+        agentRuns.linkCase(user.tenantId(), inc.id(), draft.caseId());
         audit.logIncident(user, inc.id(), "case", "ok", "caseId=" + draft.caseId());
         return new Archived(draft.caseId(), draft.incidentId(), draft.title(), draft.reportSha256(),
                 draft.createdAt(), true);

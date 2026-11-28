@@ -8,6 +8,7 @@ import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -148,6 +149,11 @@ def start_server() -> Server:
         "SERVER_PORT": str(port),
         "SERVER_ADDRESS": "127.0.0.1",
         "JWT_SECRET": secrets.token_urlsafe(64),
+        # A3-M3：仓内 Python 编排器由网关触发；脚本用注入了短时 JWT 的环境运行。
+        "OPSPILOT_AGENT_PYTHON": sys.executable,
+        "OPSPILOT_AGENT_SCRIPT": str(ROOT / "offline" / "agent_upstream_demo.py"),
+        "OPSPILOT_AGENT_BASE": base_url,
+        "PYTHONIOENCODING": "utf-8",
     })
 
     log = log_path.open("w", encoding="utf-8")

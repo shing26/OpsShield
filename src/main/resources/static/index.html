@@ -728,6 +728,14 @@
   .case-detail{max-height:52vh;overflow:auto;border:1px solid var(--line-soft);border-radius:8px;
     background:var(--bg);padding:10px 12px}
   .case-kv{display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+  /* 有界排障运行（A3-M3） */
+  .agent-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:11.5px;
+    color:var(--muted);margin-bottom:9px}
+  .agent-steps{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto}
+  .agent-step{border:1px solid var(--line-soft);border-radius:8px;background:var(--bg);padding:8px 10px}
+  .agent-step .hd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
+  .agent-step .d{font-size:12px;color:var(--txt-2);line-height:1.5}
+  .agent-finish{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px}
 </style>
 </head>
 <body>
@@ -996,7 +1004,7 @@ const S = {
   alertHistoryLoaded: false, alertLoadingMore: false,
   notifications: [], notifyUnread: 0, notifyHidden: false,
   quick: '', drawerOpen: false, mfactsOpen: false,
-  cases: { q: '', rows: [] }, similar: {}
+  cases: { q: '', rows: [] }, similar: {}, agent: {}
 };
 
 try {
@@ -2645,7 +2653,10 @@ function incidentHeader(inc) {
     + (inc.status === 'closed'
         ? '<button type="button" class="btn pri" data-act="previewreport">生成复盘报告</button>'
           + '<button type="button" class="btn gho" data-act="reopen">重新打开</button>'
-        : '<button type="button" class="btn gho" data-act="transfer">转交</button>'
+        : (canArchive(inc)
+            ? '<button type="button" class="btn pri" data-act="agentstart" data-testid="agent-start">启动有界排障</button>'
+            : '')
+          + '<button type="button" class="btn gho" data-act="transfer">转交</button>'
           + '<button type="button" class="btn gho" data-act="diag">' + (S.a.token ? '↻ 重新诊断' : '接入并诊断') + '</button>'
           + '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>'
           + '<span class="note" data-testid="report-gate-note">未结单：结单后才能生成复盘报告并归档为案例。</span>')
@@ -2723,11 +2734,13 @@ function renderWorkspace() {
   cv.className = 'canvas';
   $('diff').innerHTML = '';
   ensureSimilar(inc);
+  ensureAgentRun(inc);
   if (!S.a.r) {
-    cv.innerHTML = emptyDiagnosis(inc) + discussionCard(inc) + timelineCard(inc) + similarCasesCard(inc);
+    cv.innerHTML = agentRunCard(inc) + emptyDiagnosis(inc) + discussionCard(inc) + timelineCard(inc)
+      + similarCasesCard(inc);
     return;
   }
-  cv.innerHTML = diagnosisSections(S.a.r, 'a', inc) + discussionCard(inc) + timelineCard(inc)
+  cv.innerHTML = agentRunCard(inc) + diagnosisSections(S.a.r, 'a', inc) + discussionCard(inc) + timelineCard(inc)
     + similarCasesCard(inc);
 }
 
@@ -3059,6 +3072,152 @@ function similarCasesCard(inc) {
     + '<span class="pill">' + (c ? c.rows.length : 0) + '</span><span class="spacer"></span>'
     + '<button type="button" class="linkbtn" data-act="opencases">案例库</button></div>'
     + '<div class="card-bd"><div class="case-list">' + body + '</div></div></section>';
+}
+
+/* ==================== 有界排障运行（A3-M3） ==================== */
+const AGENT_REFRESH_MS = 1500;
+const AGENT_STATUS = {
+  running: { label: '运行中', cls: 'acc' },
+  done: { label: '已完成', cls: 'ok' },
+  escalated: { label: '已升级', cls: 'warn' },
+  failed: { label: '已失败', cls: 'err' }
+};
+
+function agentStep(s) {
+  return '<div class="agent-step" data-testid="agent-step" data-phase="' + esc(s.phase)
+    + '" data-outcome="' + esc(s.outcome) + '">'
+    + '<div class="hd"><span class="tag">' + esc(s.phase) + '</span>'
+    + '<span class="tag">' + esc(s.outcome) + '</span>'
+    + '<span class="muted">' + esc(s.tool) + ' · calls ' + esc(s.calls) + '</span>'
+    + '<span class="muted">' + esc(fmtDT(s.at)) + '</span></div>'
+    + '<div class="d">' + esc(s.detail || '') + '</div></div>';
+}
+
+function agentRunCard(inc) {
+  if (!inc || !S.a.token) return '';
+  const c = S.agent[inc.id];
+  const run = c && c.rows && c.rows.length ? c.rows[0] : null;
+  const st = run ? (AGENT_STATUS[run.status] || { label: run.status, cls: '' }) : null;
+  let body;
+  if (c && c.error) {
+    body = '<div class="empty">运行记录加载失败：' + esc(c.error) + '</div>'
+      + '<div class="agent-finish"><button type="button" class="btn gho" data-act="agentrefresh">重试</button></div>';
+  } else if (!c) {
+    body = '<div class="empty">读取运行记录…</div>';
+  } else if (!run) {
+    const hint = inc.status === 'closed'
+      ? '事故单已结单，仅可查看历史运行。'
+      : (canArchive(inc)
+        ? '尚未启动。点击上方「启动有界排障」：至多 2 次网关调用，预算耗尽会升级人工。'
+        : '尚未启动。仅创建人 / 负责人 / 平台管理员可以启动。');
+    body = '<div class="empty">' + hint + '</div>';
+  } else {
+    const detail = c.detail && c.detail.runId === run.runId ? c.detail : null;
+    const steps = detail ? (detail.steps || []) : [];
+    const handed = steps.some(s => s.phase === 'handoff');
+    body = '<div class="agent-meta"><span>预算 <b>' + esc(run.used) + ' / ' + esc(run.budget) + '</b></span>'
+      + '<span>trace <code>' + esc(run.traceId) + '</code></span>'
+      + (run.caseId ? '<span>案例 <code>' + esc(run.caseId) + '</code></span>' : '')
+      + (run.finishedAt ? '<span>结束 ' + esc(fmtDT(run.finishedAt)) + '</span>' : '')
+      + '</div>';
+    if (run.status === 'running') {
+      body += '<div class="note">编排器运行中；每步都追加到账本，刷新页面不会中断运行。</div>';
+    }
+    if (detail && steps.length) {
+      body += '<div class="agent-steps">' + steps.map(agentStep).join('') + '</div>';
+    } else if (detail) {
+      body += '<div class="empty">还没有步骤。编排器启动后会逐条出现。</div>';
+    } else {
+      body += '<div class="empty">读取步骤…</div>';
+    }
+    const acts = [];
+    if (run.status === 'done' && run.outcome === 'diagnosed') {
+      acts.push('<button type="button" class="btn pri" data-act="previewreport">生成复盘报告</button>');
+    }
+    if ((run.status === 'escalated' || run.status === 'failed') && !handed && canArchive(inc)) {
+      acts.push('<button type="button" class="btn pri" data-act="agenthandoff" data-run="'
+        + esc(run.runId) + '">接管</button>');
+    }
+    if (handed) acts.push('<span class="note">已人工接管；接管事实已记入运行步骤与审计。</span>');
+    if (acts.length) body += '<div class="agent-finish">' + acts.join('') + '</div>';
+  }
+  return '<section class="card" data-testid="agent-run">'
+    + '<div class="card-hd"><span class="k">有界排障运行</span>'
+    + (run && st ? '<span class="pill ' + st.cls + '" data-run-status="' + esc(run.status)
+      + '">' + st.label + '</span>' : '')
+    + (c && c.rows && c.rows.length > 1 ? '<span class="tag">共 ' + c.rows.length + ' 次</span>' : '')
+    + '<span class="spacer"></span>'
+    + '<button type="button" class="linkbtn" data-act="agentrefresh">刷新</button></div>'
+    + '<div class="card-bd">' + body + '</div></section>';
+}
+
+/** 运行中每 2 秒续拉；终态停止。缓存 1.5s，避免 renderWorkspace 的其它刷新打爆接口。 */
+function ensureAgentRun(inc, force) {
+  if (!inc || !S.a.token) return;
+  const prev = S.agent[inc.id];
+  if (!force && prev && (prev.loading || Date.now() - (prev.at || 0) < AGENT_REFRESH_MS)) return;
+  if (prev && prev.timer) clearTimeout(prev.timer);
+  S.agent[inc.id] = Object.assign({}, prev, { loading: true, error: null });
+  const token = S.a.token;
+  api('/api/v1/copilot/incidents/' + encodeURIComponent(inc.id) + '/agent-runs')
+    .then(async d => {
+      if (S.a.token !== token) return;
+      const rows = d.runs || [];
+      let detail = null;
+      if (rows.length) {
+        try {
+          detail = await api('/api/v1/copilot/agent-runs/' + encodeURIComponent(rows[0].runId));
+        } catch (e) {
+          detail = null;
+        }
+      }
+      if (S.a.token !== token) return;
+      const running = rows.some(r => r.status === 'running');
+      const timer = running ? setTimeout(() => {
+        if (S.activeId === inc.id && S.a.token === token) ensureAgentRun(inc, true);
+      }, 2000) : null;
+      S.agent[inc.id] = { rows, detail, loading: false, at: Date.now(), timer };
+      if (S.activeId === inc.id) renderWorkspace();
+    })
+    .catch(e => {
+      if (S.a.token !== token) return;
+      S.agent[inc.id] = {
+        rows: prev ? prev.rows : [], detail: prev ? prev.detail : null,
+        loading: false, at: Date.now(), error: errText(e), timer: null
+      };
+      if (S.activeId === inc.id) renderWorkspace();
+    });
+}
+
+async function startAgentRun(btn) {
+  const inc = activeIncident();
+  if (!inc) return;
+  if (!S.a.token) { openPop('acctpop'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = '启动中…'; }
+  try {
+    await incidentApi('POST', '/api/v1/copilot/incidents/' + encodeURIComponent(inc.id)
+      + '/agent-runs', {});
+    toast('已启动有界排障', 'ok');
+    await ensureAgentRun(inc, true);
+  } catch (e) {
+    toast('启动失败：' + errText(e), 'err');
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '启动有界排障'; }
+  }
+}
+
+async function handoffAgentRun(btn) {
+  const runId = btn && btn.dataset ? btn.dataset.run : '';
+  if (!runId) return;
+  if (btn) { btn.disabled = true; btn.textContent = '接管中…'; }
+  try {
+    await incidentApi('POST', '/api/v1/copilot/agent-runs/' + encodeURIComponent(runId)
+      + '/handoff', { reason: '事故单详情人工接管' });
+    toast('已接管，审计已留痕', 'ok');
+    await ensureAgentRun(activeIncident(), true);
+  } catch (e) {
+    toast('接管失败：' + errText(e), 'err');
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '接管'; }
+  }
 }
 
 
@@ -4185,6 +4344,9 @@ document.addEventListener('click', async e => {
     if (act === 'caseback') { await openCaseLibrary(S.cases.q); return; }
     if (act === 'previewreport') { await openReportPreview(); return; }
     if (act === 'archivecase') { await archivePreviewedReport(t); return; }
+    if (act === 'agentstart') { await startAgentRun(t); return; }
+    if (act === 'agenthandoff') { await handoffAgentRun(t); return; }
+    if (act === 'agentrefresh') { await ensureAgentRun(activeIncident(), true); return; }
     if (act === 'loadmore') { await loadMoreIncidents(); return; }
     if (act === 'alertmore') { await loadAlertHistory(false); return; }
     if (act === 'editinc') { openIncidentDialog({ mode: 'edit', inc: activeIncident() }); return; }

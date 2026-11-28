@@ -60,6 +60,22 @@ DEMO_PASSWORD=... offline/.venv/Scripts/python offline/agent_upstream_demo.py
 Windows 下 venv 解释器路径为 `offline/.venv/Scripts/python.exe`；Linux/macOS 为
 `offline/.venv/bin/python`。网关端口非 8081 时用 `OPSPILOT_BASE` 或 `--base` 覆盖。
 
+## 有界运行模式（A3-M3 产品面）
+
+事故详情点「启动有界排障」后，网关会创建 `agent_runs` 记录，并以
+`--run-id <id>` 拉起本脚本。该模式不读 `DEMO_PASSWORD`，只使用网关注入的短时
+JWT（环境变量 `OPSPILOT_AGENT_TOKEN`）：
+
+~~~bash
+# 正常情况下由网关触发；本地排障也可对已创建的 run 手动执行
+OPSPILOT_AGENT_TOKEN=... python offline/agent_upstream_demo.py \
+  --run-id run_xxx --base http://127.0.0.1:8081
+~~~
+
+脚本读取事故快照，按与 demo 相同的确定性状态机调用 `/v1`（至多 2 次），逐步回写
+`/steps`，最后写 `done(diagnosed)` / `escalated(escalated)` / `failed(error)`。
+步骤 detail 只保留计数与决策摘要，不落完整答案正文；案例归档仍只由人在界面确认。
+
 ## 环境变量与参数
 
 | 变量 / 参数 | 默认 | 说明 |

@@ -370,3 +370,110 @@ def test_main_prints_report_on_success(monkeypatch, capsys, install):
     assert "OpsShield 上游多步排障 agent demo" in out
     assert "网关调用次数: 1 / 预算 2" in out
     assert "mysql -e 'show status'" in out
+
+
+# —— A3-M3：有界运行账本模式（--run-id） ——
+
+class _FakeLedger:
+    def __init__(self, incident=None):
+        self.run = {"runId": "run_test01", "incidentId": "INC-1",
+                    "traceId": "agent-bounded01", "status": "running"}
+        self.incident = incident or {
+            "id": "INC-1", "title": "支付超时", "query": "50012_DB_TIMEOUT 怎么排查",
+            "service": "payment-service", "errorCode": "50012_DB_TIMEOUT", "env": "prod"}
+        self.trace_id = self.run["traceId"]
+        self.steps = []
+        self.finished = []
+
+    def record(self, phase, outcome, calls, detail):
+        self.steps.append({"phase": phase, "outcome": outcome,
+                           "calls": calls, "detail": detail})
+
+    def finish(self, status, outcome):
+        self.finished.append((status, outcome))
+
+
+def test_incident_alert_carries_query_error_code_and_labels():
+    alert = demo.incident_alert({
+        "title": "支付超时", "query": "接口 502", "errorCode": "50041_PAY_GATEWAY_502",
+        "service": "payment-service", "env": "prod"})
+    assert "50041_PAY_GATEWAY_502" in alert["text"]
+    assert alert["labels"] == {"service": "payment-service", "env": "prod"}
+
+
+def test_bounded_ledger_records_contract_enums_without_storing_answers(install):
+    fake, client = install([answer_md(
+        "连接池耗尽。",
+        actions=[("查看连接池", "mysql -e 'show status'")],
+        refs=[("ops/db-pool-tuning#c1", "order-service")])])
+    ledger = _FakeLedger()
+    report = demo.TriageAgent(client, trace_id=ledger.trace_id, ledger=ledger).run(
+        demo.SAMPLE_ALERT)
+    assert report["escalated"] is False
+    assert ledger.steps == [{
+        "phase": "triage", "outcome": "answered", "calls": 1,
+        "detail": "回答完成：引用 1 条，只读契约 1 条"}]
+    assert "连接池耗尽" not in ledger.steps[0]["detail"]
+    assert fake.trace_ids == [ledger.trace_id]
+
+
+def test_bounded_refusal_without_identifiers_records_refused(install):
+    fake, client = install(["无法可靠作答：请补充错误码或服务名。"])
+    ledger = _FakeLedger(incident={"title": "接口变慢", "query": "接口变慢了",
+                                   "annotations": {"summary": "接口变慢了"}})
+    report = demo.TriageAgent(client, trace_id=ledger.trace_id, ledger=ledger).run(
+        demo.incident_alert(ledger.incident))
+    assert report["escalated"] is True
+    assert ledger.steps == [{
+        "phase": "triage", "outcome": "refused", "calls": 1,
+        "detail": "网关拒答，告警中无可补充标识符"}]
+    assert len(fake.calls) == 1
+
+
+def test_bounded_main_finishes_done_with_preissued_token(monkeypatch, capsys, install):
+    fake, _ = install([answer_md(
+        "连接池耗尽。",
+        actions=[("查看连接池", "mysql -e 'show status'")],
+        refs=[("ops/db-pool-tuning#c1", "order-service")])])
+    ledger = _FakeLedger()
+    monkeypatch.setenv("OPSPILOT_AGENT_TOKEN", "preissued-jwt")
+    monkeypatch.setattr(demo, "BoundedLedger", lambda base, token, run_id: ledger)
+
+    assert demo.bounded_main("http://localhost:8081", ledger.run["runId"]) == 0
+    assert ledger.finished == [("done", "diagnosed")]
+    assert fake.logins == 0, "有界模式必须使用网关注入的短时 JWT，不得再登录"
+    out = capsys.readouterr().out
+    assert "status=done calls=1" in out and "连接池耗尽" not in out
+
+
+def test_bounded_main_finishes_failed_on_gateway_error(monkeypatch, install):
+    install([http_error(500, b"boom")])
+    ledger = _FakeLedger()
+    monkeypatch.setenv("OPSPILOT_AGENT_TOKEN", "preissued-jwt")
+    monkeypatch.setattr(demo, "BoundedLedger", lambda base, token, run_id: ledger)
+
+    assert demo.bounded_main("http://localhost:8081", ledger.run["runId"]) == 2
+    assert ledger.finished == [("failed", "error")]
+
+
+def test_bounded_main_requires_injected_token(monkeypatch, capsys):
+    monkeypatch.delenv("OPSPILOT_AGENT_TOKEN", raising=False)
+    assert demo.bounded_main("http://localhost:8081", "run_test01") == 1
+    assert "OPSPILOT_AGENT_TOKEN" in capsys.readouterr().err
+
+
+def test_bounded_step_sequence_is_replayable(install):
+    def ledger_for(answers):
+        _, client = install(answers)
+        ledger = _FakeLedger()
+        demo.TriageAgent(client, trace_id="agent-replay001", ledger=ledger).run(
+            demo.SAMPLE_ALERT)
+        return [(s["phase"], s["outcome"], s["calls"], s["detail"]) for s in ledger.steps]
+
+    first = ledger_for([answer_md(
+        "连接池耗尽。", actions=[("查看连接池", "mysql -e 'show status'")],
+        refs=[("ops/db-pool-tuning#c1", "order-service")])])
+    second = ledger_for([answer_md(
+        "连接池耗尽。", actions=[("查看连接池", "mysql -e 'show status'")],
+        refs=[("ops/db-pool-tuning#c1", "order-service")])])
+    assert first == second
