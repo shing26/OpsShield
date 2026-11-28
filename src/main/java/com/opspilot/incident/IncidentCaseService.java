@@ -35,7 +35,9 @@ public class IncidentCaseService {
     private static final int DEFAULT_LIST_LIMIT = 20;
     private static final int MAX_LIST_LIMIT = 50;
     private static final int DEFAULT_SIMILAR_LIMIT = 5;
-    private static final int MAX_SIMILAR_LIMIT = 20;
+    private static final int MAX_SIMILAR_REQUEST = 20;
+    /** AC-7 写「最多 5 条」，§5.4 写「上限 20」：按可同时满足两者的严格口径取 5。 */
+    private static final int SIMILAR_CAP = 5;
     private static final int ROOT_CAUSE_LIMIT = 2000;
 
     private final IncidentStore incidents;
@@ -64,7 +66,7 @@ public class IncidentCaseService {
     public Preview preview(UserContext user, String incidentId) {
         requireReader(user);
         Incident inc = load(user, incidentId);
-        JsonNode diagnosis = eligibleDiagnosis(inc);
+        JsonNode diagnosis = eligibleDiagnosis(inc, false);
         Instant now = Instant.now();
         String markdown = renderer.render(inc, now, diagnosis);
         requireSize(markdown);
@@ -78,20 +80,20 @@ public class IncidentCaseService {
         requireReader(user);
         Incident inc = load(user, incidentId);
         requireManager(user, inc);
-        if (!Boolean.TRUE.equals(confirm)) {
-            audit.logIncident(user, inc.id(), "case", "invalid", "confirm != true");
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "归档必须带 confirm=true");
-        }
         JsonNode diagnosis;
+        String finalTitle;
+        String tagsJson;
         try {
-            diagnosis = eligibleDiagnosis(inc);
+            if (!Boolean.TRUE.equals(confirm)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "归档必须带 confirm=true");
+            }
+            diagnosis = eligibleDiagnosis(inc, true);
+            finalTitle = normalizeTitle(title, inc);
+            tagsJson = normalizeTags(tags);
         } catch (ResponseStatusException denied) {
             audit.logIncident(user, inc.id(), "case", "invalid", String.valueOf(denied.getReason()));
             throw denied;
         }
-
-        String finalTitle = normalizeTitle(title, inc);
-        String tagsJson = normalizeTags(tags);
 
         Optional<IncidentCase> existing = cases.findByPeriod(user.tenantId(), inc.id(), inc.closedAt());
         if (existing.isPresent()) {
@@ -102,8 +104,14 @@ public class IncidentCaseService {
         }
 
         Instant now = Instant.now();
-        String markdown = renderer.render(inc, now, diagnosis);
-        requireSize(markdown);
+        String markdown;
+        try {
+            markdown = renderer.render(inc, now, diagnosis);
+            requireSize(markdown);
+        } catch (ResponseStatusException denied) {
+            audit.logIncident(user, inc.id(), "case", "invalid", String.valueOf(denied.getReason()));
+            throw denied;
+        }
         String sha = renderer.sha256(markdown);
         IncidentCase draft = new IncidentCase(
                 "case_" + UUID.randomUUID(),
@@ -160,8 +168,9 @@ public class IncidentCaseService {
         if (isBlank(inc.service()) && isBlank(inc.errorCode())) {
             return List.of();
         }
-        int n = parseLimit(limit, DEFAULT_SIMILAR_LIMIT, MAX_SIMILAR_LIMIT);
-        return cases.similar(user.tenantId(), inc.service(), inc.errorCode(), inc.id(), n);
+        int n = parseLimit(limit, DEFAULT_SIMILAR_LIMIT, MAX_SIMILAR_REQUEST);
+        return cases.similar(user.tenantId(), inc.service(), inc.errorCode(), inc.id(),
+                Math.min(n, SIMILAR_CAP));
     }
 
     // ---- 内部 ----
@@ -171,15 +180,18 @@ public class IncidentCaseService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "事故单不存在"));
     }
 
-    /** 归档门槛的唯一实现：预览与归档共用，避免两条路径各自放松。 */
-    private JsonNode eligibleDiagnosis(Incident inc) {
+    /**
+     * 预览与归档共用同一段诊断门槛；{@code requireCloseNote} 只对归档生效——
+     * §5.1 的预览门槛不包含结单结论，AC-3 的归档门槛才包含。
+     */
+    private JsonNode eligibleDiagnosis(Incident inc, boolean requireCloseNote) {
         if (!inc.closed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "事故未结单，不能生成复盘报告");
         }
         if (inc.closedAt() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "事故缺少结单时刻，不能生成复盘报告");
         }
-        if (isBlank(inc.closeNote())) {
+        if (requireCloseNote && isBlank(inc.closeNote())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "结单结论为空，不能归档为案例");
         }
         if (isBlank(inc.diagnosisJson())) {

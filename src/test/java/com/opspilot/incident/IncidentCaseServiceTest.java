@@ -101,6 +101,53 @@ class IncidentCaseServiceTest {
                         && outcome.equals(e.get("outcome")));
     }
 
+    private long auditCount(String action, String outcome) {
+        return audit.recentSince(0, 200).events().stream().filter(e ->
+                "incident".equals(e.get("ev")) && action.equals(e.get("action"))
+                        && outcome.equals(e.get("outcome"))).count();
+    }
+
+    @Test
+    void previewAllowsClosedIncidentWithoutCloseNote() {
+        Incident inc = createIncident("c-nonote", "无结单结论", "svc-nonote", "E-NONOTE");
+        incidents.patch(ALICE, inc.id(), new IncidentRequests.Patch(null, null, null, null, null, null,
+                "closed", null, null, diagnosis("none", 1, "结论"), "[]", null));
+
+        assertDoesNotThrow(() -> cases.preview(ALICE, inc.id()),
+                "§5.1 预览门槛不含结单结论，closeNote 为空也应可预览");
+        assertEquals(HttpStatus.CONFLICT,
+                status(() -> cases.archive(ALICE, inc.id(), null, null, true)),
+                "AC-3 归档门槛仍要求结单结论非空");
+    }
+
+    @Test
+    void similarNeverReturnsMoreThanFive() {
+        Incident first = null;
+        for (int i = 0; i < 7; i++) {
+            Incident inc = closedIncident("c-cap-" + i, "容量 " + i, "svc-cap", "E-CAP");
+            cases.archive(ALICE, inc.id(), null, null, true);
+            if (first == null) first = inc;
+        }
+        assertEquals(5, cases.similar(ALICE, first.id(), "20").size(),
+                "AC-7：相似案例最多 5 条（limit 上探也不超过 5）");
+    }
+
+    @Test
+    void invalidArchiveParamsStillWriteCaseAudit() {
+        Incident inc = closedIncident("c-audit-param", "参数审计", "svc-audit", "E-AUDIT");
+        long before = auditCount("case", "invalid");
+
+        assertEquals(HttpStatus.BAD_REQUEST,
+                status(() -> cases.archive(ALICE, inc.id(), "x".repeat(201), null, true)));
+        assertEquals(HttpStatus.BAD_REQUEST,
+                status(() -> cases.archive(ALICE, inc.id(), null,
+                        List.of("t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11"), true)));
+
+        assertEquals(before + 2, auditCount("case", "invalid"),
+                "AC-8：参数非法也必须落 action=case 审计");
+        assertEquals(0, caseRows(inc.id()));
+    }
+
     @Test
     void previewRejectsOpenRefuseAndClarify() {
         Incident open = createIncident("c-open", "未结单", "payment-service", "50041");
