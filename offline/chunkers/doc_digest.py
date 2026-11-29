@@ -20,6 +20,11 @@ from datetime import date
 DIGEST_HEX_LEN = 12
 _DIGEST_RE = re.compile(r"^[0-9a-f]{12}$")
 _REVIEWED_AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DOC_STATUS_ACTIVE = "active"
+DOC_STATUS_ARCHIVED = "archived"
+DOC_STATUSES = (DOC_STATUS_ACTIVE, DOC_STATUS_ARCHIVED)
+DOC_VERSION_MIN = 1
+DOC_VERSION_MAX = 9999
 
 
 def is_digest(value: object) -> bool:
@@ -69,4 +74,46 @@ def parse_reviewed_at(meta: dict, *, where: str) -> str | None:
         date.fromisoformat(value)
     except ValueError as exc:
         raise ValueError(f"{where}: reviewed_at 不是有效日期: {value!r}") from exc
+    return value
+
+
+def parse_doc_version(meta: dict, *, where: str) -> int:
+    """严格解析人类可读的发布标签 `doc_version`：缺失 → 1；非法 → ValueError。
+
+    刻意不把"缺失"当成 0：0 是非法值，缺省必须落到显式的 v1，而不是让版本序列
+    从"未发布"开始。`doc_version` 不是内容摘要——摘要由 `doc_digest` 现算，
+    构建期另有一条门闩要求正文变化时版本必须增加（见 build_chunks）。
+    """
+    raw = meta.get("doc_version")
+    if raw is None:
+        return 1
+    if isinstance(raw, list):
+        raise ValueError(f"{where}: doc_version 必须是单个整数，不支持列表")
+    if isinstance(raw, bool) or isinstance(raw, dict):
+        raise ValueError(f"{where}: doc_version 必须是 1..9999 的整数，实际为 {raw!r}")
+    value = str(raw).strip()
+    try:
+        version = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"{where}: doc_version 必须是 1..9999 的整数，实际为 {raw!r}") from exc
+    if version < DOC_VERSION_MIN or version > DOC_VERSION_MAX:
+        raise ValueError(
+            f"{where}: doc_version 必须在 {DOC_VERSION_MIN}..{DOC_VERSION_MAX}，实际为 {version}")
+    return version
+
+
+def parse_doc_status(meta: dict, *, where: str) -> str:
+    """严格解析生命周期状态 `doc_status`：缺失 → active；非法 → ValueError。"""
+    raw = meta.get("doc_status")
+    if raw is None:
+        return DOC_STATUS_ACTIVE
+    if isinstance(raw, list):
+        raise ValueError(f"{where}: doc_status 必须是单个 active|archived，不支持列表")
+    if isinstance(raw, dict):
+        raise ValueError(f"{where}: doc_status 必须是 active|archived，实际为 {raw!r}")
+    value = str(raw).strip()
+    if value not in DOC_STATUSES:
+        raise ValueError(
+            f"{where}: doc_status 必须是 active|archived，实际为 {raw!r}")
     return value

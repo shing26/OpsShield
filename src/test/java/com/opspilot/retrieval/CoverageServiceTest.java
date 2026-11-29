@@ -137,13 +137,17 @@ class CoverageServiceTest {
         service().coverage("tenant-acme", 3);
 
         List<Query> filters = captured.get().query().bool().filter();
-        assertEquals(2, filters.size(), "tenant 与 auth_level 必须各是一条 filter");
+        assertEquals(3, filters.size(), "tenant / auth_level / lifecycle 必须各是一条 filter");
 
         assertEquals("metadata.tenant", filters.get(0).term().field());
         assertEquals("tenant-acme", filters.get(0).term().value().stringValue());
 
         assertEquals("metadata.auth_level", filters.get(1).range().field());
         assertEquals(3, filters.get(1).range().lte().to(Integer.class));
+
+        assertEquals(DocumentLifecycle.STATUS_FIELD, filters.get(2).term().field(),
+                "覆盖范围与检索共用 active-only 组合");
+        assertEquals(DocumentLifecycle.ACTIVE, filters.get(2).term().value().stringValue());
     }
 
     /**

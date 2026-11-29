@@ -136,8 +136,8 @@ public class OpenAiChatSink implements ChatSink {
 
     /**
      * 引用行（ADR-0039）：OpenAI 面没有结构化帧位，版本身份只能进正文。
-     * 固定形状 `[n] 面包屑 · 服务 · 文档 id@摘要（时效）`，缺失时明写"版本未知"，
-     * 不留空占位——外部客户端无法区分"空"与"没这个字段"。
+     * 固定形状 `[n] 面包屑 · 服务 · 文档 id（vN · 状态）@摘要（时效）`，版本/状态/摘要
+     * 缺失时明写"未知"，不留空占位——外部客户端无法区分"空"与"没这个字段"。
      */
     static String refLine(int index, AnswerPayload.Ref r) {
         StringBuilder line = new StringBuilder("[").append(index).append("] ")
@@ -145,10 +145,13 @@ public class OpenAiChatSink implements ChatSink {
                 .append(" · ").append(r.service() == null ? "" : r.service());
         if (r.docId() != null && !r.docId().isBlank()) {
             line.append(" · 文档 ").append(r.docId());
+            line.append("（")
+                    .append(r.docVersion() == null ? "版本未知" : "v" + r.docVersion())
+                    .append(" · ")
+                    .append(r.docStatus() == null || r.docStatus().isBlank() ? "状态未知" : r.docStatus())
+                    .append("）");
             if (r.docDigest() != null && !r.docDigest().isBlank()) {
                 line.append("@").append(r.docDigest());
-            } else {
-                line.append("（版本未知）");
             }
         }
         if ("stale".equals(r.staleness())) {

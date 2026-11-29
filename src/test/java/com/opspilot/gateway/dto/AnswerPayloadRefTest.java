@@ -19,6 +19,8 @@ class AnswerPayloadRefTest {
         assertNull(r.docId(), "旧缓存没有文档身份");
         assertNull(r.docDigest(), "旧缓存没有版本身份");
         assertNull(r.reviewedAt());
+        assertNull(r.docVersion(), "旧缓存没有版本标签");
+        assertNull(r.docStatus(), "旧缓存没有生命周期状态，不得默认 active");
         assertEquals("unknown", r.staleness(), "缺失必须回落 unknown，绝不能默认 fresh");
     }
 
@@ -40,8 +42,10 @@ class AnswerPayloadRefTest {
     void newFieldsRoundTripThroughCacheJson() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         AnswerPayload.Ref before = new AnswerPayload.Ref("c", "b", "s", "rb-001",
-                "a1b2c3d4e5f6", "2026-09-16", "stale");
+                "a1b2c3d4e5f6", "2026-09-16", "stale", 2, "archived");
         AnswerPayload.Ref after = mapper.readValue(mapper.writeValueAsString(before), AnswerPayload.Ref.class);
         assertEquals(before, after);
+        assertEquals(2, after.docVersion());
+        assertEquals("archived", after.docStatus());
     }
 }

@@ -44,11 +44,12 @@ public class QdrantSearchService implements RetrievalLeg {
     }
 
     /**
-     * 双条件权限过滤（恒构建、失败关闭）：
+     * 三条件过滤（恒构建、失败关闭）：
      * ① term(metadata.tenant) 等值 —— 跨租户零命中（P1 租户显式化，tenant 缺失时钳到 ""，
      *    与任何真实文档值都不相等 → 空集）；
      * ② range(metadata.auth_level) lte(user 级) —— doc≤user；authLevel<=0 钳到 lte(0)
      *    （库内文档 auth_level>=1，命中空集），与 ES 侧一致，杜绝 level-0 token 绕过提权（P0）。
+     * ③ term(metadata.doc_status)=active —— 归档文档不参与检索（ADR-0051，与 ES/内存/SOP 同判据）。
      */
     static Points.Filter authFilter(String tenant, int authLevel) {
         return Points.Filter.newBuilder()
@@ -63,6 +64,13 @@ public class QdrantSearchService implements RetrievalLeg {
                         .setField(Points.FieldCondition.newBuilder()
                                 .setKey(IdentityFilter.AUTH_LEVEL_FIELD)
                                 .setRange(Points.Range.newBuilder().setLte(Math.max(authLevel, 0)).build())
+                                .build())
+                        .build())
+                .addMust(Points.Condition.newBuilder()
+                        .setField(Points.FieldCondition.newBuilder()
+                                .setKey(DocumentLifecycle.STATUS_FIELD)
+                                .setMatch(Points.Match.newBuilder()
+                                        .setKeyword(DocumentLifecycle.ACTIVE).build())
                                 .build())
                         .build())
                 .build();
@@ -94,6 +102,8 @@ public class QdrantSearchService implements RetrievalLeg {
                 mf.get("auth_level") == null ? 1 : (int) mf.get("auth_level").getIntegerValue(),
                 blankToNull(str(mf.get("doc_digest"))),
                 blankToNull(str(mf.get("reviewed_at"))),
+                mf.get("doc_version") == null ? null : (int) mf.get("doc_version").getIntegerValue(),
+                blankToNull(str(mf.get("doc_status"))),
                 new ScoredChunk.Scores(0, p.getScore(), 0, 0));
     }
 

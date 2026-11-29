@@ -97,6 +97,20 @@ class InMemoryIndexTest {
         assertNull(legacy.reviewedAt());
     }
 
+    /** K1：archived 文档对两条取数入口都不可见（byId 用于 L1 propose 复核，不能提议归档文档）。 */
+    @Test
+    void archivedDocsAreExcludedFromVisibleAndById() {
+        Chunk archived = new Chunk("c-old", "doc-old", "runbook", "旧止损步骤", "Ops > 旧手册",
+                new Chunk.Metadata("svc-a", null, null, List.of(), 1,
+                        "prod", "tenant-internal", null, "a1b2c3d4e5f6", null, 2, "archived"));
+        InMemoryIndex fresh = new InMemoryIndex();
+        fresh.load(List.of(archived), List.of(new float[]{1f}));
+
+        assertTrue(fresh.visible("tenant-internal", 3).isEmpty(), "归档文档不得进入检索候选");
+        assertNull(fresh.byId("c-old", "tenant-internal", 3), "归档文档不得被 L1 propose 复核");
+        assertEquals(1, fresh.size(), "归档不等于删除：仍在语料规模里");
+    }
+
     @Test
     void lexicalLegNeverReturnsChunksAboveTheCallersLevel() {
         Set<String> low = chunkIds(lexical.search("50012_DB_TIMEOUT 排查", "tenant-internal", 1, 10));

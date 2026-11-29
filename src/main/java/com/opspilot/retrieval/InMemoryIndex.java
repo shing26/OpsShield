@@ -41,7 +41,7 @@ public class InMemoryIndex {
                     c.chunkId(), c.docId(), c.type(), c.text(), c.breadcrumb(),
                     m.service() == null ? "" : m.service(),
                     m.errorCodes() == null ? List.of() : m.errorCodes(),
-                    m.authLevel(), m.docDigest(), m.reviewedAt(),
+                    m.authLevel(), m.docDigest(), m.reviewedAt(), m.docVersion(), m.docStatus(),
                     new ScoredChunk.Scores(0, 0, 0, 0));
             fresh.add(new Doc(sc, m.tenant(), m.actionClass(),
                     vectors != null && i < vectors.size() ? vectors.get(i) : null));
@@ -55,6 +55,7 @@ public class InMemoryIndex {
     public Doc byId(String chunkId, String tenant, int authLevel) {
         for (Doc d : docs) {
             if (d.chunk().chunkId().equals(chunkId)
+                    && DocumentLifecycle.isRetrievable(d.chunk().docStatus())
                     && IdentityFilter.matches(d.tenant(), d.chunk().authLevel(), tenant, authLevel)) {
                 return d;
             }
@@ -66,7 +67,8 @@ public class InMemoryIndex {
     public List<Doc> visible(String tenant, int authLevel) {
         List<Doc> out = new ArrayList<>();
         for (Doc d : docs) {
-            if (IdentityFilter.matches(tenant, authLevel, d.tenant(), d.chunk().authLevel())) {
+            if (DocumentLifecycle.isRetrievable(d.chunk().docStatus())
+                    && IdentityFilter.matches(tenant, authLevel, d.tenant(), d.chunk().authLevel())) {
                 out.add(d);
             }
         }

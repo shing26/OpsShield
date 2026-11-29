@@ -68,6 +68,23 @@ public class EsSearchService implements RetrievalLeg {
                         .lte(co.elastic.clients.json.JsonData.of(authLevel)))));
     }
 
+    /**
+     * 生命周期过滤（ADR-0051）：只检索 {@code doc_status = active}。
+     * 与 {@link DocumentLifecycle} 共用字段名与状态常量，覆盖范围也用同一份组合
+     * （{@link #retrievableFilters}），禁止两处各写一套。
+     */
+    public static Query activeFilter() {
+        return Query.of(q -> q.term(t -> t.field(DocumentLifecycle.STATUS_FIELD)
+                .value(co.elastic.clients.elasticsearch._types.FieldValue.of(DocumentLifecycle.ACTIVE))));
+    }
+
+    /** 身份过滤 + 生命周期过滤——检索与覆盖范围的**唯一**组合入口。 */
+    public static List<Query> retrievableFilters(String tenant, int authLevel) {
+        List<Query> filters = new ArrayList<>(identityFilters(tenant, authLevel));
+        filters.add(activeFilter());
+        return List.copyOf(filters);
+    }
+
     @Override
     public List<ScoredChunk> search(String query, String tenant, int authLevel, int topK) throws Exception {
         List<String> codes = extractErrorCodes(query);
@@ -91,7 +108,7 @@ public class EsSearchService implements RetrievalLeg {
                 .query(q -> q.bool(b -> b
                         .minimumShouldMatch("1")
                         // P1 租户显式化：等值 term 与 auth_level range 同为 filter 硬条件（失败关闭）
-                        .filter(identityFilters(tenant, authLevel))
+                        .filter(retrievableFilters(tenant, authLevel))
                         .should(should))),
                 Map.class);
 
@@ -117,6 +134,8 @@ public class EsSearchService implements RetrievalLeg {
                 ((Number) meta.getOrDefault("auth_level", 1)).intValue(),
                 blankToNull((String) meta.get("doc_digest")),
                 blankToNull((String) meta.get("reviewed_at")),
+                meta.get("doc_version") instanceof Number n ? n.intValue() : null,
+                blankToNull((String) meta.get("doc_status")),
                 new ScoredChunk.Scores(h.score() == null ? 0 : h.score(), 0, 0, 0));
     }
 

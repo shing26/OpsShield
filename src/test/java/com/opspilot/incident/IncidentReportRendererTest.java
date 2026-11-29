@@ -34,6 +34,7 @@ class IncidentReportRendererTest {
             if (i > 0) sb.append(',');
             sb.append("{\"chunkId\":\"chunk-").append(i).append("\",\"docId\":\"runbook-")
                     .append(i).append("\",\"docDigest\":\"sha-").append(i)
+                    .append("\",\"docVersion\":2,\"docStatus\":\"archived")
                     .append("\",\"service\":\"payment-service\",\"staleness\":\"fresh\",")
                     .append("\"reviewedAt\":\"2026-11-01\",\"breadcrumb\":\"排查步骤 > 第")
                     .append(i + 1).append("步\"}");
@@ -83,6 +84,8 @@ class IncidentReportRendererTest {
             assertTrue(md.contains(section), "缺少段落：" + section);
         }
         assertTrue(md.contains("chunk-0") && md.contains("chunk-2"), "引用必须逐条列出");
+        assertTrue(md.contains("runbook-0（v2 · archived）@sha-0"),
+                "复盘报告必须显示版本标签与归档状态；实际：\n" + md);
         assertTrue(md.contains("kubectl exec pod-0"), "只读命令必须逐条列出");
         assertTrue(md.contains("扩容连接池并回滚配置后恢复"), "结单结论必须写入报告");
         assertEquals(64, renderer.sha256(md).length());

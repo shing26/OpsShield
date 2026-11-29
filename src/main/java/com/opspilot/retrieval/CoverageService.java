@@ -86,7 +86,7 @@ public class CoverageService {
         SearchResponse<Void> resp = client.search(s -> s
                 .index(props.es().index())
                 .size(0)   // 只要计数与分面，不要命中文档
-                .query(q -> q.bool(b -> b.filter(EsSearchService.identityFilters(tenant, authLevel))))
+                .query(q -> q.bool(b -> b.filter(EsSearchService.retrievableFilters(tenant, authLevel))))
                 .aggregations("services", a -> a.terms(t -> t.field("metadata.service").size(FACET_SIZE)))
                 .aggregations("error_codes", a -> a.terms(t -> t.field("metadata.error_codes").size(FACET_SIZE))),
                 Void.class);

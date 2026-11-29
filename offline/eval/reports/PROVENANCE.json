@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-26T02:54:48+08:00",
+  "generated_at": "2026-11-29T14:06:39+08:00",
   "produced_by": "offline/eval/evaluate.py",
   "reproduce": "cd offline && python eval/build_golden.py && python eval/evaluate.py   # 需活体栈；live 数字还需 DASHSCOPE_API_KEY",
   "report_mode": "live",
@@ -13,7 +13,7 @@
     "files": 70
   },
   "chunks": {
-    "sha256": "bd17b9a430566dbbfc804adfa7ecd34ecab52f193307b6f65df42457cfeb6a89",
+    "sha256": "f0de3f641ec3bc0af2192dc0f81d8d31c7aac98c1fc68069ac7869fc1bf2d2c0",
     "lines": 459
   },
   "golden": {

@@ -37,6 +37,7 @@ import com.opspilot.chunk.Chunk;
 import com.opspilot.config.OpsPilotProperties;
 import com.opspilot.domain.DomainPack;
 import com.opspilot.llm.EmbeddingClient;
+import com.opspilot.retrieval.DocumentLifecycle;
 import com.opspilot.retrieval.InMemoryIndex;
 import com.opspilot.store.KvStore;
 import static io.qdrant.client.PointIdFactory.id;
@@ -294,7 +295,9 @@ public class IngestionRunner implements ApplicationRunner, InitializingBean {
                                 .properties("env", pp -> pp.keyword(k -> k))
                                 .properties("tenant", pp -> pp.keyword(k -> k))
                                 .properties("doc_digest", pp -> pp.keyword(k -> k))
-                                .properties("reviewed_at", pp -> pp.keyword(k -> k))))));
+                                .properties("reviewed_at", pp -> pp.keyword(k -> k))
+                                .properties("doc_version", pp -> pp.integer(i -> i))
+                                .properties("doc_status", pp -> pp.keyword(k -> k))))));
         log.info("ES staging 索引已建: {}", index);
     }
 
@@ -307,6 +310,7 @@ public class IngestionRunner implements ApplicationRunner, InitializingBean {
         createIndex(name, "metadata.service", Collections.PayloadSchemaType.Keyword);
         createIndex(name, "metadata.auth_level", Collections.PayloadSchemaType.Integer);
         createIndex(name, "metadata.tenant", Collections.PayloadSchemaType.Keyword);
+        createIndex(name, DocumentLifecycle.STATUS_FIELD, Collections.PayloadSchemaType.Keyword);
         log.info("Qdrant staging 集合已建: {}", name);
     }
 
@@ -378,6 +382,10 @@ public class IngestionRunner implements ApplicationRunner, InitializingBean {
                                     .putFields("tenant", value(str(c.metadata().tenant())))
                                     .putFields("doc_digest", value(str(c.metadata().docDigest())))
                                     .putFields("reviewed_at", value(str(c.metadata().reviewedAt())))
+                                    .putFields("doc_version", value(c.metadata().docVersion() == null
+                                            ? 1 : c.metadata().docVersion()))
+                                    .putFields("doc_status", value(c.metadata().docStatus() == null
+                                            ? DocumentLifecycle.ACTIVE : c.metadata().docStatus()))
                                     .build())
                             .build();
             Map<String, io.qdrant.client.grpc.JsonWithInt.Value> payload = new LinkedHashMap<>();
@@ -478,6 +486,9 @@ public class IngestionRunner implements ApplicationRunner, InitializingBean {
         meta.put("tenant", c.metadata().tenant());
         meta.put("doc_digest", c.metadata().docDigest());
         meta.put("reviewed_at", c.metadata().reviewedAt());
+        meta.put("doc_version", c.metadata().docVersion() == null ? 1 : c.metadata().docVersion());
+        meta.put("doc_status", c.metadata().docStatus() == null
+                ? DocumentLifecycle.ACTIVE : c.metadata().docStatus());
         m.put("metadata", meta);
         return m;
     }
@@ -516,6 +527,7 @@ public class IngestionRunner implements ApplicationRunner, InitializingBean {
         for (Chunk c : chunks) {
             String tenant = c.metadata().tenant();
             if (!tenants.contains(tenant)) continue;
+            if (!DocumentLifecycle.isRetrievable(c.metadata().docStatus())) continue;
             if (c.breadcrumb() != null && isStopLoss(c.breadcrumb())) {
                 String stepsKey = "sop:" + tenant + ":steps";
                 store.mapPut(stepsKey, c.docId(), c.text());
@@ -556,6 +568,7 @@ public class IngestionRunner implements ApplicationRunner, InitializingBean {
         try {
             List<Chunk> chunks = readChunks();
             Set<String> missing = chunks.stream()
+                    .filter(c -> DocumentLifecycle.isRetrievable(c.metadata().docStatus()))
                     .map(c -> c.metadata().tenant())
                     .distinct()
                     .filter(t -> store.mapIsEmpty("sop:" + t + ":steps"))
