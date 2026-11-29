@@ -3,6 +3,8 @@ package com.opspilot.retrieval;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -62,8 +64,17 @@ public class HybridSearchService {
     }
 
     public SearchOutcome search(String query, String tenant, int authLevel, String mode) {
+        return search(query, tenant, authLevel, mode, LocalDate.now(ZoneOffset.UTC));
+    }
+
+    /**
+     * 包内重载：测试注入固定日期，避免排序语义只能靠真实时钟验证（ADR-0052）。
+     * 生产入口固定用 UTC——与 {@code ChatOrchestrator} 生成 {@code Ref.staleness} 的日期来源同口径。
+     */
+    SearchOutcome search(String query, String tenant, int authLevel, String mode, LocalDate today) {
         long t0 = System.nanoTime();
         var cfg = props.retrieval();
+        var citation = props.citation();
         boolean useEs = !mode.equals("vector_only");
         boolean useVector = mode.equals("hybrid") || mode.equals("vector_only");
 
@@ -103,7 +114,8 @@ public class HybridSearchService {
         long rerankMs;
         if (fastPath || noRerank) {
             candidatePool = fused;   // 快路径：候选池即 fused 池
-            top = fused.subList(0, Math.min(cfg.finalTopK(), fused.size()));
+            List<ScoredChunk> decayed = applyDecay(fused, false, today, citation);
+            top = decayed.subList(0, Math.min(cfg.finalTopK(), decayed.size()));
             topRelevance = 1.0;   // 快路径精确命中 / 降级纯 ES：best-effort 不做 rerank 门控
             rerankMs = 0;         // 0 = **未调用**，不是"很快"（口径见 LegTimings）
         } else {
@@ -111,7 +123,8 @@ public class HybridSearchService {
             RerankResult rr = rerankStage(query, fused, cfg);
             rerankMs = (System.nanoTime() - rrStart) / 1_000_000;
             candidatePool = rr.candidates();   // rerank 路径：候选池是进 rerank 的前 20
-            top = rr.chunks();
+            List<ScoredChunk> decayed = applyDecay(rr.chunks(), rr.applied(), today, citation);
+            top = decayed.subList(0, Math.min(cfg.finalTopK(), decayed.size()));
             // rerank 不可用时不门控（避免误杀），置 1.0；正常则用 Top-1 相关度
             topRelevance = rr.applied() && !top.isEmpty() ? top.get(0).rerankScore() : 1.0;
         }
@@ -125,13 +138,38 @@ public class HybridSearchService {
 
     private record RerankResult(List<ScoredChunk> chunks, List<ScoredChunk> candidates, boolean applied) {}
 
+    private record Decayed(ScoredChunk chunk, double base, double penalized) {}
+
+    /**
+     * ADR-0052：在基础分产生之后、Top-K 截断之前，对每条结果**恰好乘一次**时效因子。
+     * 排序键：penalized desc → base desc → chunkId asc（同一输入稳定）。
+     *
+     * <p>rerank 已应用 → base=rerank；否则（快路径 / es_only / 降级 / rerank 失败）→ base=RRF。
+     * 调用方保证每个 chunk 只进入本方法一次，禁止二次调用造成重复降权。
+     */
+    static List<ScoredChunk> applyDecay(List<ScoredChunk> chunks, boolean rerankApplied,
+                                        LocalDate today, OpsPilotProperties.Citation citation) {
+        List<Decayed> ranked = new ArrayList<>(chunks.size());
+        for (ScoredChunk c : chunks) {
+            double base = rerankApplied ? c.rerankScore() : c.rrfScore();
+            double factor = CitationFreshness.rankFactor(c.reviewedAt(), today,
+                    citation.staleAfterDays(), citation.staleRankFactor(), citation.unknownRankFactor());
+            ranked.add(new Decayed(c, base, base * factor));
+        }
+        ranked.sort(Comparator.comparingDouble(Decayed::penalized).reversed()
+                .thenComparing(Comparator.comparingDouble(Decayed::base).reversed())
+                .thenComparing(d -> d.chunk().chunkId()));
+        return ranked.stream().map(Decayed::chunk).toList();
+    }
+
     private RerankResult rerankStage(String query, List<ScoredChunk> fused,
                                      OpsPilotProperties.Retrieval cfg) {
         List<ScoredChunk> candidates = fused.subList(0, Math.min(cfg.rerankTopK(), fused.size()));
         if (candidates.isEmpty()) return new RerankResult(candidates, candidates, false);
         try {
             List<String> docs = candidates.stream().map(ScoredChunk::text).toList();
-            List<RerankClient.Ranked> ranked = rerank.rerank(query, docs, cfg.finalTopK());
+            // 请求候选池大小（不是 finalTopK）：先拿完整精排，再降权、再截断。
+            List<RerankClient.Ranked> ranked = rerank.rerank(query, docs, candidates.size());
             List<ScoredChunk> out = new ArrayList<>();
             for (RerankClient.Ranked r : ranked) {
                 out.add(candidates.get(r.index()).withRerank(r.score()));
@@ -141,8 +179,8 @@ public class HybridSearchService {
             // Rerank 失败不致命：回退 RRF 顺序，标记未应用（不触发置信度门控）。
             // G1：必须计数——否则"门控被静默关闭"这件事在指标上不可见（ADR-0012 未登记这条代价）。
             metrics.rerankFailed();
-            return new RerankResult(candidates.subList(0, Math.min(cfg.finalTopK(), candidates.size())),
-                    candidates, false);
+            // 失败时按 fused 的 RRF 分降权排序后再截断（不能先截断，否则新鲜文档无法反超）。
+            return new RerankResult(fused, candidates, false);
         }
     }
 

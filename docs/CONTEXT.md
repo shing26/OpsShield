@@ -30,6 +30,16 @@ ES 倒排（精确符号）与 Qdrant 向量（语义泛化）并行检索后融
 **RRF**:
 Reciprocal Rank Fusion，倒数排名融合（k=60），将双路排名无量纲合并。_对外_: 无对外别名。_Avoid_: 加权融合
 
+**时效降权（Staleness Rank Decay）**:
+检索排序的可配置乘子（[ADR-0052](adr/0052-kb-staleness-ranking.md)）：`fresh=1.0`、
+`unknown=opspilot.citation.unknown-rank-factor`（默认 `0.97`）、
+`stale=opspilot.citation.stale-rank-factor`（默认 `0.90`）。因子只乘在基础排序分
+（rerank 或 RRF）产生之后、Top-K 截断之前，且每条结果恰好一次；`stale / unknown`
+仍可被引用与回答，不是硬过滤。排序与「引用时效」共用 `CitationFreshness.classify`
+与同一个 `stale-after-days`，日期来源为 UTC。两个因子都设 `1.0` 即运行期 kill switch，
+排序回到 K1 行为。_对外_: 无对外别名。_Avoid_: 过期过滤（会误读成硬删）、
+新鲜度加权（暗示按任意权重混排）
+
 **精排（Rerank）**:
 对 RRF Top-20 调用云端 Reranker 二次过滤，裁剪至 Top-3 上下文。_对外_: 无对外别名。_Avoid_: 重排序
 

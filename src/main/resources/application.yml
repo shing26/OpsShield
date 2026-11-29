@@ -123,6 +123,10 @@ opspilot:
   # 只在 Ref 生成时计算一次，随载荷缓存（快照语义，回放不重算）。
   citation:
     stale-after-days: ${CITATION_STALE_AFTER_DAYS:180}
+    # ADR-0052 时效降权：stale/unknown 仍参与检索，只乘一个显式因子（0 < stale <= unknown <= 1）。
+    # 两个都设 1.0 = 运行期 kill switch，排序回到 K1 行为。
+    stale-rank-factor: ${CITATION_STALE_RANK_FACTOR:0.90}
+    unknown-rank-factor: ${CITATION_UNKNOWN_RANK_FACTOR:0.97}
   storage:
     # live=真中间件（缺则启动失败，与历史行为一致）| memory=内存实现，零外部依赖（ADR-0022）。
     # **不自动回退**：探不到中间件只打印一条可执行的提示，然后照常失败——配置期事实不该

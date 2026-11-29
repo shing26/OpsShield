@@ -12,7 +12,7 @@
   <a href="https://openjdk.org/"><img src="https://img.shields.io/badge/Java-21-ED8B00?style=flat&amp;logo=openjdk&amp;logoColor=white" alt="Java 21"></a>
   <a href="https://spring.io/projects/spring-boot"><img src="https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F?style=flat&amp;logo=springboot&amp;logoColor=white" alt="Spring Boot 4.2.0"></a>
   <br>
-<a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Java_Tests-726_Passed-4CAF50?style=flat&amp;logo=openjdk&amp;logoColor=white" alt="Java Tests: 726 passed"></a>
+<a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Java_Tests-745_Passed-4CAF50?style=flat&amp;logo=openjdk&amp;logoColor=white" alt="Java Tests: 745 passed"></a>
   <a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Probes-658_Passed-3776AB?style=flat&amp;logo=python&amp;logoColor=white" alt="Python: 658 test 函数声明"></a>
   <a href="docs/benchmark.md"><img src="https://img.shields.io/badge/Benchmark-Regression_Gated-4CAF50?style=flat&amp;logo=githubactions&amp;logoColor=white" alt="Benchmark: regression gated"></a>
   <a href="https://prometheus.io/"><img src="https://img.shields.io/badge/Metrics-Micrometer_%7C_Prometheus-498BA3?style=flat&amp;logo=prometheus&amp;logoColor=white" alt="Metrics: Micrometer and Prometheus"></a>
@@ -124,6 +124,11 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 | 场景 A 吞吐 | — | **88.4 req/s · 2492 请求 0 失败 · P50=16ms** | Locust 50 并发 30s（live，冷请求走真实 API；与随附 `locust_a_stats.csv` 一致） |
 
 **读表三条口径**：① 以上均为 **DashScope live** 后端实测；mock 后端（key 留空自动切换，同代码路径）下**不承诺这些数字**。② 「场景 A 吞吐」与「风暴」**不是同一种负载**：前者是混合查询（80% 热 + 20% 冷），后者是**同一去重键的风暴**（全量去重、请求极快），且该行来自 2026-09-09 的运行（早于 P2 账号体系）——三者的数字不可互相推广。③ **live 独有的论证价值**：评测集显示语义查询 Top-1 `es_only` 仅 67.7% → hybrid 88.2%（语义 MRR 0.779→0.941）——样本越口语、纯词法腿越低，向量路的捞回越值钱；且扩语料/扩样时 `es_only` 腿漂移明显（当前 golden（68 样本，含口语极值与本机辖区系列）下 `es_only` 语义 Hit@3 91.2%、MRR 0.779，hybrid 逐位不变；历史扩语料曾让 `es_only` 语义 Hit@3 由 100% 降至 92%、MRR 0.813→0.767，hybrid 逐位不动）——**混合检索的稳健性正体现在这里**（E1 教训两次实测复现）。报告出处与生成时刻见 `offline/eval/reports/PROVENANCE.json`（内容摘要判据，CI 强制同代）。
+
+**时效降权旋钮（ADR-0052）**：`CITATION_STALE_RANK_FACTOR`（默认 `0.90`）与
+`CITATION_UNKNOWN_RANK_FACTOR`（默认 `0.97`）只影响排序、不影响召回；`stale / unknown`
+仍可被引用与回答。两个都设 `1.0` 即运行期关闭降权、回到 K1 行为；约束
+`0 < stale <= unknown <= 1`，非法值启动失败并点名属性。
 
 </details>
 
@@ -387,7 +392,7 @@ OpsShield 把"系统活着"做成了结构化的入口矩阵（默认端口 `808
 
 防线不只靠单测——关键判据全部经"改坏必红、复原必绿"的安全回归测试，文档数字由门闩每次现算比对产物：
 
-* **Java 726 单测**（`mvn test` 实跑全绿）：并发合并、状态机无损跃迁、AST 词法解析、双出口指标一致性、覆盖范围聚合、内存存储后端与身份过滤的跨后端对照、文档生命周期/归档硬排除、事故单租户隔离与分配权限、转交原子性与 append-only 历史、服务端「我的」筛选、SLA 派生与扫描跃迁幂等、事故单历史键集分页与游标筛选绑定、告警历史键集分页（微秒游标/跨租户同名 alertId/快照边界）、评论追加语义与并发不丢话、200 条上限的行锁并发判据、服务端 @ 解析与租户边界、通知与事故单变更同事务/回滚零通知/去重冲突/收件人与已读幂等、标题不回退 query、外发 outbox 同事务入队/并发 clientId 不重复入队/多通道路由/200·5xx·429·4xx/超时/重启续投/载荷与 HMAC/管理面租户隔离、未过期/已过期/未标注判定边界与旧缓存快照回放、有界排障运行账本的预算/终态/租户隔离/超时回收/并发追加行锁/进程异常退出收口/子进程环境最小化；
+* **Java 745 单测**（`mvn test` 实跑全绿）：并发合并、状态机无损跃迁、AST 词法解析、双出口指标一致性、覆盖范围聚合、内存存储后端与身份过滤的跨后端对照、文档生命周期/归档硬排除、时效降权（因子带/有界降权/rerank 与 RRF 各乘一次/快路径不丢精确命中）、事故单租户隔离与分配权限、转交原子性与 append-only 历史、服务端「我的」筛选、SLA 派生与扫描跃迁幂等、事故单历史键集分页与游标筛选绑定、告警历史键集分页（微秒游标/跨租户同名 alertId/快照边界）、评论追加语义与并发不丢话、200 条上限的行锁并发判据、服务端 @ 解析与租户边界、通知与事故单变更同事务/回滚零通知/去重冲突/收件人与已读幂等、标题不回退 query、外发 outbox 同事务入队/并发 clientId 不重复入队/多通道路由/200·5xx·429·4xx/超时/重启续投/载荷与 HMAC/管理面租户隔离、未过期/已过期/未标注判定边界与旧缓存快照回放、有界排障运行账本的预算/终态/租户隔离/超时回收/并发追加行锁/进程异常退出收口/子进程环境最小化；
 * **Python 658 条 test 函数**（`pytest offline/tests/`；参数化展开后执行例数更多）：含 `action_contract_probe.py` 的 **AC-1..AC-9 九组形式化不变式**——帧形状 / 逐字性 / 契约⊆引用闭包 / 段名闸 / 红线绊线 / 回放一致性 / 租户围栏 / 指标单调 / 反假绿覆盖；以及 `preset_probe.py` 的 **P-1..P-3 三组**——左栏预设与页面同源、预设形状（不锁产额）、覆盖范围与语料逐项相等；通知面板的铃铛/角标/30s 轮询/聚焦刷新/既有存储键不变、引用卡与复制详情的 vN/archived 渲染及缺失「未知」文案由 `test_console_contract.py` 静态钉住；文档生命周期的缺省/非法值、版本门闩与 golden 归档门闩由 `test_doc_lifecycle.py` 钉住；有界编排器的预置 JWT、步骤枚举、失败收口与回放一致性由 `test_agent_upstream_demo.py` 钉住；
 * **Playwright E2E 9 条**（`pytest e2e`，真 fat jar + memory/mock + 全新 H2）：登录/会话、排障 SSE + 引用版本身份、事故单协作闭环、历史分页、告警建单幂等、复盘报告→案例库、有界排障运行/回放、升级接管、运行卡错误态；失败留截图/trace/`server.log`，CI 第 12 个 job `e2e` 每次跑（[ADR-0040](docs/adr/0040-browser-e2e.md)）；
 * **安全回归测试**：契约探针 5 路（段名闸恒真、逐字恒真、红线恒空、闭包前置 None、AC-7 租户恒真——每条都有"改坏后 N failed / 复原后全绿"的实测记录）；文档门闩另有 A/B/C 三路（改文档数字、改产物、改写措辞，各须红）；
@@ -422,7 +427,7 @@ $PY load/l1_latency.py       # L1 回放延迟（热点命中口径）→ load/r
 
 ## 📐 架构决策记录
 
-系统的演进过程严格遵从 ADR 机制，每篇含否决项与后果。关键决策索引如下（完整 **53 篇**见 [docs/adr/](docs/adr/)）：
+系统的演进过程严格遵从 ADR 机制，每篇含否决项与后果。关键决策索引如下（完整 **54 篇**见 [docs/adr/](docs/adr/)）：
 
 | # | 决策 | 一句话理由 |
 | --- | --- | --- |
@@ -473,7 +478,7 @@ $PY load/l1_latency.py       # L1 回放延迟（热点命中口径）→ load/r
 | 日常运维、脚本索引、**债务触发线** | [OPS.md](OPS.md)（脚本按"服务生命周期 / 门禁检查 / 故障注入与演示"分组索引） |
 | 领域词汇 | [docs/CONTEXT.md](docs/CONTEXT.md) |
 | 目录地图 / 逐包职责 / 维护者向内容 | [docs/repo-map.md](docs/repo-map.md) |
-| 架构决策与否决理由 | [docs/adr/](docs/adr/)（53 篇，每篇含否决项与后果） |
+| 架构决策与否决理由 | [docs/adr/](docs/adr/)（54 篇，每篇含否决项与后果） |
 
 ---
 

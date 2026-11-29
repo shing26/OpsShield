@@ -87,10 +87,10 @@ public record OpsPilotProperties(
         return alert == null ? new Alert(null, null) : alert;
     }
 
-    /** {@code citation} 的空值兜底：整段缺失时按 180 天判定（与 application.yml 同口径）。 */
+    /** {@code citation} 的空值兜底：整段缺失时按 180 天 / 0.90 / 0.97 判定（与 application.yml 同口径）。 */
     @Override
     public Citation citation() {
-        return citation == null ? new Citation(null) : citation;
+        return citation == null ? new Citation(null, null, null) : citation;
     }
 
     /**
@@ -189,9 +189,26 @@ public record OpsPilotProperties(
      * <p>字段用 {@code Integer} 而非 {@code int}：整段缺失时 Spring 绑定为 null，
      * {@code int} 会变 0 并撞 {@code @Min(1)}，把"没配"变成启动失败。
      */
-    public record Citation(@Min(1) Integer staleAfterDays) {
+    public record Citation(@Min(1) Integer staleAfterDays,
+                           Double staleRankFactor,
+                           Double unknownRankFactor) {
         public Citation {
             if (staleAfterDays == null) staleAfterDays = 180;
+            if (staleRankFactor == null) staleRankFactor = 0.90;
+            if (unknownRankFactor == null) unknownRankFactor = 0.97;
+            if (!Double.isFinite(staleRankFactor) || staleRankFactor <= 0.0 || staleRankFactor > 1.0) {
+                throw new IllegalArgumentException(
+                        "citation.stale-rank-factor 必须在 (0,1] 区间，实际=" + staleRankFactor);
+            }
+            if (!Double.isFinite(unknownRankFactor) || unknownRankFactor <= 0.0 || unknownRankFactor > 1.0) {
+                throw new IllegalArgumentException(
+                        "citation.unknown-rank-factor 必须在 (0,1] 区间，实际=" + unknownRankFactor);
+            }
+            if (staleRankFactor > unknownRankFactor) {
+                throw new IllegalArgumentException(
+                        "citation.stale-rank-factor (" + staleRankFactor
+                                + ") 不得大于 citation.unknown-rank-factor (" + unknownRankFactor + ")");
+            }
         }
     }
 }

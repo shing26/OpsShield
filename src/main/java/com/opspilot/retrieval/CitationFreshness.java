@@ -37,4 +37,18 @@ public final class CitationFreshness {
         if (reviewed.isAfter(today)) return UNKNOWN;
         return ChronoUnit.DAYS.between(reviewed, today) <= staleAfterDays ? FRESH : STALE;
     }
+
+    /**
+     * ADR-0052：时效降权因子。与 {@link #classify} 共用同一判据——排序层不得另写一套
+     * 「180 天 / 缺失即 fresh」的口径。缺失、非法、未来日期由 classify 归为 unknown，
+     * 因此自然落到 {@code unknownFactor}。
+     */
+    public static double rankFactor(String reviewedAt, LocalDate today, int staleAfterDays,
+                                    double staleFactor, double unknownFactor) {
+        return switch (classify(reviewedAt, today, staleAfterDays)) {
+            case FRESH -> 1.0;
+            case STALE -> staleFactor;
+            default -> unknownFactor;
+        };
+    }
 }
