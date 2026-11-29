@@ -55,7 +55,8 @@ ADR-0039 已让引用带出 `reviewed_at` 与 `fresh / stale / unknown`，K1（A
   `stale / unknown` 不会消失，只是排位更诚实。
 - 归档硬排除、`Ref` 字段、缓存格式、`chunk_id` 与 golden 语义均不变；
   代码回滚不涉及数据迁移。
-- live A/B 合并门（同一份 68 样本 golden 与语料，关闭因子 vs 默认因子）：
+- live A/B 是**合并门前置**（同一份 68 样本 golden 与语料，关闭因子 vs 默认因子）：
   `hybrid.exact.hit@1` 保持 `1.0`；`hybrid.semantic.hit@3` 不下降（基线 `1.0`）；
   `hybrid.semantic.mrr` 降幅不超过 `0.01`（基线 `0.9363`）；`jailbreak.leaked` 保持 `0`。
-  实测读数记录在 `offline/eval/reports/eval_report.json` 与 `PROVENANCE.json` 的同代戳中。
+  DashScope 欠费、live 索引与语料不同代、或只有 mock 结果时，**不得合并、不得把 mock
+  A/B 当作 live 证据**；充值并重建同代索引后重跑，读数与 `PROVENANCE` 同代入库。

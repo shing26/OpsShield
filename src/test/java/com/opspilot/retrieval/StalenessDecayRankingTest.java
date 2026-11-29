@@ -208,6 +208,27 @@ class StalenessDecayRankingTest {
     }
 
     @Test
+    void fastPathKeepsExactHitEvenWhenDecayPushesItOutOfTopK() throws Exception {
+        String code = "51103_H2_CONCURRENT_WRITE_CORRUPTION";
+        // E 的 RRF=1/61*0.90，低于 F1/F2/F3 的 1/62..1/64；finalTopK=3 会把 E 截掉。
+        when(es.search(anyString(), anyString(), anyInt(), anyInt())).thenReturn(List.of(
+                chunk("E", STALE, 0, 0, List.of(code)),
+                chunk("F1", FRESH, 0, 0),
+                chunk("F2", FRESH, 0, 0),
+                chunk("F3", FRESH, 0, 0)));
+        when(qdrant.search(anyString(), anyString(), anyInt(), anyInt())).thenReturn(List.of());
+
+        SearchOutcome out = service().search(code + " MVStoreException: File is corrupted",
+                "tenant-demo", 1, "hybrid", TODAY);
+
+        assertTrue(out.fastPath(), "应走精确错误码快路径");
+        verifyNoInteractions(rerank);
+        assertEquals(3, out.chunks().size(), "finalTopK 不变");
+        assertEquals(List.of("F1", "F2", "E"), ids(out.chunks()),
+                "精确命中被降权挤出 Top-K 时，替换最后一槽保位；fresh 仍排前面");
+    }
+
+    @Test
     void fastPathKeepsStaleExactHitWhenLeadExceedsFactorBand() throws Exception {
         String code = "51103_H2_CONCURRENT_WRITE_CORRUPTION";
         when(es.search(anyString(), anyString(), anyInt(), anyInt())).thenReturn(List.of(

@@ -115,7 +115,13 @@ public class HybridSearchService {
         if (fastPath || noRerank) {
             candidatePool = fused;   // 快路径：候选池即 fused 池
             List<ScoredChunk> decayed = applyDecay(fused, false, today, citation);
-            top = decayed.subList(0, Math.min(cfg.finalTopK(), decayed.size()));
+            top = new ArrayList<>(decayed.subList(0, Math.min(cfg.finalTopK(), decayed.size())));
+            if (fastPath) {
+                // AC6：降权可以把 stale 精确命中挤出 Top-K，但精确命中不能被丢掉。
+                // 若 Top-K 内已无任何该错误码的命中，用降权序里最靠前的精确命中替换最后一槽；
+                // 只保位、不强制它回到第一，fresh 仍可在有空间时排前面。
+                top = keepExactHit(top, decayed, codes.get(0));
+            }
             topRelevance = 1.0;   // 快路径精确命中 / 降级纯 ES：best-effort 不做 rerank 门控
             rerankMs = 0;         // 0 = **未调用**，不是"很快"（口径见 LegTimings）
         } else {
@@ -160,6 +166,34 @@ public class HybridSearchService {
                 .thenComparing(Comparator.comparingDouble(Decayed::base).reversed())
                 .thenComparing(d -> d.chunk().chunkId()));
         return ranked.stream().map(Decayed::chunk).toList();
+    }
+
+    /**
+     * AC6：精确错误码快路径不得因降权截断而丢失命中。
+     *
+     * <p>只替换 Top-K 的最后一槽，因此 fresh 文档仍可在前面；若 Top-K 已含任一
+     * 同码命中则不重复插入。该规则只作用于 fastPath，不改变普通 es_only 的取数。
+     */
+    private static List<ScoredChunk> keepExactHit(List<ScoredChunk> top, List<ScoredChunk> decayed,
+                                                  String code) {
+        boolean alreadyKept = top.stream()
+                .anyMatch(c -> c.errorCodes() != null && c.errorCodes().contains(code));
+        if (alreadyKept) {
+            return top;
+        }
+        ScoredChunk exact = decayed.stream()
+                .filter(c -> c.errorCodes() != null && c.errorCodes().contains(code))
+                .findFirst()
+                .orElse(null);
+        if (exact == null) {
+            return top;
+        }
+        if (top.isEmpty()) {
+            return List.of(exact);
+        }
+        List<ScoredChunk> out = new ArrayList<>(top);
+        out.set(out.size() - 1, exact);
+        return List.copyOf(out);
     }
 
     private RerankResult rerankStage(String query, List<ScoredChunk> fused,
