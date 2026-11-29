@@ -12,7 +12,7 @@
   <a href="https://openjdk.org/"><img src="https://img.shields.io/badge/Java-21-ED8B00?style=flat&amp;logo=openjdk&amp;logoColor=white" alt="Java 21"></a>
   <a href="https://spring.io/projects/spring-boot"><img src="https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F?style=flat&amp;logo=springboot&amp;logoColor=white" alt="Spring Boot 4.2.0"></a>
   <br>
-<a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Java_Tests-686_Passed-4CAF50?style=flat&amp;logo=openjdk&amp;logoColor=white" alt="Java Tests: 686 passed"></a>
+<a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Java_Tests-687_Passed-4CAF50?style=flat&amp;logo=openjdk&amp;logoColor=white" alt="Java Tests: 687 passed"></a>
   <a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Probes-657_Passed-3776AB?style=flat&amp;logo=python&amp;logoColor=white" alt="Python: 657 test 函数声明"></a>
   <a href="docs/benchmark.md"><img src="https://img.shields.io/badge/Benchmark-Regression_Gated-4CAF50?style=flat&amp;logo=githubactions&amp;logoColor=white" alt="Benchmark: regression gated"></a>
   <a href="https://prometheus.io/"><img src="https://img.shields.io/badge/Metrics-Micrometer_%7C_Prometheus-498BA3?style=flat&amp;logo=prometheus&amp;logoColor=white" alt="Metrics: Micrometer and Prometheus"></a>
@@ -387,7 +387,7 @@ OpsShield 把"系统活着"做成了结构化的入口矩阵（默认端口 `808
 
 防线不只靠单测——关键判据全部经"改坏必红、复原必绿"的安全回归测试，文档数字由门闩每次现算比对产物：
 
-* **Java 686 单测**（`mvn test` 实跑全绿）：并发合并、状态机无损跃迁、AST 词法解析、双出口指标一致性、覆盖范围聚合、内存存储后端与身份过滤的跨后端对照、文档生命周期/归档硬排除、事故单租户隔离与分配权限、转交原子性与 append-only 历史、服务端「我的」筛选、SLA 派生与扫描跃迁幂等、事故单历史键集分页与游标筛选绑定、告警历史键集分页（微秒游标/跨租户同名 alertId/快照边界）、评论追加语义与并发不丢话、200 条上限的行锁并发判据、服务端 @ 解析与租户边界、通知与事故单变更同事务/回滚零通知/去重冲突/收件人与已读幂等、标题不回退 query、外发 outbox 同事务入队/并发 clientId 不重复入队/多通道路由/200·5xx·429·4xx/超时/重启续投/载荷与 HMAC/管理面租户隔离、未过期/已过期/未标注判定边界与旧缓存快照回放、有界排障运行账本的预算/终态/租户隔离/超时回收/并发追加行锁/进程异常退出收口/子进程环境最小化；
+* **Java 687 单测**（`mvn test` 实跑全绿）：并发合并、状态机无损跃迁、AST 词法解析、双出口指标一致性、覆盖范围聚合、内存存储后端与身份过滤的跨后端对照、文档生命周期/归档硬排除、事故单租户隔离与分配权限、转交原子性与 append-only 历史、服务端「我的」筛选、SLA 派生与扫描跃迁幂等、事故单历史键集分页与游标筛选绑定、告警历史键集分页（微秒游标/跨租户同名 alertId/快照边界）、评论追加语义与并发不丢话、200 条上限的行锁并发判据、服务端 @ 解析与租户边界、通知与事故单变更同事务/回滚零通知/去重冲突/收件人与已读幂等、标题不回退 query、外发 outbox 同事务入队/并发 clientId 不重复入队/多通道路由/200·5xx·429·4xx/超时/重启续投/载荷与 HMAC/管理面租户隔离、未过期/已过期/未标注判定边界与旧缓存快照回放、有界排障运行账本的预算/终态/租户隔离/超时回收/并发追加行锁/进程异常退出收口/子进程环境最小化；
 * **Python 657 条 test 函数**（`pytest offline/tests/`；参数化展开后执行例数更多）：含 `action_contract_probe.py` 的 **AC-1..AC-9 九组形式化不变式**——帧形状 / 逐字性 / 契约⊆引用闭包 / 段名闸 / 红线绊线 / 回放一致性 / 租户围栏 / 指标单调 / 反假绿覆盖；以及 `preset_probe.py` 的 **P-1..P-3 三组**——左栏预设与页面同源、预设形状（不锁产额）、覆盖范围与语料逐项相等；通知面板的铃铛/角标/30s 轮询/聚焦刷新/既有存储键不变、引用卡与复制详情的 vN/archived 渲染及缺失「未知」文案由 `test_console_contract.py` 静态钉住；文档生命周期的缺省/非法值、版本门闩与 golden 归档门闩由 `test_doc_lifecycle.py` 钉住；有界编排器的预置 JWT、步骤枚举、失败收口与回放一致性由 `test_agent_upstream_demo.py` 钉住；
 * **Playwright E2E 9 条**（`pytest e2e`，真 fat jar + memory/mock + 全新 H2）：登录/会话、排障 SSE + 引用版本身份、事故单协作闭环、历史分页、告警建单幂等、复盘报告→案例库、有界排障运行/回放、升级接管、运行卡错误态；失败留截图/trace/`server.log`，CI 第 12 个 job `e2e` 每次跑（[ADR-0040](docs/adr/0040-browser-e2e.md)）；
 * **安全回归测试**：契约探针 5 路（段名闸恒真、逐字恒真、红线恒空、闭包前置 None、AC-7 租户恒真——每条都有"改坏后 N failed / 复原后全绿"的实测记录）；文档门闩另有 A/B/C 三路（改文档数字、改产物、改写措辞，各须红）；

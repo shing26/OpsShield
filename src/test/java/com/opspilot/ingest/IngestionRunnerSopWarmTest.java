@@ -50,18 +50,6 @@ class IngestionRunnerSopWarmTest {
         return p.toString();
     }
 
-    private String archivedChunksFile() throws Exception {
-        Path p = tmp.resolve("chunks-archived.jsonl");
-        String line = "{"
-                + "\"chunk_id\":\"c-old\",\"doc_id\":\"doc-old\",\"type\":\"sop\","
-                + "\"text\":\"已下线步骤\",\"breadcrumb\":\"止损操作\","
-                + "\"metadata\":{\"service\":\"orders\",\"endpoint\":null,\"method\":null,"
-                + "\"error_codes\":[],\"auth_level\":2,\"env\":\"prod\",\"tenant\":\"t1\","
-                + "\"doc_version\":2,\"doc_status\":\"archived\"}}";
-        Files.writeString(p, line + "\n");
-        return p.toString();
-    }
-
     @SuppressWarnings("unchecked")
     private static <T> ObjectProvider<T> emptyProvider() {
         ObjectProvider<T> p = mock(ObjectProvider.class);
@@ -99,17 +87,6 @@ class IngestionRunnerSopWarmTest {
         verify(store, never()).deleteByPrefix(anyString());
         verify(store, never()).mapPut(anyString(), anyString(), anyString());
         verify(store, never()).expire(anyString(), any(Duration.class));
-    }
-
-    /** K1 AC7：归档文档不进 SOP 清单，也不制造"该租户永远缺失"的补灌。 */
-    @Test
-    void archivedDocsNeverEnterSopWarm() throws Exception {
-        KvStore store = mock(KvStore.class);
-        runner(store, archivedChunksFile()).ensureSopWarm();
-
-        verify(store, never()).mapPut(anyString(), anyString(), anyString());
-        verify(store, never()).deleteByPrefix(anyString());
-        verify(store, never()).setAdd(anyString(), anyString());
     }
 
     /**

@@ -23,6 +23,13 @@ def _html() -> str:
     return INDEX.read_text(encoding="utf-8")
 
 
+def _function_block(html: str, header: str) -> str:
+    """切出单个 JS 函数块，避免 `.*?` + re.S 跨到下一个函数造成假绿。"""
+    start = html.index(header)
+    end = html.index("function ", start + len(header))
+    return html[start:end]
+
+
 def test_bar_segments_have_a_background() -> None:
     """#20：分段耗时条渲染了 <i> 却没有背景色 → 整条不可见。"""
     m = re.search(r"\.bar i\{([^}]*)\}", _html())
@@ -73,12 +80,15 @@ def test_citation_refs_render_lifecycle_version_and_status() -> None:
     assert "x.docVersion" in html and "x.docStatus" in html, \
         "面板未消费 AnswerPayload.Ref 的 docVersion/docStatus"
 
-    assert re.search(
-        r"function refs\(r\).*?data-testid=\"ref-version\".*?refVersion\(x\).*?refStatus\(x\)",
-        html, re.S), "引用列表的 ref-version 区必须同时渲染版本与状态"
-    assert re.search(
-        r"const ver = x\.docId\s*\?[^;]*refVersion\(x\)[^;]*refStatus\(x\)",
-        html, re.S), "复制为工单的参考来源详情必须同时渲染版本与状态"
+    list_block = _function_block(html, "function refs(r)")
+    assert 'data-testid="ref-version"' in list_block, "引用列表缺 ref-version 节点"
+    assert "refVersion(x)" in list_block, "引用列表必须渲染版本"
+    assert "refStatus(x)" in list_block, "引用列表必须渲染状态"
+
+    copy_block = _function_block(html, "async function copyVerdict(")
+    assert "const ver = x.docId" in copy_block, "复制详情缺参考来源行"
+    assert "refVersion(x)" in copy_block, "复制详情必须渲染版本"
+    assert "refStatus(x)" in copy_block, "复制详情必须渲染状态"
 
     assert "'版本未知'" in html, "缺 docVersion 时必须显示「版本未知」"
     assert "'状态未知'" in html, "缺 docStatus 时必须显示「状态未知」"
