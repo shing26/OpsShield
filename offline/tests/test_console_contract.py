@@ -82,11 +82,18 @@ def test_citation_refs_render_lifecycle_version_and_status() -> None:
 
     list_block = _function_block(html, "function refs(r)")
     assert 'data-testid="ref-version"' in list_block, "引用列表缺 ref-version 节点"
+    assert 'data-testid="ref-lifecycle"' in list_block, "引用列表缺 ref-lifecycle 节点"
     assert "const vv = esc(refVersion(x))" in list_block, "引用列表缺 vv 的计算结果"
     assert "const ds = esc(refStatus(x))" in list_block, "引用列表缺 ds 的计算结果"
+    ver_seg = re.search(r'data-testid="ref-version".*?</span>', list_block, re.S)
+    assert ver_seg, "ref-version 节点缺少闭合标签"
+    assert "esc(x.docId)" in ver_seg.group(0) and "(dg ? '@' + dg : '')" in ver_seg.group(0), \
+        "ref-version 必须保持 docId@digest 身份"
+    assert "vv" not in ver_seg.group(0) and "ds" not in ver_seg.group(0), \
+        "ref-version 只承载身份，生命周期不得混入"
     assert re.search(
-        r"""data-testid="ref-version".*?\+\s*'（'\s*\+\s*vv\s*\+\s*' · '\s*\+\s*ds\s*\+\s*'）'""",
-        list_block, re.S), "ref-version 的可见文本必须拼接 vv 与 ds（不能被常量替换）"
+        r"""data-testid="ref-lifecycle">'\s*\+\s*vv\s*\+\s*' · '\s*\+\s*ds\s*\+\s*'</span>'""",
+        list_block, re.S), "ref-lifecycle 的可见文本必须由 vv 与 ds 拼接（不能被常量替换）"
 
     copy_block = _function_block(html, "async function copyVerdict(")
     assert "const ver = x.docId" in copy_block, "复制详情缺参考来源行"

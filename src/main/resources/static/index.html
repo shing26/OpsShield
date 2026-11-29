@@ -339,6 +339,8 @@
   .refitem .id{font-family:var(--mono);color:var(--txt-2);min-width:0;word-break:break-all}
   .refitem .ver{font-family:var(--mono);font-size:10px;color:var(--muted);background:var(--surface);
                 border:1px solid var(--line-soft);border-radius:4px;padding:0 5px;word-break:break-all}
+  .refitem .life{font-size:9.5px;color:var(--muted);border:1px dashed var(--line-soft);border-radius:999px;
+                 padding:0 6px;flex:0 0 auto;white-space:nowrap}
   .refitem .st{font-size:9.5px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);
                color:var(--muted);flex:0 0 auto}
   .refitem .st.ok{color:#56d364;border-color:rgba(63,185,80,.35);background:rgba(63,185,80,.08)}
@@ -2000,7 +2002,8 @@ function refs(r) {
     return '<div class="refitem" data-ref-item="' + (i + 1) + '">'
       + '<b>[' + (i + 1) + ']</b><span class="id" data-testid="ref-id">' + esc(x.chunkId || '?') + '</span>'
       + (x.docId ? '<span class="ver" data-testid="ref-version" title="' + esc(tip) + '">' + esc(x.docId)
-          + '（' + vv + ' · ' + ds + '）' + (dg ? '@' + dg : '') + '</span>' : '')
+          + (dg ? '@' + dg : '') + '</span>'
+          + '<span class="life" data-testid="ref-lifecycle">' + vv + ' · ' + ds + '</span>' : '')
       + '<span class="st ' + st[1] + '" data-testid="ref-staleness">' + st[0] + '</span>'
       + (x.service ? '<span class="svc">' + esc(x.service) + '</span>' : '')
       + '</div>';
