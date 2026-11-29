@@ -82,8 +82,11 @@ def test_citation_refs_render_lifecycle_version_and_status() -> None:
 
     list_block = _function_block(html, "function refs(r)")
     assert 'data-testid="ref-version"' in list_block, "引用列表缺 ref-version 节点"
-    assert "refVersion(x)" in list_block, "引用列表必须渲染版本"
-    assert "refStatus(x)" in list_block, "引用列表必须渲染状态"
+    assert "const vv = esc(refVersion(x))" in list_block, "引用列表缺 vv 的计算结果"
+    assert "const ds = esc(refStatus(x))" in list_block, "引用列表缺 ds 的计算结果"
+    assert re.search(
+        r"""data-testid="ref-version".*?\+\s*'（'\s*\+\s*vv\s*\+\s*' · '\s*\+\s*ds\s*\+\s*'）'""",
+        list_block, re.S), "ref-version 的可见文本必须拼接 vv 与 ds（不能被常量替换）"
 
     copy_block = _function_block(html, "async function copyVerdict(")
     assert "const ver = x.docId" in copy_block, "复制详情缺参考来源行"
