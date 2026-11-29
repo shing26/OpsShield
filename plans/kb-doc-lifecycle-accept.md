@@ -2,7 +2,7 @@
 
 > 来源：2026-11-29 用户确定路线「知识库治理 → 多模态运维上下文 → 对抗测试套件产品化 →
 > L2 高危写 + 人工审批链」。知识库治理拆为 K1/K2/K3，本契约只做 **K1 文档生命周期**。
-> **状态：已冻结（2026-11-29）。** 基线 `main` @ `8904c4d`；
+> **状态：已冻结（R1，2026-11-29）。** 基线 `main` @ `8172bd7`；
 > 本分支只承载契约；实现分支为 `codex/kb-doc-lifecycle-impl`（契约合并后从 main 切出）。
 
 ## Task ID
@@ -79,10 +79,12 @@ src/main/java/com/opspilot/gateway/dto/AnswerPayload.java
 src/main/java/com/opspilot/gateway/ChatOrchestrator.java
 src/main/java/com/opspilot/gateway/OpenAiChatSink.java
 src/main/java/com/opspilot/incident/IncidentReportRenderer.java
+src/main/resources/static/index.html
 src/test/java/com/opspilot/chunk/**
 src/test/java/com/opspilot/retrieval/**
 src/test/java/com/opspilot/gateway/**
 src/test/java/com/opspilot/incident/**
+offline/tests/test_console_contract.py
 docs/adr/0051-kb-doc-lifecycle.md
 docs/CONTEXT.md
 docs/repo-map.md
@@ -112,7 +114,9 @@ README.md
    `preset_probe.py` 的 P-3 现算也按 active 过滤；两者对同一份语料必须逐项相等。
    响应可新增 `archived_docs` 计数（附加字段），但既有字段语义不变。
 6. **引用可读**：`AnswerPayload.Ref` 新增 `docVersion`、`docStatus`；
-   面板/事故复盘渲染显示 `vN` 与 `archived`；`OpenAiChatSink` 的引用行包含版本与状态；
+   **面板两处引用渲染**（引用列表与引用详情）都显示 `vN` 与 `archived` 标记，
+   并在 `offline/tests/test_console_contract.py` 里用静态断言钉住；
+   事故复盘同样显示；`OpenAiChatSink` 的引用行包含版本与状态；
    旧 payload 缺字段时显示未知，不崩溃。
 7. **SOP 兜底**：`IngestionRunner.warm`/`ensureSopWarm` 不把 archived 文档写入
    `sop:<tenant>:steps`；归档文档不再出现在 L2 止损清单。
@@ -171,3 +175,11 @@ offline/.venv/Scripts/python.exe offline/doc_numbers.py --check
 
 实现者与 Verifier 不得为同一会话。本次签收只授权实现，不含合并授权；
 ADR 编号若被占用按 R1 顺延。
+
+## R1 修订（2026-11-29，补面板路径）
+
+实现方在 `a5cbb45` 完成主体后发现：AC6 要求面板显示 `vN/archived`，但
+`src/main/resources/static/index.html` 漏在 Allowed paths，实现方按纪律没有越界。
+本 R1 只做两件事：把 `index.html` 与 `test_console_contract.py` 加入 Allowed paths；
+把 AC6 的「面板渲染」明确为引用列表与引用详情两处、并加静态断言。
+其余口径、范围与验收项**零变更**；实现方需 rebase 后补这一小块再交验。
