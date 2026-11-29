@@ -62,7 +62,28 @@ def test_citation_refs_carry_doc_version_and_staleness() -> None:
         assert label in html, f"时效徽标缺「{label}」"
     assert "esc(x.docId)" in html and "esc(tip)" in html, "新增字段必须走 esc()"
     assert "文档 ' + x.docId" in html, "复制为工单的参考来源必须带文档身份"
-    assert "（版本未知）" in html, "缺摘要时必须明写版本未知，不能留空占位"
+    assert "摘要未知" in html, "缺摘要时必须明写摘要未知，不能留空占位"
+
+
+def test_citation_refs_render_lifecycle_version_and_status() -> None:
+    """AC6：引用卡与复制详情都必须显示 vN 与 archived；旧载荷缺字段显示未知，不得默认 active。"""
+    html = _html()
+    assert "function refVersion(x)" in html, "引用渲染缺 refVersion 单一入口"
+    assert "function refStatus(x)" in html, "引用渲染缺 refStatus 单一入口"
+    assert "x.docVersion" in html and "x.docStatus" in html, \
+        "面板未消费 AnswerPayload.Ref 的 docVersion/docStatus"
+
+    assert re.search(
+        r"function refs\(r\).*?data-testid=\"ref-version\".*?refVersion\(x\).*?refStatus\(x\)",
+        html, re.S), "引用列表的 ref-version 区必须同时渲染版本与状态"
+    assert re.search(
+        r"const ver = x\.docId\s*\?[^;]*refVersion\(x\)[^;]*refStatus\(x\)",
+        html, re.S), "复制为工单的参考来源详情必须同时渲染版本与状态"
+
+    assert "'版本未知'" in html, "缺 docVersion 时必须显示「版本未知」"
+    assert "'状态未知'" in html, "缺 docStatus 时必须显示「状态未知」"
+    assert "? 'v' + x.docVersion : '版本未知'" in html, "有版本时必须显示 vN"
+    assert "? '状态未知' : String(s)" in html, "缺失状态不得静默回退成 active"
 
 def test_popover_is_viewport_anchored() -> None:
     """#28：弹层必须相对视口定位；absolute + 文档坐标会在滚动后整块跑出视口。"""

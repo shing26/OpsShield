@@ -1976,18 +1976,31 @@ function contract(r) {
   ).join('') + '</div>';
 }
 
+function refVersion(x) {
+  return (x && x.docVersion !== null && x.docVersion !== undefined && x.docVersion !== '')
+    ? 'v' + x.docVersion : '版本未知';
+}
+
+function refStatus(x) {
+  const s = x && x.docStatus;
+  return (s === null || s === undefined || s === '') ? '状态未知' : String(s);
+}
+
 function refs(r) {
   if (!r.refs || !r.refs.length) return '<div class="empty">本轮无引用</div>';
   return '<div class="reflist">' + r.refs.map((x, i) => {
     const dg = x.docDigest ? esc(String(x.docDigest)) : '';
+    const vv = esc(refVersion(x));
+    const ds = esc(refStatus(x));
     const st = x.staleness === 'fresh' ? ['未过期', 'ok']
       : (x.staleness === 'stale' ? ['已过期', 'warn'] : ['未标注', '']);
-    const tip = (x.docDigest ? '摘要 ' + x.docDigest : '版本未知')
+    const tip = (x.docDigest ? '摘要 ' + x.docDigest : '摘要未知')
+      + ' · ' + vv + ' · ' + ds
       + (x.reviewedAt ? ' · 审查 ' + x.reviewedAt : ' · 审查日期未标注');
     return '<div class="refitem" data-ref-item="' + (i + 1) + '">'
       + '<b>[' + (i + 1) + ']</b><span class="id" data-testid="ref-id">' + esc(x.chunkId || '?') + '</span>'
       + (x.docId ? '<span class="ver" data-testid="ref-version" title="' + esc(tip) + '">' + esc(x.docId)
-          + (dg ? '@' + dg : '') + '</span>' : '')
+          + '（' + vv + ' · ' + ds + '）' + (dg ? '@' + dg : '') + '</span>' : '')
       + '<span class="st ' + st[1] + '" data-testid="ref-staleness">' + st[0] + '</span>'
       + (x.service ? '<span class="svc">' + esc(x.service) + '</span>' : '')
       + '</div>';
@@ -2434,7 +2447,8 @@ async function copyVerdict(k, btn) {
     lines.push(''); lines.push('### 参考来源');
     rf.forEach((x, i) => {
       const ver = x.docId
-        ? ' · 文档 ' + x.docId + (x.docDigest ? '@' + x.docDigest : '（版本未知）') : '';
+        ? ' · 文档 ' + x.docId + '（' + refVersion(x) + ' · ' + refStatus(x) + '）'
+          + (x.docDigest ? '@' + x.docDigest : '') : '';
       const st = x.staleness === 'fresh'
         ? '（未过期' + (x.reviewedAt ? '：' + x.reviewedAt : '') + '）'
         : (x.staleness === 'stale'
