@@ -73,6 +73,11 @@ public class IncidentReportRenderer {
             String docId = r.path("docId").asText("");
             if (!docId.isBlank()) {
                 md.append(docId);
+                String version = r.path("docVersion").isNumber()
+                        ? "v" + r.path("docVersion").asInt() : "版本未知";
+                String status = r.path("docStatus").asText("");
+                md.append("（").append(version).append(" · ")
+                        .append(status.isBlank() ? "状态未知" : status).append("）");
                 String digest = r.path("docDigest").asText("");
                 if (!digest.isBlank()) md.append('@').append(digest);
                 md.append(' ');

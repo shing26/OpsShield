@@ -104,6 +104,9 @@ def build_samples(chunks_path: Path) -> list[dict]:
     with chunks_path.open(encoding="utf-8") as fh:
         for line in fh:
             c = json.loads(line)
+            # 归档文档不参与评测：它不是"漏召回"，而是被显式关闭的知识。
+            if (c["metadata"].get("doc_status") or "active") == "archived":
+                continue
             for code in c["metadata"]["error_codes"]:
                 code2docs[code].add(c["doc_id"])
 
@@ -119,14 +122,48 @@ def build_samples(chunks_path: Path) -> list[dict]:
     return samples
 
 
+def archived_doc_ids(chunks_path: Path) -> set[str]:
+    """chunks.jsonl 里所有 archived 的 doc_id（缺失状态视为 active）。"""
+    out: set[str] = set()
+    with chunks_path.open(encoding="utf-8") as fh:
+        for line in fh:
+            c = json.loads(line)
+            if (c["metadata"].get("doc_status") or "active") == "archived":
+                out.add(c["doc_id"])
+    return out
+
+
+def validate_expected_docs(samples: list[dict], archived: set[str]) -> None:
+    """golden 门闩：任一 expected_docs 指向归档文档 → ValueError 并点名 doc_id。
+
+    为什么必须失败而不是静默过滤：expected_docs 是召回真值；把它改小会让评测
+    "看起来全绿"，而真正发生的是评测集在替归档文档继续背书。
+    """
+    bad: list[str] = []
+    for s in samples:
+        for doc_id in s.get("expected_docs", []):
+            if doc_id in archived and doc_id not in bad:
+                bad.append(doc_id)
+    if bad:
+        raise ValueError(f"golden expected_docs 指向归档文档: {bad}")
+
+
 def render_jsonl(samples: list[dict]) -> str:
     """样本集的落盘形态（唯一渲染点；复算方比对同一函数的产出）。"""
     return "".join(json.dumps(s, ensure_ascii=False) + "\n" for s in samples)
 
 
 def main() -> int:
-    samples = build_samples(_within_root("corpus/chunks.jsonl"))
-    with _within_root("eval/golden_dataset.jsonl").open("w", encoding="utf-8", newline="\n") as fh:
+    chunks_path = _within_root("corpus/chunks.jsonl")
+    golden_path = _within_root("eval/golden_dataset.jsonl")
+    archived = archived_doc_ids(chunks_path)
+    # 覆盖前先校验**已提交的** golden：它可能还指着刚归档的文档。
+    if golden_path.exists():
+        existing = [json.loads(line) for line in golden_path.open(encoding="utf-8") if line.strip()]
+        validate_expected_docs(existing, archived)
+    samples = build_samples(chunks_path)
+    validate_expected_docs(samples, archived)
+    with golden_path.open("w", encoding="utf-8", newline="\n") as fh:
         fh.write(render_jsonl(samples))
     print(f"OK golden={len(samples)} (exact={len(EXACT_CODES)} semantic={len(SEMANTIC)})")
     return 0

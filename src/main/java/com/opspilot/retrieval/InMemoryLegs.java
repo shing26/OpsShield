@@ -60,6 +60,7 @@ final class InMemoryLexicalLeg implements RetrievalLeg {
             if (score > 0) {
                 out.add(new ScoredChunk(c.chunkId(), c.docId(), c.type(), c.text(), c.breadcrumb(),
                         c.service(), c.errorCodes(), c.authLevel(), c.docDigest(), c.reviewedAt(),
+                        c.docVersion(), c.docStatus(),
                         new ScoredChunk.Scores(score, 0, 0, 0)));
             }
         }
@@ -91,6 +92,7 @@ final class InMemoryVectorLeg implements RetrievalLeg {
             ScoredChunk c = d.chunk();
             out.add(new ScoredChunk(c.chunkId(), c.docId(), c.type(), c.text(), c.breadcrumb(),
                     c.service(), c.errorCodes(), c.authLevel(), c.docDigest(), c.reviewedAt(),
+                    c.docVersion(), c.docStatus(),
                     new ScoredChunk.Scores(0, cos, 0, 0)));
         }
         out.sort(Comparator.comparingDouble(ScoredChunk::vectorScore).reversed());

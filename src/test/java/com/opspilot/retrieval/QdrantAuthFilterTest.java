@@ -24,7 +24,7 @@ class QdrantAuthFilterTest {
     @Test
     void alwaysCarriesBothConditions() {
         Points.Filter f = filter();
-        assertEquals(2, f.getMustCount(), "必须恒有 [term tenant, range level] 两条 must");
+        assertEquals(3, f.getMustCount(), "必须恒有 [term tenant, range level, term lifecycle] 三条 must");
     }
 
     @Test
@@ -46,10 +46,17 @@ class QdrantAuthFilterTest {
     @Test
     void zeroLevelIsFailClosedNotUnfiltered() {
         Points.Filter f = QdrantSearchService.authFilter(TENANT, 0);
-        assertEquals(2, f.getMustCount(), "level-0 也必须双条件齐（tenant 过滤不因降级密级丢失）");
+        assertEquals(3, f.getMustCount(), "level-0 也必须三条件齐（tenant/lifecycle 不因降级密级丢失）");
         Points.Range r = f.getMust(1).getField().getRange();
         assertTrue(r.hasLte());
         assertEquals(0.0, r.getLte(), 1e-9); // lte(0)：库内文档 >=1 → 空集
+    }
+
+    @Test
+    void lifecycleIsActiveTermMatch() {
+        Points.FieldCondition fc = must(filter(), 2).getField();
+        assertEquals(DocumentLifecycle.STATUS_FIELD, fc.getKey());
+        assertEquals(DocumentLifecycle.ACTIVE, fc.getMatch().getKeyword());
     }
 
     @Test

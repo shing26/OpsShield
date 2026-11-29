@@ -60,13 +60,27 @@ class IdentityFilterContrastTest {
     @Test
     void qdrantBuildsTheSameTwoConditions() {
         Points.Filter f = QdrantSearchService.authFilter(TENANT, LEVEL);
-        assertEquals(2, f.getMustCount());
+        assertEquals(3, f.getMustCount());
 
         assertEquals(IdentityFilter.TENANT_FIELD, f.getMust(0).getField().getKey());
         assertEquals(TENANT, f.getMust(0).getField().getMatch().getKeyword());
 
         assertEquals(IdentityFilter.AUTH_LEVEL_FIELD, f.getMust(1).getField().getKey());
         assertEquals((double) LEVEL, f.getMust(1).getField().getRange().getLte());
+        assertEquals(DocumentLifecycle.STATUS_FIELD, f.getMust(2).getField().getKey());
+        assertEquals(DocumentLifecycle.ACTIVE, f.getMust(2).getField().getMatch().getKeyword());
+    }
+
+    /** K1：检索与覆盖范围共用 identity + lifecycle 组合；归档文档在 ES 侧被 term active 挡掉。 */
+    @Test
+    void retrievableFiltersAddActiveLifecycleTerm() {
+        List<Query> f = EsSearchService.retrievableFilters(TENANT, LEVEL);
+        assertEquals(3, f.size());
+        assertEquals(IdentityFilter.TENANT_FIELD, f.get(0).term().field());
+        Query lifecycle = f.get(2);
+        assertTrue(lifecycle.isTerm(), "生命周期必须是精确 term");
+        assertEquals(DocumentLifecycle.STATUS_FIELD, lifecycle.term().field());
+        assertEquals(DocumentLifecycle.ACTIVE, lifecycle.term().value().stringValue());
     }
 
     /** 4. 谓词极性：越界/缺失身份一律 fail-closed。 */

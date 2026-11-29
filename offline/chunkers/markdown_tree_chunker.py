@@ -11,7 +11,7 @@ from pathlib import Path
 
 from errorcode import ERROR_CODE_RE  # 与在线 Java 词法同源，见 errorcode.py
 from defaults import DEFAULT_TENANT
-from doc_digest import markdown_doc_digest, parse_reviewed_at
+from doc_digest import markdown_doc_digest, parse_doc_status, parse_doc_version, parse_reviewed_at
 
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 HEADING_RE = re.compile(r"^(#{1,3})\s+(.+?)\s*$")
@@ -65,6 +65,8 @@ def chunk_markdown(raw: str, doc_id: str, *, where: str | None = None) -> list[d
     # 版本身份按"正文"现算，front matter 的变化（如签名 reviewed_at）不制造版本跳变。
     doc_digest = markdown_doc_digest(body)
     reviewed_at = parse_reviewed_at(meta, where=where or doc_id)
+    doc_version = parse_doc_version(meta, where=where or doc_id)
+    doc_status = parse_doc_status(meta, where=where or doc_id)
 
     # 面包屑栈：breadcrumb[level] = title
     crumbs: dict[int, str] = {}
@@ -98,6 +100,8 @@ def chunk_markdown(raw: str, doc_id: str, *, where: str | None = None) -> list[d
                     "tenant": str(meta.get("tenant") or DEFAULT_TENANT),  # front matter 可覆盖
                     "doc_digest": doc_digest,
                     "reviewed_at": reviewed_at,
+                    "doc_version": doc_version,
+                    "doc_status": doc_status,
                 },
             }
         )

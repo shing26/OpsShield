@@ -432,7 +432,8 @@ public class ChatOrchestrator {
         for (ScoredChunk c : chunks) {
             refs.add(new AnswerPayload.Ref(c.chunkId(), c.breadcrumb(), c.service(),
                     c.docId(), c.docDigest(), c.reviewedAt(),
-                    CitationFreshness.classify(c.reviewedAt(), today, staleAfterDays)));
+                    CitationFreshness.classify(c.reviewedAt(), today, staleAfterDays),
+                    c.docVersion(), c.docStatus()));
         }
         VerbatimStreamFilter guard = new VerbatimStreamFilter(
                 chunks.stream().map(ScoredChunk::text).toList(),

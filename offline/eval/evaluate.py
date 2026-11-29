@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import localapi as api  # noqa: E402  # 共享 HTTP/token 辅助（单一事实源）
 import provenance  # noqa: E402  # 报告↔语料同代登记（CI 门闩的写入侧）
+import build_golden  # noqa: E402  # golden 门闩（归档文档不得出现在 expected_docs）
 
 ROOT = Path.cwd().resolve()
 
@@ -82,6 +83,9 @@ def main() -> int:
     l3 = tokens["sre_l3"]
     l1 = tokens["sre_l1"]
     samples = [json.loads(line) for line in open("eval/golden_dataset.jsonl", encoding="utf-8")]
+    # 评测检索只覆盖 active：golden 指向归档文档时直接失败，不把"被关闭的知识"算成漏召回。
+    build_golden.validate_expected_docs(
+        samples, build_golden.archived_doc_ids(_within_root("corpus/chunks.jsonl")))
     exact = [s for s in samples if s["type"] == "exact"]
     semantic = [s for s in samples if s["type"] == "semantic"]
 

@@ -23,6 +23,13 @@ def _html() -> str:
     return INDEX.read_text(encoding="utf-8")
 
 
+def _function_block(html: str, header: str) -> str:
+    """切出单个 JS 函数块，避免 `.*?` + re.S 跨到下一个函数造成假绿。"""
+    start = html.index(header)
+    end = html.index("function ", start + len(header))
+    return html[start:end]
+
+
 def test_bar_segments_have_a_background() -> None:
     """#20：分段耗时条渲染了 <i> 却没有背景色 → 整条不可见。"""
     m = re.search(r"\.bar i\{([^}]*)\}", _html())
@@ -62,7 +69,41 @@ def test_citation_refs_carry_doc_version_and_staleness() -> None:
         assert label in html, f"时效徽标缺「{label}」"
     assert "esc(x.docId)" in html and "esc(tip)" in html, "新增字段必须走 esc()"
     assert "文档 ' + x.docId" in html, "复制为工单的参考来源必须带文档身份"
-    assert "（版本未知）" in html, "缺摘要时必须明写版本未知，不能留空占位"
+    assert "摘要未知" in html, "缺摘要时必须明写摘要未知，不能留空占位"
+
+
+def test_citation_refs_render_lifecycle_version_and_status() -> None:
+    """AC6：引用卡与复制详情都必须显示 vN 与 archived；旧载荷缺字段显示未知，不得默认 active。"""
+    html = _html()
+    assert "function refVersion(x)" in html, "引用渲染缺 refVersion 单一入口"
+    assert "function refStatus(x)" in html, "引用渲染缺 refStatus 单一入口"
+    assert "x.docVersion" in html and "x.docStatus" in html, \
+        "面板未消费 AnswerPayload.Ref 的 docVersion/docStatus"
+
+    list_block = _function_block(html, "function refs(r)")
+    assert 'data-testid="ref-version"' in list_block, "引用列表缺 ref-version 节点"
+    assert 'data-testid="ref-lifecycle"' in list_block, "引用列表缺 ref-lifecycle 节点"
+    assert "const vv = esc(refVersion(x))" in list_block, "引用列表缺 vv 的计算结果"
+    assert "const ds = esc(refStatus(x))" in list_block, "引用列表缺 ds 的计算结果"
+    ver_seg = re.search(r'data-testid="ref-version".*?</span>', list_block, re.S)
+    assert ver_seg, "ref-version 节点缺少闭合标签"
+    assert "esc(x.docId)" in ver_seg.group(0) and "(dg ? '@' + dg : '')" in ver_seg.group(0), \
+        "ref-version 必须保持 docId@digest 身份"
+    assert "vv" not in ver_seg.group(0) and "ds" not in ver_seg.group(0), \
+        "ref-version 只承载身份，生命周期不得混入"
+    assert re.search(
+        r"""data-testid="ref-lifecycle">'\s*\+\s*vv\s*\+\s*' · '\s*\+\s*ds\s*\+\s*'</span>'""",
+        list_block, re.S), "ref-lifecycle 的可见文本必须由 vv 与 ds 拼接（不能被常量替换）"
+
+    copy_block = _function_block(html, "async function copyVerdict(")
+    assert "const ver = x.docId" in copy_block, "复制详情缺参考来源行"
+    assert "refVersion(x)" in copy_block, "复制详情必须渲染版本"
+    assert "refStatus(x)" in copy_block, "复制详情必须渲染状态"
+
+    assert "'版本未知'" in html, "缺 docVersion 时必须显示「版本未知」"
+    assert "'状态未知'" in html, "缺 docStatus 时必须显示「状态未知」"
+    assert "? 'v' + x.docVersion : '版本未知'" in html, "有版本时必须显示 vN"
+    assert "? '状态未知' : String(s)" in html, "缺失状态不得静默回退成 active"
 
 def test_popover_is_viewport_anchored() -> None:
     """#28：弹层必须相对视口定位；absolute + 文档坐标会在滚动后整块跑出视口。"""

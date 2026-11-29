@@ -11,7 +11,7 @@ import re
 
 from errorcode import ERROR_CODE_RE  # 与在线 Java 词法同源，见 errorcode.py
 from defaults import DEFAULT_TENANT
-from doc_digest import openapi_doc_digest
+from doc_digest import DOC_STATUS_ACTIVE, openapi_doc_digest
 
 HTTP_METHODS = ("get", "post", "put", "delete", "patch", "head")
 
@@ -70,6 +70,9 @@ def chunk_openapi(spec: dict, doc_id: str = "openapi-order-center") -> list[dict
                         "tenant": DEFAULT_TENANT,
                         "doc_digest": doc_digest,
                         "reviewed_at": None,
+                        # OpenAPI 没有 front matter：生命周期字段走显式缺省（v1 + active）。
+                        "doc_version": 1,
+                        "doc_status": DOC_STATUS_ACTIVE,
                     },
                 }
             )

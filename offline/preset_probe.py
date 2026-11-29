@@ -105,9 +105,10 @@ def shape_ok(kind: str, want: int, got: int) -> bool:
 
 
 def corpus_view(rows: list[dict], tenant: str, level: int) -> dict:
-    """本地语料按 (tenant, auth_level<=level) 现算的覆盖范围——端点的对照真值。"""
+    """本地语料按 (tenant, auth_level<=level, doc_status=active) 现算的覆盖范围。"""
     sel = [r for r in rows
-           if r["metadata"]["tenant"] == tenant and r["metadata"]["auth_level"] <= level]
+           if r["metadata"]["tenant"] == tenant and r["metadata"]["auth_level"] <= level
+           and is_active(r["metadata"])]
     codes: set[str] = set()
     for r in sel:
         codes.update(r["metadata"].get("error_codes") or [])
@@ -116,6 +117,11 @@ def corpus_view(rows: list[dict], tenant: str, level: int) -> dict:
         "services": sorted({r["metadata"]["service"] for r in sel}),
         "error_codes": sorted(codes),
     }
+
+
+def is_active(meta: dict) -> bool:
+    """与 Java DocumentLifecycle 同口径：缺失/空视为 active，archived 硬排除。"""
+    return (meta.get("doc_status") or "active") != "archived"
 
 
 def coverage_mismatch(payload: dict, truth: dict) -> str:

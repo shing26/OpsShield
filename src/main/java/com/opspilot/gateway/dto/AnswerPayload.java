@@ -44,12 +44,23 @@ public record AnswerPayload(
      * 旧缓存 JSON 缺新字段时反序列化为 null，`staleness` 由紧凑构造器归一为 `unknown`。
      * `docDigest` 缺失表示"这份答案产生时还不知道版本身份"（旧索引/旧缓存），
      * 面板应显示"版本未知"而不是编一个版本。
+     * `docVersion` / `docStatus` 是 K1 新增（ADR-0051）：同样只做加法，缺失时消费侧
+     * 显示"未知"，不得默认成 active。
      */
     public record Ref(String chunkId, String breadcrumb, String service,
-                      String docId, String docDigest, String reviewedAt, String staleness) {
+                      String docId, String docDigest, String reviewedAt, String staleness,
+                      Integer docVersion, String docStatus) {
         /** 旧三参兼容构造：S3 之前的调用点（测试夹具）默认"版本未知、审查未标注"。 */
         public Ref(String chunkId, String breadcrumb, String service) {
-            this(chunkId, breadcrumb, service, null, null, null, CitationFreshness.UNKNOWN);
+            this(chunkId, breadcrumb, service, null, null, null, CitationFreshness.UNKNOWN,
+                    null, null);
+        }
+
+        /** S3 的 7 参兼容构造：生命周期字段缺席时保留 null（旧缓存/旧夹具）。 */
+        public Ref(String chunkId, String breadcrumb, String service,
+                   String docId, String docDigest, String reviewedAt, String staleness) {
+            this(chunkId, breadcrumb, service, docId, docDigest, reviewedAt, staleness,
+                    null, null);
         }
 
         public Ref {

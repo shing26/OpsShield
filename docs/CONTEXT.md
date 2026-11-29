@@ -15,6 +15,12 @@
 **文档版本（Doc Digest）**:
 文档正文的内容摘要（`sha256` 前 12 位小写 hex，`metadata.doc_digest`），由 chunker 现算、同一 `doc_id` 的全部 chunk 共享。它回答"这条引用依据的是哪一版正文"，不是人工维护的版本号——改一个字符摘要必变，只改 front matter（如审查日期）摘要不变。旧语料/旧索引缺该字段为 `null`，引用显示"版本未知"，不编造版本。_对外_: 无对外别名。_Avoid_: 版本号（暗示可手填）、文档修订（暗示有完整版本历史，本切片没有）
 
+**文档生命周期（Document Lifecycle）**:
+每篇文档的可选 front matter 状态：`doc_status: active | archived`（缺省 `active`）与人类可读发布标签 `doc_version: 1..9999`（缺省 `1`）。摘要回答"正文变没变"，版本标签回答"这是第几版"；正文变了而版本没增是构建期错误。状态只通过重建 + reingest 生效，没有运行期写路径。_对外_: 无对外别名。_Avoid_: 删除标记（归档不删数据）、草稿状态（本切片只有 active/archived）
+
+**归档（Archived）**:
+`doc_status=archived` 的文档仍保留在 `chunks.jsonl` 与索引中供旧答案/审计复核，但在 memory / ES / Qdrant 三条检索腿、覆盖范围与 SOP 兜底中**硬排除**；判据只有 `DocumentLifecycle.isRetrievable` 一份。缺字段（旧索引）按 `active` 处理，不按归档。_对外_: 无对外别名。_Avoid_: 下线（易读成删除）、禁用（暗示可运行期开关）
+
 **双路召回（Hybrid Retrieval）**:
 ES 倒排（精确符号）与 Qdrant 向量（语义泛化）并行检索后融合的模式。_对外_: 无对外别名。_Avoid_: 混合搜索
 

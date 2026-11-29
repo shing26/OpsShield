@@ -14,12 +14,23 @@ public record ScoredChunk(
         int authLevel,
         String docDigest,
         String reviewedAt,
+        Integer docVersion,
+        String docStatus,
         Scores scores
 ) {
     /** 旧 9 参兼容构造：S3 之前的位置参数调用点（测试夹具）无需逐个补 null。 */
     public ScoredChunk(String chunkId, String docId, String type, String text, String breadcrumb,
                        String service, List<String> errorCodes, int authLevel, Scores scores) {
-        this(chunkId, docId, type, text, breadcrumb, service, errorCodes, authLevel, null, null, scores);
+        this(chunkId, docId, type, text, breadcrumb, service, errorCodes, authLevel,
+                null, null, null, null, scores);
+    }
+
+    /** S3 的 11 参兼容构造：生命周期字段缺席时保留 null（旧夹具）。 */
+    public ScoredChunk(String chunkId, String docId, String type, String text, String breadcrumb,
+                       String service, List<String> errorCodes, int authLevel,
+                       String docDigest, String reviewedAt, Scores scores) {
+        this(chunkId, docId, type, text, breadcrumb, service, errorCodes, authLevel,
+                docDigest, reviewedAt, null, null, scores);
     }
 
     /** ES BM25 / 向量余弦 / RRF 融合 / Rerank 精排；0 表示该路未打分（如 es_only 无 rerank）。 */
@@ -27,13 +38,13 @@ public record ScoredChunk(
 
     public ScoredChunk withRrf(double s) {
         return new ScoredChunk(chunkId, docId, type, text, breadcrumb, service, errorCodes,
-                authLevel, docDigest, reviewedAt,
+                authLevel, docDigest, reviewedAt, docVersion, docStatus,
                 new Scores(scores.es(), scores.vector(), s, scores.rerank()));
     }
 
     public ScoredChunk withRerank(double s) {
         return new ScoredChunk(chunkId, docId, type, text, breadcrumb, service, errorCodes,
-                authLevel, docDigest, reviewedAt,
+                authLevel, docDigest, reviewedAt, docVersion, docStatus,
                 new Scores(scores.es(), scores.vector(), scores.rrf(), s));
     }
 
