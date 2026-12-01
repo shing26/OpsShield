@@ -2,5 +2,5 @@
 # 由 offline/rca/.venv 使用；版本与本机 M0 实测一致（2026-11-26）。
 numpy==2.4.6
 pandas==2.3.3
-pyarrow==21.0.0
+pyarrow==26.0.1
 pytest==9.2.0
