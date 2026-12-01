@@ -790,7 +790,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand" title="OpsShield 事件响应工作台"><b>Ops<i>Shield</i></b><span>值班排障工作台</span></div>
+  <div class="brand" title="OpsShield 值班排障工作台"><b>Ops<i>Shield</i></b><span>值班排障工作台</span></div>
   <div class="topsep"></div>
   <div class="inc-id">事故单 <b id="topInc">—</b></div>
   <nav class="tabs" role="tablist" aria-label="视图">
@@ -2097,7 +2097,7 @@ function verdict(r, k, inc) {
   const ret = (r.meta && r.meta.retrieval_ms != null && !clarify)
     ? (r.meta.retrieval_ms | 0) + 'ms' : '—';
   const sub = err
-    ? '证据链与命令清单照常展示；错误分类与 request_id 见运行面板与审计。'
+    ? '证据链与命令清单照常展示；错误分类与 request_id 见维护者面板与审计。'
     : clarify
       ? '未做检索，因此没有引用与命令——这是状态值，不是失败。'
       : refused
