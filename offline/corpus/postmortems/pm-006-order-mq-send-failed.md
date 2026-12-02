@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50032_MQ_SEND_FAILED, 40901_ORDER_STATE_CONFLICT]
 date: 2026-03-21
+reviewed_at: 2026-03-21
 severity: P2
 ---
 

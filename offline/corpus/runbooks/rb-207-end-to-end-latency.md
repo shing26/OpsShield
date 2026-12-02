@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51207_HOSTPORT_PROXY_LATENCY]
 date: 2026-09-11
+reviewed_at: 2026-09-11
 ---
 
 # 端到端延迟远大于服务端耗时排查手册（51207_HOSTPORT_PROXY_LATENCY）

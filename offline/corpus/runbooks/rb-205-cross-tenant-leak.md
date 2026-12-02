@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51205_SINGLEFLIGHT_TENANT_GAP]
 date: 2026-09-11
+reviewed_at: 2026-09-11
 ---
 
 # 跨租户答案/引用串场排查手册（51205_SINGLEFLIGHT_TENANT_GAP）

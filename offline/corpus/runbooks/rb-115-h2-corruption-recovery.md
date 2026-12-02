@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51103_H2_CONCURRENT_WRITE_CORRUPTION]
 date: 2026-09-16
+reviewed_at: 2026-09-16
 ---
 
 # H2 库文件损坏（无法启动 / chunk 不可恢复）排查与处置手册（51103_H2_CONCURRENT_WRITE_CORRUPTION）

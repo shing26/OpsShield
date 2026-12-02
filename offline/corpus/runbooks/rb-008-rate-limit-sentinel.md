@@ -4,6 +4,7 @@ service: order-service
 env: prod
 auth_level: 1
 error_codes: [42901_RATE_LIMIT_EXCEEDED, 50161_SENTINEL_BLOCKED]
+reviewed_at: 2026-09-08
 ---
 
 # 限流与熔断排查手册（42901_RATE_LIMIT_EXCEEDED / 50161_SENTINEL_BLOCKED）

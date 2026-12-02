@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51208_DEPENDENCY_DOWN]
 date: 2026-09-16
+reviewed_at: 2026-09-16
 ---
 
 # 依赖组件不可用（Redis/ES/Qdrant）排查手册（51208_DEPENDENCY_DOWN）

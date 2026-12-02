@@ -4,6 +4,7 @@ service: user-service
 env: prod
 auth_level: 2
 error_codes: [50091_JVM_GC_PAUSE]
+reviewed_at: 2026-09-08
 ---
 
 # JVM GC 停顿排查手册（50091_JVM_GC_PAUSE）

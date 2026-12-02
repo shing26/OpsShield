@@ -5,6 +5,7 @@ env: prod
 auth_level: 3
 error_codes: [50121_DNS_RESOLUTION_FAILED, 50071_CONFIG_CENTER_UNREACHABLE]
 date: 2026-07-19
+reviewed_at: 2026-07-19
 severity: P2
 ---
 

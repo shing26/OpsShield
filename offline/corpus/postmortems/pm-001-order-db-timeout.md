@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50012_DB_TIMEOUT, 50101_SLOW_SQL_DETECTED, 50141_CONNECTION_POOL_EXHAUSTED]
 date: 2025-11-14
+reviewed_at: 2025-11-14
 severity: P1
 ---
 

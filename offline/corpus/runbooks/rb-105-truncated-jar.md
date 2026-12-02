@@ -4,6 +4,7 @@ service: opspilot-gateway
 env: local
 auth_level: 1
 error_codes: []
+reviewed_at: 2026-10-06
 ---
 
 # 打包后起的是"错的东西"：JVM 锁 jar 导致截断的 jar（本机 2026-09-28 真实事故）

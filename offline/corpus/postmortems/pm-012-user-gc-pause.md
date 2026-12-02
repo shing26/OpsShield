@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50091_JVM_GC_PAUSE]
 date: 2026-06-15
+reviewed_at: 2026-06-15
 severity: P3
 ---
 

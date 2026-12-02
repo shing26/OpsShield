@@ -4,6 +4,7 @@ service: payment-service
 env: prod
 auth_level: 2
 error_codes: [50041_PAY_GATEWAY_502, 50042_PAY_SIGN_INVALID, 50151_FEIGN_TIMEOUT]
+reviewed_at: 2026-09-08
 ---
 
 # 支付网关异常排查手册（50041_PAY_GATEWAY_502）

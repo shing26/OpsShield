@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51201_CIRCUIT_BREAKER_NO_SELFHEAL]
 date: 2026-09-13
+reviewed_at: 2026-09-13
 severity: P1
 ---
 

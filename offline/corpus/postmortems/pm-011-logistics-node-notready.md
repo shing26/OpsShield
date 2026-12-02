@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50082_K8S_NODE_NOT_READY, 50131_NTP_DRIFT]
 date: 2026-06-03
+reviewed_at: 2026-06-03
 severity: P2
 ---
 

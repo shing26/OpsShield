@@ -4,6 +4,7 @@ service: payment-service
 env: prod
 auth_level: 2
 error_codes: [50111_CERT_EXPIRING]
+reviewed_at: 2026-09-08
 ---
 
 # 证书过期排查手册（50111_CERT_EXPIRING）

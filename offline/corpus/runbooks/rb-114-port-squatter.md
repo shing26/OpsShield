@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51004_PORT_SQUATTER]
 date: 2026-09-10
+reviewed_at: 2026-09-10
 ---
 
 # 本地端口被第三方服务占用的处置手册（51004_PORT_SQUATTER）

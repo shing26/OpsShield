@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50081_K8S_POD_OOMKILLED]
 date: 2026-05-20
+reviewed_at: 2026-05-20
 severity: P2
 ---
 

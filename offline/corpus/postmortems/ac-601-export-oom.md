@@ -5,6 +5,7 @@ service: acme-analytics
 env: prod
 auth_level: 2
 date: 2026-06-18
+reviewed_at: 2026-06-18
 severity: P2
 error_codes: [52009_EXPORT_OOM]
 ---

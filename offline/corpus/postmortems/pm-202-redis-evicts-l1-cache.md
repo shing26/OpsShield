@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51202_CACHE_EVICTED_EARLY]
 date: 2026-09-11
+reviewed_at: 2026-09-11
 severity: P2
 ---
 

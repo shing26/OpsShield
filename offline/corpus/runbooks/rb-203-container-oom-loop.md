@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51203_CONTAINER_MEM_BUDGET]
 date: 2026-09-11
+reviewed_at: 2026-09-11
 ---
 
 # 容器反复重启（疑似 OOMKilled）排查手册（51203_CONTAINER_MEM_BUDGET）

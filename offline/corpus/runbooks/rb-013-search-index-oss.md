@@ -4,6 +4,7 @@ service: search-service
 env: prod
 auth_level: 1
 error_codes: [50051_ES_INDEX_MISSING, 50061_OSS_UPLOAD_DENIED]
+reviewed_at: 2026-09-08
 ---
 
 # 搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED）

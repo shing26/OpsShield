@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50031_MQ_CONSUME_LAG, 50042_PAY_SIGN_INVALID]
 date: 2026-03-05
+reviewed_at: 2026-03-05
 severity: P2
 ---
 

@@ -6,6 +6,7 @@ env: prod
 auth_level: 2
 tenant: tenant-internal
 error_codes: [50013_DB_DEADLOCK, 50101_SLOW_SQL_DETECTED]
+reviewed_at: 2026-11-18
 ---
 
 # 库存死锁：数据库值班处置卡（50013_DB_DEADLOCK）

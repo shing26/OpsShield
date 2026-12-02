@@ -5,6 +5,7 @@ service: acme-batch-runner
 env: prod
 auth_level: 1
 error_codes: [52005_BATCH_BACKPRESSURE]
+reviewed_at: 2026-09-11
 ---
 
 # 批处理反压（夜间对账任务）

@@ -4,6 +4,7 @@ service: order-service
 env: prod
 auth_level: 1
 error_codes: [50092_THREAD_POOL_EXHAUSTED]
+reviewed_at: 2026-09-08
 ---
 
 # 线程池耗尽排查手册（50092_THREAD_POOL_EXHAUSTED）

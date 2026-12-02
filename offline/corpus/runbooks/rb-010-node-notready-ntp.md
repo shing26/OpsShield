@@ -4,6 +4,7 @@ service: logistics-service
 env: prod
 auth_level: 2
 error_codes: [50082_K8S_NODE_NOT_READY, 50131_NTP_DRIFT]
+reviewed_at: 2026-09-08
 ---
 
 # 节点 NotReady 与时钟漂移排查手册（50082_K8S_NODE_NOT_READY）

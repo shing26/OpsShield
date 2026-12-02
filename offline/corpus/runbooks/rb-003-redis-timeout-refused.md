@@ -4,6 +4,7 @@ service: cart-service
 env: prod
 auth_level: 1
 error_codes: [50021_REDIS_TIMEOUT, 50022_REDIS_CONN_REFUSED]
+reviewed_at: 2026-09-08
 ---
 
 # Redis 超时与连接拒绝排查手册（50021_REDIS_TIMEOUT / 50022_REDIS_CONN_REFUSED）

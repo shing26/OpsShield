@@ -4,6 +4,7 @@ service: order-service
 env: prod
 auth_level: 1
 error_codes: [50012_DB_TIMEOUT, 50141_CONNECTION_POOL_EXHAUSTED, 50101_SLOW_SQL_DETECTED]
+reviewed_at: 2026-09-08
 ---
 
 # 订单创建超时排查手册（50012_DB_TIMEOUT）

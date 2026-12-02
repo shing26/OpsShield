@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50071_CONFIG_CENTER_UNREACHABLE, 42901_RATE_LIMIT_EXCEEDED]
 date: 2026-08-02
+reviewed_at: 2026-08-02
 severity: P1
 ---
 

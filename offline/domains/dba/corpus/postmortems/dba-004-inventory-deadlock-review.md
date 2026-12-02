@@ -6,6 +6,7 @@ env: prod
 auth_level: 2
 tenant: tenant-internal
 error_codes: [50013_DB_DEADLOCK]
+reviewed_at: 2026-11-18
 ---
 
 # 库存死锁复盘：数据库值班视角（源自 pm-002）
