@@ -77,6 +77,22 @@
   .notifbadge{position:absolute;top:-5px;right:-5px;min-width:15px;height:15px;padding:0 4px;
               border-radius:999px;background:var(--err);color:#fff;font-size:9.5px;line-height:15px;
               text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+  /* 首屏运行态条：降级档位 / 依据 / 最近变更 / 手动锁定 / 依赖（数据源见各格 title） */
+  .livebar{flex:0 0 auto;display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;
+           padding:7px 16px;border-bottom:1px solid var(--line);background:var(--surface-2);
+           font-size:11.5px;color:var(--txt-2);min-width:0}
+  .livebar .lb-lv{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+  .livebar .lb-steps{display:inline-flex;gap:3px}
+  .livebar .lb-steps i{font:600 10.5px/1 var(--mono);font-style:normal;color:var(--muted);
+                       border:1px solid var(--line);border-radius:5px;padding:3px 5px;background:var(--bg)}
+  .livebar .lb-steps i.on{background:var(--ok);border-color:var(--ok);color:var(--on-accent)}
+  .livebar .lb-steps i.warn{background:var(--warn);border-color:var(--warn);color:var(--on-accent)}
+  .livebar .lb-steps i.err{background:var(--err);border-color:var(--err);color:var(--on-accent)}
+  .livebar #lbLevel{font-family:var(--mono);font-size:12px;color:var(--txt);white-space:nowrap}
+  .livebar .lb-cell{display:inline-flex;align-items:baseline;gap:5px;min-width:0;max-width:100%}
+  .livebar .lb-cell .k{color:var(--muted);white-space:nowrap}
+  .livebar .lb-cell .v{color:var(--txt-2);min-width:0;overflow-wrap:anywhere}
+  .livebar .lb-more{margin-left:auto}
   .btn{border:1px solid var(--line);background:var(--surface-2);color:var(--txt-2);
        border-radius:6px;padding:6px 12px;font-size:12px;white-space:nowrap}
   .btn:hover:not(:disabled){border-color:var(--muted);color:var(--txt)}
@@ -705,6 +721,8 @@
     .fgrid .span2{grid-column:auto}
     .mfacts{display:block;margin:0 16px 12px}
     .statusbar #fingerprint{display:none}
+    .livebar{gap:5px 12px;padding:6px 12px;font-size:11px}
+    .livebar .lb-more{margin-left:0}
   }
   @media(max-width:600px){
     .brand{flex:0 0 auto}
@@ -823,6 +841,18 @@
     <span class="dot"></span>未接入</button>
 </header>
 
+<section class="livebar" id="livebar" aria-label="运行态与降级状态机">
+  <span class="lb-lv" title="L0 全链路 · L1 纯 ES（摘向量+Rerank）· L2 熔断 LLM（直出 SOP）；来源：/api/v1/admin/state → runtime.degradation.level">
+    <span class="lb-steps" id="lbSteps" aria-hidden="true"><i data-l="L0">L0</i><i data-l="L1">L1</i><i data-l="L2">L2</i></span>
+    <b id="lbLevel">未采集</b>
+  </span>
+  <span class="lb-cell" title="依据字段：runtime.degradation.manual / failures / llm_failure_threshold / cooldown_s 与 runtime.inflight / inflight_threshold"><span class="k">依据</span><span class="v" id="lbBasis">未采集</span></span>
+  <span class="lb-cell" title="来源：/api/v1/admin/audit/recent → ev=degrade_transition 的 ts / from / to / cause"><span class="k">最近变更</span><span class="v" id="lbChanged">未采集</span></span>
+  <span class="lb-cell" title="来源：/api/v1/admin/state → runtime.degradation.manual"><span class="k">手动锁定</span><span class="v" id="lbManual">未采集</span></span>
+  <span class="lb-cell" title="来源：/api/v1/admin/state → health.status / health.es.status / health.qdrant.status / health.redis.status"><span class="k">依赖</span><span class="v" id="lbDeps">未采集</span></span>
+  <button type="button" class="btn gho lb-more" data-act="opendrawer" aria-controls="drawer">运行态详情</button>
+</section>
+
 <div class="pop" id="acctpop" data-pop role="dialog" aria-label="身份接入" hidden></div>
 <div class="pop" id="advpop" data-pop role="dialog" aria-label="权限隔离演练" hidden></div>
 <div class="pop" id="assignpop" data-pop role="dialog" aria-label="分配负责人" hidden></div>
@@ -875,6 +905,7 @@
     <div class="kpis" id="kpis"></div>
     <section>
       <h2>告警入口 <span class="tag" id="alerttag">数据源：带 alertId 的真实告警请求</span></h2>
+      <div class="sub" id="alertnote">本系统只记录告警台账，不维护处置状态；处置请在关联事故单里记录。</div>
       <div id="alerts"></div>
     </section>
     <div class="row split">
@@ -2330,6 +2361,25 @@ function discussionCard(inc) {
     + '</div></section>';
 }
 
+/* 「后端」能力声明只读真实字段：/admin/state → health.live_mode 与 health.backend.llm。
+   live 部署下不得声称自己仍是 mock；无数据时明确说未采集，不写死任何形态。 */
+function backendFactText() {
+  if (!(S.platform === true && drawerState && drawerState.health)) {
+    return (S.a.token && S.platform === null) ? '未采集 · 读取中…' : '未采集（运行态需平台身份）';
+  }
+  const h = drawerState.health;
+  const llm = (h.backend && h.backend.llm) || '未采集';
+  return (h.live_mode ? 'live' : 'mock（模板回放）') + ' · LLM ' + llm;
+}
+function renderBackendFact() {
+  const el = $('backendFact');
+  if (!el) return;
+  el.textContent = backendFactText();
+  el.title = (S.platform === true && drawerState && drawerState.health)
+    ? '来源：/api/v1/admin/state → health.live_mode / health.backend.llm'
+    : '运行态来自 /api/v1/admin/state（需平台身份）';
+}
+
 function factsPanel(inc) {
   const box = $('facts');
   if (!box) return;
@@ -2338,11 +2388,12 @@ function factsPanel(inc) {
     box.innerHTML = '<h2>能力边界</h2>'
       + '<div class="fact"><dt>只读</dt><dd>网关不执行任何命令，只展示逐字抽取的只读命令。</dd></div>'
       + '<div class="fact"><dt>L1</dt><dd>受控恢复动作默认关闭，需单独开启与确认。</dd></div>'
-      + '<div class="fact"><dt>后端</dt><dd>当前 mock 模板；指标仍来自真实字段。</dd></div>'
+      + '<div class="fact"><dt>后端</dt><dd id="backendFact">' + esc(backendFactText()) + '</dd></div>'
       + '<h3>覆盖范围</h3><div class="fact"><dt>语料</dt><dd>'
       + (c ? esc((c.services | 0) + ' 服务 · ' + (c.error_codes | 0) + ' 错误码 · ' + (c.chunks | 0) + ' 语义块')
         : (S.a.token ? '读取中…' : '接入后可见'))
       + '</dd></div>';
+    renderBackendFact();
     return;
   }
   const st = incidentStatus(inc);
@@ -2875,8 +2926,82 @@ function renderHeader() {
   if (ms) ms.textContent = !S.a.token ? '未接入'
     : (S.platform === true ? (txt === '依赖降级' ? '依赖降级' : '运行态正常') : '需平台身份');
   $('healthbtn').setAttribute('aria-expanded', String(!$('drawer').hidden));
+  renderBackendFact();
+  renderLivebar();
   renderNotificationBadge();
   syncTopbarHeight();
+}
+
+/* ---------- 首屏运行态条：只读 /admin/state 与 /admin/audit/recent ---------- */
+let lastDegrade = null;   // 最近一次观察到的档位变更（event ev=degrade_transition）
+const DEG_LEVEL_LABEL = {
+  L0: 'L0 全链路',
+  L1: 'L1 纯 ES（摘向量+Rerank）',
+  L2: 'L2 熔断 LLM（直出 SOP）'
+};
+function degLevelLabel(l) { return DEG_LEVEL_LABEL[l] || l || '未采集'; }
+
+/* 「为什么」严格按状态机 auto() 的优先级复述，字段全部来自 /admin/state：
+   手动锁优先 → 冷却期 L2 → inflight 超阈 L1 → L0。不新造状态值。 */
+function degBasisText(d, inflight) {
+  if (d.manual) return '手动锁定到 ' + d.level + '（管理员调用 /api/v1/admin/degrade）';
+  if (d.level === 'L2') {
+    return 'LLM 连续失败 ' + d.failures + '/' + d.llm_failure_threshold
+      + ' 达阈值，熔断冷却剩余 ' + d.cooldown_s + 's';
+  }
+  if (d.level === 'L1') return '在途 ' + inflight + '/' + d.inflight_threshold + ' 达阈值';
+  return '自动判定：在途 ' + inflight + '/' + d.inflight_threshold
+    + '，LLM 连续失败 ' + d.failures + '/' + d.llm_failure_threshold;
+}
+
+/* 审计环里只保留最近 200 条；窗口内没有变更事件就如实说未采集，不猜时间。 */
+function noteDegradeTransitions(a) {
+  if (!a || !Array.isArray(a.events)) return;
+  for (const ev of a.events) {
+    if (ev.ev !== 'degrade_transition') continue;
+    const ts = Number(ev.ts) || 0;
+    if (!lastDegrade || ts >= lastDegrade.ts) {
+      lastDegrade = { ts, from: ev.from, to: ev.to, cause: ev.cause };
+    }
+  }
+}
+
+function renderLivebar() {
+  const bar = $('livebar');
+  if (!bar) return;
+  const put = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+  const steps = $('lbSteps');
+  const markLevel = lv => {
+    if (!steps) return;
+    steps.querySelectorAll('i').forEach(el => {
+      el.className = el.dataset.l === lv ? (lv === 'L2' ? 'err' : lv === 'L1' ? 'warn' : 'on') : '';
+    });
+  };
+  const none = basis => {
+    put('lbLevel', '未采集'); markLevel(null);
+    put('lbBasis', basis); put('lbChanged', '未采集');
+    put('lbManual', '未采集'); put('lbDeps', '未采集');
+  };
+  if (!S.a.token) { none('未接入身份（运行态需平台身份）'); return; }
+  if (S.platform === null) { none('未采集 · 读取中…'); return; }
+  if (S.platform !== true) { none('未采集 · 当前身份非平台（/api/v1/admin/state 返回 403）'); return; }
+  const s = drawerState;
+  if (!s) { none('未采集 · 读取中…'); return; }
+  const rt = s.runtime || {};
+  const d = rt.degradation;
+  if (!d) { none('未采集 · /admin/state 未返回 degradation'); return; }
+  markLevel(d.level);
+  put('lbLevel', degLevelLabel(d.level));
+  put('lbBasis', degBasisText(d, rt.inflight == null ? '未采集' : rt.inflight));
+  put('lbManual', d.manual ? '是（档位固定，自动判定暂停）' : '否（按阈值自动判定）');
+  put('lbChanged', lastDegrade
+    ? new Date(lastDegrade.ts).toLocaleTimeString() + ' ' + lastDegrade.from + '→'
+      + lastDegrade.to + '（' + lastDegrade.cause + '）'
+    : '未采集（接入后未观察到档位变更）');
+  const h = s.health || {};
+  const dep = (k, name) => name + ' ' + ((h[k] && h[k].status) || '未采集');
+  put('lbDeps', (h.status ? '聚合 ' + h.status + ' · ' : '')
+    + dep('es', 'ES') + ' · ' + dep('qdrant', 'Qdrant') + ' · ' + dep('redis', 'Redis'));
 }
 
 function renderAcct() {
@@ -3565,6 +3690,7 @@ function setView(v, opts) {
   });
   $('v-trouble').hidden = v !== 'trouble';
   $('v-panel').hidden = v !== 'panel';
+  $('livebar').hidden = v === 'panel';
   $('healthbtn').hidden = v === 'panel';
   $('mbar').hidden = v === 'panel' || !activeIncident();
   document.body.classList.toggle('has-mbar', v !== 'panel' && !!activeIncident());
@@ -3994,8 +4120,6 @@ async function loadAlertHistory(first) {
   }
 }
 
-function alertStatusText(s) { return s ? s : '—'; }
-
 function alertMoreHtml() {
   if (!S.alertHistoryLoaded) return '';
   const capped = S.alerts.length >= 1000;
@@ -4047,11 +4171,10 @@ function renderAlerts() {
       + '<td><code>' + esc(a.tenant) + '</code></td>'
       + '<td class="sum">' + esc(title) + '<div class="sub"><code>' + esc(a.alertId) + '</code></div></td>'
       + '<td class="num">' + (a.seenCount | 0) + '</td>'
-      + '<td>' + esc(alertStatusText(a.alertStatus)) + '</td>'
       + '<td>' + action + '</td></tr>';
   };
   box.innerHTML = '<table class="alerts-t"><thead><tr><th>最近时间</th><th>租户</th><th>告警</th>'
-    + '<th>次数</th><th>状态</th><th>关联事故单</th></tr></thead><tbody>'
+    + '<th>次数</th><th>关联事故单</th></tr></thead><tbody>'
     + S.alerts.map(tr).join('') + '</tbody></table>' + alertMoreHtml();
 }
 
@@ -4326,6 +4449,7 @@ function drawRate(reset) {
 
 /* ---------- 事件流 ---------- */
 function renderEvents(a) {
+  noteDegradeTransitions(a);
   const evBox = $('events');
   const emptyHint = evBox.querySelector('.ev-empty');
   if (a.events.length && emptyHint) emptyHint.remove();
@@ -4357,6 +4481,7 @@ function renderEvents(a) {
   renderResults();
   renderKpis(drawerState ? drawerState.metrics : null);
   if (a.max_seq < cursor) cursor = a.max_seq;
+  renderLivebar();
 }
 function prepend(html) {
   const box = $('events');
