@@ -83,6 +83,7 @@ api_paths_for() {
 }
 copilot_map=$( { api_paths_for src/main/java/com/opspilot/gateway/CopilotController.java
   api_paths_for src/main/java/com/opspilot/gateway/CoverageController.java
+  api_paths_for src/main/java/com/opspilot/gateway/EvidenceController.java
   api_paths_for src/main/java/com/opspilot/gateway/FeedbackController.java
   api_paths_for src/main/java/com/opspilot/gateway/SearchController.java
   api_paths_for src/main/java/com/opspilot/action/ActionOpsController.java

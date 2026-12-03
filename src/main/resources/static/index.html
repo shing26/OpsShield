@@ -405,6 +405,19 @@
   .refitem .svc{font-family:var(--mono);font-size:10px;color:var(--muted);margin-left:auto;
                 padding-left:8px;flex:0 0 auto}
   .refitem.hl{border-color:var(--accent);background:#16243a}
+  /* 证据正文下钻：引用行可点击/可键盘聚焦 */
+  .refitem{cursor:pointer}
+  .refitem:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .evdrawer{position:fixed;top:var(--top-h);right:0;bottom:var(--status-h);width:min(480px,94vw);
+            z-index:45;box-shadow:-18px 0 40px rgba(0,0,0,.4)}
+  .evdrawer[hidden]{display:none}
+  .ev-meta{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--txt-2)}
+  .ev-meta .k{color:var(--muted);font-size:10px}
+  .ev-text{margin:0;padding:10px;border:1px solid var(--line-soft);border-radius:6px;background:var(--bg);
+           font-family:var(--mono);font-size:11.5px;line-height:1.65;white-space:pre-wrap;
+           overflow-wrap:anywhere;word-break:break-word;max-width:100%;overflow:auto}
+  .ev-note{font-size:11.5px;color:var(--txt-2);line-height:1.6}
+  .ev-err{color:var(--err)}
   .near{margin-top:12px;padding-top:11px;border-top:1px solid var(--line-soft)}
   .near .hint{font-size:11.5px;color:var(--txt-2);margin-bottom:8px}
 
@@ -891,6 +904,11 @@
     <div class="drawer-hd"><b>运行态</b><span class="pill" id="drawerMode">—</span>
       <button type="button" class="x" data-act="closedrawer" aria-label="关闭运行态">✕</button></div>
     <div class="drawer-bd" id="drawerbody"></div>
+  </aside>
+  <aside class="drawer evdrawer" id="evdrawer" role="dialog" aria-modal="true" aria-labelledby="evtitle" hidden>
+    <div class="drawer-hd"><b id="evtitle">引用正文</b><span class="pill" id="evmode">—</span>
+      <button type="button" class="x" id="evclose" aria-label="关闭引用正文">✕</button></div>
+    <div class="drawer-bd" id="evbody"></div>
   </aside>
 </div>
 <div class="scrim" id="scrim" data-act="closedrawer" hidden></div>
@@ -2085,7 +2103,8 @@ function refs(r) {
     const tip = (x.docDigest ? '摘要 ' + x.docDigest : '摘要未知')
       + ' · ' + vv + ' · ' + ds
       + (x.reviewedAt ? ' · 审查 ' + x.reviewedAt : ' · 审查日期未标注');
-    return '<div class="refitem" data-ref-item="' + (i + 1) + '">'
+    return '<div class="refitem" data-ref-item="' + (i + 1) + '" data-chunk-id="' + esc(x.chunkId || '') + '"'
+      + ' tabindex="0" role="button" aria-label="查看引用 ' + (i + 1) + ' 的正文">'
       + '<b>[' + (i + 1) + ']</b><span class="id" data-testid="ref-id">' + esc(x.chunkId || '?') + '</span>'
       + (x.docId ? '<span class="ver" data-testid="ref-version" title="' + esc(tip) + '">' + esc(x.docId)
           + (dg ? '@' + dg : '') + '</span>'
@@ -2095,6 +2114,77 @@ function refs(r) {
       + '</div>';
   }).join('') + '</div>';
 }
+
+/* ==================== 证据正文下钻（点击引用行） ==================== */
+const EVIDENCE_API = '/api/v1/copilot/evidence';
+let evReturn = null;
+
+function evFact(label, value) {
+  return '<div><span class="k">' + esc(label) + '</span> '
+    + esc(value === null || value === undefined || value === '' ? '—' : value) + '</div>';
+}
+
+function closeEvidence() {
+  $('evdrawer').hidden = true;
+  const back = evReturn;
+  evReturn = null;
+  if (back && back.isConnected) back.focus();
+}
+
+function renderEvidence(d) {
+  const ds = (d.doc_status === null || d.doc_status === undefined || d.doc_status === '')
+    ? '状态未知' : String(d.doc_status);
+  const ver = (d.doc_version === null || d.doc_version === undefined || d.doc_version === '')
+    ? '版本未知' : 'v' + d.doc_version;
+  const digest = (d.doc_digest === null || d.doc_digest === undefined || d.doc_digest === '')
+    ? '摘要未知' : String(d.doc_digest);
+  $('evmode').textContent = ds;
+  $('evbody').innerHTML = '<div class="ev-meta" data-ev-state="ok">'
+    + evFact('面包屑', d.breadcrumb)
+    + evFact('文档', (d.doc_id ? String(d.doc_id) : '未知') + '@' + digest)
+    + evFact('版本', ver)
+    + evFact('状态', ds)
+    + evFact('服务', d.service)
+    + '</div><pre class="ev-text">' + esc(d.text === null || d.text === undefined ? '' : d.text) + '</pre>';
+}
+
+function renderEvidenceError(e, chunkId) {
+  const missing = !!(e && e.status === 404);
+  const auth = !!(e && e.auth);
+  const msg = auth
+    ? '身份已失效（HTTP ' + e.auth + '），请重新接入值班身份'
+    : (missing
+      ? '引用已失效（语料重建后可能变更）'
+      : '加载正文失败：' + ((e && e.err) || '网络或服务异常') + '，可重试');
+  $('evmode').textContent = '失败';
+  let h = '<div class="ev-note' + (missing ? '' : ' ev-err') + '" data-ev-state="error">' + esc(msg) + '</div>';
+  if (!missing && !auth) {
+    h += '<div><button type="button" class="btn gho" data-act="evretry" data-chunk-id="'
+      + esc(chunkId || '') + '">重试</button></div>';
+  }
+  $('evbody').innerHTML = h;
+}
+
+async function openEvidence(chunkId, trigger) {
+  if (!chunkId) return;
+  evReturn = trigger || document.activeElement;
+  $('evdrawer').hidden = false;
+  $('evmode').textContent = '加载中';
+  $('evbody').innerHTML = '<div class="ev-note" data-ev-state="loading">加载正文…</div>';
+  $('evclose').focus();
+  try {
+    const d = await api(EVIDENCE_API + '?chunk_id=' + encodeURIComponent(chunkId));
+    if (!d || d.status !== 'ok') {
+      renderEvidenceError({ err: '响应格式不完整' }, chunkId);
+      return;
+    }
+    renderEvidence(d);
+  } catch (e) {
+    renderEvidenceError(e || {}, chunkId);
+  }
+}
+
+$('evclose').onclick = closeEvidence;
 
 function firstLine(r) {
   const raw = (r && r.answer || '').trim();
@@ -3895,7 +3985,7 @@ async function httpErrText(r) {
 async function api(path) {
   const r = await fetch(path, { headers: S.a.token ? { Authorization: 'Bearer ' + S.a.token } : {} });
   if (r.status === 401 || r.status === 403) throw { auth: r.status };
-  if (!r.ok) throw { err: await httpErrText(r) };
+  if (!r.ok) throw { err: await httpErrText(r), status: r.status };
   return r.json();
 }
 function stopPoll() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
@@ -4523,6 +4613,9 @@ document.addEventListener('change', async e => {
 document.addEventListener('click', async e => {
   const raw = e.target;
   if (!(raw instanceof Element)) return;
+  // 引用行下钻：点击正文查看（抽屉），与既有 data-* 动作互不干扰。
+  const evRow = raw.closest('.refitem[data-chunk-id]');
+  if (evRow) { await openEvidence(evRow.dataset.chunkId, evRow); return; }
   // 列表项/按钮内部通常还有 span/code；动作必须从实际点击位置的最近 data-* 祖先解析。
   const t = raw.closest('[data-act],[data-inc],[data-case],[data-filter],[data-close],[data-view],'
     + '[data-assign],[data-copy],[data-fill],[data-near],[data-preset],[data-contrast],[data-mention],'
@@ -4565,6 +4658,7 @@ document.addEventListener('click', async e => {
   if (act) {
     if (act === 'opendrawer') { openDrawer(); return; }
     if (act === 'closedrawer') { closeDrawer(); return; }
+    if (act === 'evretry') { await openEvidence(t.dataset.chunkId, evReturn || t); return; }
     if (act === 'alertinc') { await createAlertIncident(t.dataset.tenant, t.dataset.alert, t); return; }
     if (act === 'openalertinc') {
       // 按 id 单条回填：不刷新列表、不重置游标；只有真正 404 才提示不可见。
@@ -4737,9 +4831,15 @@ $('closeForm').addEventListener('submit', async e => {
 
 /* ==================== 键盘 ==================== */
 document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && document.activeElement
+      && document.activeElement.closest) {
+    const row = document.activeElement.closest('.refitem[data-chunk-id]');
+    if (row) { e.preventDefault(); openEvidence(row.dataset.chunkId, row); return; }
+  }
   if (e.key === 'Escape') {
     if (document.querySelector('dialog[open]')) return;
     if ($('auth').style.display === 'grid') { closeAuth(); return; }
+    if (!$('evdrawer').hidden) { closeEvidence(); return; }
     if (!$('drawer').hidden) { closeDrawer(); return; }
     if (document.querySelector('[data-pop]:not([hidden])')) { closePops(); return; }
     return;
