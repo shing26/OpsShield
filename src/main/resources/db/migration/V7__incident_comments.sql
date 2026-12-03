@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS incident_comments (
     incident_id   VARCHAR(64)   NOT NULL,
     author        VARCHAR(64)   NOT NULL,
     body          VARCHAR(2000) NOT NULL,
-    mentions_json CLOB,
+    mentions_json TEXT,
     created_at    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_incident_comments_tenant_incident_at
