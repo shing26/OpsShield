@@ -226,4 +226,26 @@ class ActionOpsServiceTest {
         assertTrue(panel >= 2, "panel surface 应落在 action-panel（proposed + confirmed 各一）：" + viaByEvent);
         assertTrue(api >= 4, "未知/缺省 surface 落回 action-api，不得采信自报：" + viaByEvent);
     }
+
+    /**
+     * byId 身份实参顺序（2026-12-03 修复）：level-2 提案人引用 auth_level=3 的 chunk 必须被拒为
+     * {@code chunk_not_visible}，且拒绝发生在落库之前——不产生 action_ops 行，也就没有可返回的 token。
+     */
+    @Test
+    void proposeRejectsChunkAboveProposerLevel() {
+        String tenant = "tenant-lvl-propose";
+        String ref = "rb-l3::恢复动作";
+        Chunk.Metadata m = new Chunk.Metadata("order-service", null, null,
+                List.of("50012_DB_TIMEOUT"), 3, "prod", tenant, "L1-write-low");
+        Chunk c = new Chunk(ref, "rb-l3", "runbook_step",
+                "## 恢复动作\n```bash\n" + CMD + "\n```\n", "rb-l3 > 恢复", m);
+        index.load(List.of(c), null);
+
+        var e = assertThrows(ActionOpsService.ActionRejectedException.class,
+                () -> ops.propose(user("sre-two", 2, tenant), ref, CMD));
+        assertEquals("chunk_not_visible", e.stage, "跨密级 chunk 不得通过提案复核");
+        Integer rows = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM action_ops WHERE ref = ?", Integer.class, ref);
+        assertEquals(0, rows, "被拒的提案不得落库（因此也没有 token）");
+    }
 }

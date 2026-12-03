@@ -111,6 +111,38 @@ class InMemoryIndexTest {
         assertEquals(1, fresh.size(), "归档不等于删除：仍在语料规模里");
     }
 
+    /** byId 的跨密级判据（2026-12-03 修复）：低密级用户不得读到高于自身密级的 chunk。 */
+    @Test
+    void byIdRejectsLowerLevelCallerForHigherLevelChunk() {
+        assertNull(index.byId("c-l3", "tenant-internal", 1), "level 1 不得读到 level 3 的 chunk");
+    }
+
+    /** 高密级用户读低密级 chunk 是合法读取——修复前被错误拒绝，修复后必须恢复。 */
+    @Test
+    void byIdAllowsHigherLevelCallerForLowerLevelChunk() {
+        InMemoryIndex.Doc doc = index.byId("c-l1", "tenant-internal", 3);
+        assertNotNull(doc, "level 3 读 level 1 是合法读取，不得被身份判据误伤");
+        assertEquals("c-l1", doc.chunk().chunkId());
+    }
+
+    /** 同级可读（level 2 取 level 2）：实参顺序修正不得误伤同级读取。 */
+    @Test
+    void byIdAllowsSameLevel() {
+        Chunk sameLevel = new Chunk("c-l2", "doc-c-l2", "runbook", "同级 chunk", "Ops > svc-a > 排查",
+                new Chunk.Metadata("svc-a", null, null, List.of(), 2, "prod", "tenant-internal", null));
+        InMemoryIndex fresh = new InMemoryIndex();
+        fresh.load(List.of(sameLevel), List.of(new float[]{1f}));
+
+        assertNotNull(fresh.byId("c-l2", "tenant-internal", 2), "同级（level 2 取 level 2）应可读");
+    }
+
+    /** 跨 tenant 仍是硬条件：实参顺序修正不放松 tenant 等值。 */
+    @Test
+    void byIdRejectsCrossTenant() {
+        assertNull(index.byId("c-acme", "tenant-internal", 3), "跨租户不得读到");
+        assertNull(index.byId("c-l1", "tenant-acme", 3), "反方向跨租户同样不得读到");
+    }
+
     /** 证据下钻：active 可读，且身份两维仍是硬条件（跨租户/越级返回 null）。 */
     @Test
     void evidenceLookupReadsActiveWithinIdentity() {
