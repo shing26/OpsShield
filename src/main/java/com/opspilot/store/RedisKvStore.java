@@ -40,9 +40,22 @@ public class RedisKvStore implements KvStore {
         redisson.<String>getBucket(key).set(value, ttl);
     }
 
+    /**
+     * {@link KvStore#deleteByPrefix} 是**字面前缀**语义，而 Redisson 的 {@code deleteByPattern}
+     * 吃的是 Redis glob：prefix 里的 {@code \ * ? [ ]} 会被当成通配符（无通配符的
+     * {@code cache:l1:} 甚至一条都匹配不到）。这里把元字符逐个转义后再补 {@code *}，
+     * 让 pattern 层完成删除——不改成 SCAN 后客户端过滤，避免键多时把 Redis 拖住。
+     */
     @Override
     public long deleteByPrefix(String prefix) {
-        return redisson.getKeys().deleteByPattern(prefix);
+        StringBuilder pattern = new StringBuilder(prefix.length() + 8);
+        for (int i = 0; i < prefix.length(); i++) {
+            char c = prefix.charAt(i);
+            if (c == '\\' || c == '*' || c == '?' || c == '[' || c == ']') pattern.append('\\');
+            pattern.append(c);
+        }
+        pattern.append('*');
+        return redisson.getKeys().deleteByPattern(pattern.toString());
     }
 
     @Override
