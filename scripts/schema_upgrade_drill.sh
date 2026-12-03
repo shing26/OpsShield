@@ -11,7 +11,7 @@
 #   5) flyway:repair 重算已应用迁移的 checksum；
 #   6) validate + info —— 必须成功、无 pending、15 个版本全 Success；
 #   7) 直接查库：users 行原样、长 JSON 逐字节相同（用 SHA-256 比对，不打印 10k 字符）、
-#      历史表无失败行；并断言旧库这 5 列**仍然是 CLOB**（repair 只改历史表，不重跑 DDL）。
+#      历史表无失败行；并断言旧库这 6 列**仍然是 CLOB**（repair 只改历史表，不重跑 DDL）。
 #
 # 可重复执行：所有状态都在 mktemp 目录里，退出即删；同一台机器连跑两次结果必须一致。
 # 前提：本机有 mvn 与 JDK（H2 驱动从项目依赖解析，不额外下载）。

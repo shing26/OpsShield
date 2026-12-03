@@ -11,8 +11,8 @@
 理由不是洁癖——仓库开着 `validate-on-migrate: true`，任何已迁移库的 `flyway_schema_history`
 都记着旧文件的 checksum，改一个字节，下次启动就是 `Migration checksum mismatch` 退出。
 
-但这条纪律在 2026-12 撞上了一个更硬的事实：**15 个迁移里有 5 个用了 PostgreSQL 根本不存在的
-`CLOB` 类型**。H2 认，PG 不认。于是"同一套迁移能否在真实 PostgreSQL 16 上从空库跑通"
+但这条纪律在 2026-12 撞上了一个更硬的事实：**15 个迁移里有 4 个文件、共 6 个列用了 PostgreSQL
+根本不存在的 `CLOB` 类型**。H2 认，PG 不认。于是"同一套迁移能否在真实 PostgreSQL 16 上从空库跑通"
 这件事，答案是不可能——而这是 OS-B 全量迁移 IT 的前提。
 
 两难：
@@ -24,7 +24,7 @@
 
 ## 决策
 
-**就地修改 4 个迁移文件里的 5 个列，`CLOB` → `TEXT`；用 `flyway:repair` 消化既有库的 checksum 变化。**
+**就地修改 4 个迁移文件里的 6 个列，`CLOB` → `TEXT`；用 `flyway:repair` 消化既有库的 checksum 变化。**
 
 受影响列（仅存储类型，可空性/默认值/约束/索引一律不动）：
 
