@@ -211,4 +211,43 @@
       </plugin>
     </plugins>
   </build>
+
+  <!-- ADR-0052（2026-12-04）：历史迁移可移植性修正的配套工具，**不是应用启动路径**。
+       为什么需要它：V5/V7/V14/V15 里的 CLOB 在 PostgreSQL 不存在，改成 TEXT 会让已迁移过的
+       H2 库在下次启动时撞 "Migration checksum mismatch"（validate-on-migrate 恒为 true，
+       不许关）。正确处置是让管理员显式跑一次 repair 重算已应用迁移的 checksum，而不是
+       新增 V16（旧版本仍会在 V5 就先失败）或清空 flyway_schema_history。
+       版本用 ${flyway.version}：它就是 Boot BOM 管 flyway-core 的同一个属性，插件与运行期
+       core 永远同版，不会各自漂移。
+       默认不激活：只有 -P db-repair 时才存在，常规 mvn test/package 完全看不到它，
+       也不产生任何运行时依赖（plugin 依赖只在构建期解析）。 -->
+  <profiles>
+    <profile>
+      <id>db-repair</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-maven-plugin</artifactId>
+            <version>${flyway.version}</version>
+            <configuration>
+              <!-- 默认指向仓库内迁移目录；演练脚本会用 -Dflyway.locations 覆盖成旧/新两套。 -->
+              <locations>
+                <location>filesystem:${project.basedir}/src/main/resources/db/migration</location>
+              </locations>
+            </configuration>
+            <dependencies>
+              <!-- 插件在独立 classpath 上跑，JDBC 驱动必须由插件自己声明；
+                   H2 版本同样取 Boot BOM 的 ${h2.version}，与运行期一致。 -->
+              <dependency>
+                <groupId>com.h2database</groupId>
+                <artifactId>h2</artifactId>
+                <version>${h2.version}</version>
+              </dependency>
+            </dependencies>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

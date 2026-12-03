@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
     used         INT          NOT NULL DEFAULT 0,
     outcome      VARCHAR(32)  NOT NULL DEFAULT '',
     case_id      VARCHAR(64),
-    steps_json   CLOB         NOT NULL,
+    steps_json   TEXT         NOT NULL,
     trace_id     VARCHAR(64)  NOT NULL,
     running_key  VARCHAR(160),
     created_by   VARCHAR(64)  NOT NULL,
