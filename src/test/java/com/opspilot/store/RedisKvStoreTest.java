@@ -52,6 +52,44 @@ class RedisKvStoreTest {
         assertFalse(kv.expire("nope", Duration.ofMinutes(1)));
     }
 
+    /**
+     * 前缀删除是**字面前缀**语义（与 {@link MemoryKvStore} 一致），落到 Redis 必须变成
+     * {@code prefix + "*"}：原样传 {@code cache:l1:} 给 deleteByPattern 会按 glob 解释、
+     * 一条都匹配不到，L1 flush 与 reingest 前的 SOP 清理都会静默删 0 条。
+     */
+    @Test
+    void deleteByPrefixAppendsGlobStarForLiteralPrefix() {
+        when(redisson.getKeys()).thenReturn(keys);
+        when(keys.deleteByPattern("cache:l1:*")).thenReturn(3L);
+
+        assertEquals(3L, kv.deleteByPrefix("cache:l1:"));
+        verify(keys).deleteByPattern("cache:l1:*");
+    }
+
+    /**
+     * prefix 自带的 glob 元字符必须先转义，否则 {@code a*b} 会删到前缀以外的键。
+     * 反斜杠自身也是元字符，故 {@code \e} 变成 {@code \\e}——只留一个反斜杠会被 Redis
+     * 当成对 {@code e} 的转义，从而匹配不到以字面反斜杠开头的键。
+     */
+    @Test
+    void deleteByPrefixEscapesGlobMetacharacters() {
+        when(redisson.getKeys()).thenReturn(keys);
+        when(keys.deleteByPattern("a\\*b\\?c\\[d\\]\\\\e:*")).thenReturn(1L);
+
+        assertEquals(1L, kv.deleteByPrefix("a*b?c[d]\\e:"));
+        verify(keys).deleteByPattern("a\\*b\\?c\\[d\\]\\\\e:*");
+    }
+
+    /** 删除条数原样透传，调用方（L1 flush）据此回报。 */
+    @Test
+    void deleteByPrefixPassesThroughDeletedCount() {
+        when(redisson.getKeys()).thenReturn(keys);
+        when(keys.deleteByPattern("sop:t1:*")).thenReturn(42L);
+
+        assertEquals(42L, kv.deleteByPrefix("sop:t1:"));
+        verify(keys).deleteByPattern("sop:t1:*");
+    }
+
     @Test
     void nonPositiveTtlMeansDeleteNotNeverExpire() {
         when(redisson.getKeys()).thenReturn(keys);
