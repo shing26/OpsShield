@@ -4,9 +4,11 @@
 #   默认 `mvn -B test` 必须零 Docker 依赖（AC1），PR 侧仍只跑默认单测；
 #   真栈用例在夜间/手动跑，失败在 Actions 里留红但不阻断合并。
 #
-# 当前范围：Redis 真栈（redis:7-alpine）。PostgreSQL 迁移/存储用例因真实缺陷
-# （V5/V7/V14/V15 的 CLOB 不是 PostgreSQL 类型）暂缓，待契约变更冻结后补入本工作流，
-# 命令与 profile 不变。
+# 当前范围：Redis 真栈（redis:7-alpine）+ PostgreSQL 16 真栈（postgres:16）：
+#   - RedisStoreStorageIT：TTL/键形状/volatile-lru；
+#   - PostgresMigrationStorageIT：V1–V15 全量迁移 + validate，15 个迁移 / 11 张业务表；
+#   - PostgresStoreStorageIT：AlertIntakeStore 的 COALESCE 条件更新、lockIncident 的 FOR UPDATE。
+# PG 用例依赖 main 上已合入的 CLOB→TEXT 迁移修复（ADR-0052）；未合入时会在 V5 直接红。
 name: Storage IT
 
 on:
