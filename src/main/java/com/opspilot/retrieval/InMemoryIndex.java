@@ -76,7 +76,7 @@ public class InMemoryIndex {
         for (Doc d : docs) {
             if (d.chunk().chunkId().equals(chunkId)
                     && DocumentLifecycle.isRetrievable(d.chunk().docStatus())
-                    && IdentityFilter.matches(d.tenant(), d.chunk().authLevel(), tenant, authLevel)) {
+                    && IdentityFilter.matches(tenant, authLevel, d.tenant(), d.chunk().authLevel())) {
                 return d;
             }
         }
