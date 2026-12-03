@@ -515,3 +515,46 @@ def test_notification_keeps_existing_storage_keys_and_hides_on_404() -> None:
     assert "sessionStorage.setItem('opspilot.notif" not in html, "通知不得新增 sessionStorage 键"
     assert "S.notifyHidden = true" in html and "btn.hidden = !show" in html, \
         "灰度/回滚期接口 404 时铃铛必须隐藏，不阻塞事故页"
+
+
+def test_evidence_drawer_drills_down_without_changing_ref_text_structure() -> None:
+    """证据正文下钻（契约 §5）：引用行可点击/可键盘打开抽屉，三态齐全，引用文本结构不变。"""
+    html = _html()
+
+    # 抽屉容器与关闭入口存在；打开后焦点进入，Esc/按钮关闭。
+    assert 'id="evdrawer"' in html, "缺证据正文抽屉容器"
+    assert 'aria-labelledby="evtitle"' in html, "抽屉需要可访问名称"
+    assert 'id="evclose"' in html, "缺抽屉关闭按钮"
+    assert "if (!$('evdrawer').hidden) { closeEvidence(); return; }" in html, \
+        "Esc 必须先关闭证据抽屉"
+
+    # 挂点在引用行：点击 + Enter/Space。
+    refs_block = _function_block(html, "function refs(r)")
+    assert 'data-chunk-id="' in refs_block, "引用行缺 chunkId 挂点"
+    assert 'tabindex="0"' in refs_block and 'role="button"' in refs_block, \
+        "引用行必须可键盘聚焦"
+    assert "closest('.refitem[data-chunk-id]')" in html, "缺点击委托"
+    assert "e.key === 'Enter' || e.key === ' '" in html, "缺 Enter/Space 打开"
+    assert "function openEvidence(" in html and "function closeEvidence(" in html, \
+        "缺抽屉开合逻辑"
+
+    # 只在点击时请求，复用带 Bearer 的 api()；chunkId 必须按 URL 组件编码。
+    assert "const EVIDENCE_API = '/api/v1/copilot/evidence';" in html, \
+        "下钻端点必须字面量出现在面板里（面板契约第 7 层）"
+    drawer = _function_block(html, "function openEvidence(")
+    assert "await api(EVIDENCE_API + '?chunk_id=' + encodeURIComponent(chunkId))" in drawer, \
+        "请求必须复用 api() 并对 chunkId 编码"
+
+    # 三态：加载中 / 成功 / 失败；404 文案固定，其他错误可重试。
+    assert 'data-ev-state="loading"' in html and 'data-ev-state="ok"' in html \
+        and 'data-ev-state="error"' in html, "抽屉缺加载/成功/失败三态"
+    assert "引用已失效（语料重建后可能变更）" in html, "404 必须显示引用失效提示"
+    assert 'data-act="evretry"' in html and "重试" in html, "非 404 错误必须可重试"
+
+    # 引用文本结构不变（与既有 test_citation_refs_render_lifecycle_version_and_status 同判据）。
+    ver_seg = re.search(r'data-testid="ref-version".*?</span>', refs_block, re.S)
+    assert ver_seg and "esc(x.docId)" in ver_seg.group(0) and "(dg ? '@' + dg : '')" in ver_seg.group(0), \
+        "ref-version 必须保持 docId@digest"
+    assert re.search(
+        r"""data-testid="ref-lifecycle">'\s*\+\s*vv\s*\+\s*' · '\s*\+\s*ds\s*\+\s*'</span>'""",
+        refs_block, re.S), "ref-lifecycle 的可见文本仍必须由 vv 与 ds 拼接"

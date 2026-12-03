@@ -111,6 +111,37 @@ class InMemoryIndexTest {
         assertEquals(1, fresh.size(), "归档不等于删除：仍在语料规模里");
     }
 
+    /** 证据下钻：active 可读，且身份两维仍是硬条件（跨租户/越级返回 null）。 */
+    @Test
+    void evidenceLookupReadsActiveWithinIdentity() {
+        InMemoryIndex.Doc doc = index.byIdForEvidence("c-l1", "tenant-internal", 1);
+        assertNotNull(doc);
+        assertEquals("c-l1", doc.chunk().chunkId());
+        assertTrue(doc.chunk().text().contains("连接池耗尽"));
+
+        assertNull(index.byIdForEvidence("c-acme", "tenant-internal", 3), "跨租户不得读到");
+        assertNull(index.byIdForEvidence("c-l3", "tenant-internal", 1), "越级不得读到");
+        assertNull(index.byIdForEvidence("c-missing", "tenant-internal", 3));
+    }
+
+    /** 证据下钻：archived 可读（与 visible/byId 的检索口径不同，ADR-0051），正文完整。 */
+    @Test
+    void evidenceLookupServesArchivedWithFullText() {
+        Chunk archived = new Chunk("c-old::归档", "doc-old", "runbook", "旧止损步骤 :: / 完整正文",
+                "Ops > 旧手册",
+                new Chunk.Metadata("svc-a", null, null, List.of(), 1,
+                        "prod", "tenant-internal", null, "a1b2c3d4e5f6", null, 2, "archived"));
+        InMemoryIndex fresh = new InMemoryIndex();
+        fresh.load(List.of(archived), List.of(new float[]{1f}));
+
+        InMemoryIndex.Doc doc = fresh.byIdForEvidence("c-old::归档", "tenant-internal", 1);
+        assertNotNull(doc, "归档文档必须可复核");
+        assertEquals("旧止损步骤 :: / 完整正文", doc.chunk().text());
+        assertEquals("archived", doc.chunk().docStatus());
+        assertTrue(fresh.visible("tenant-internal", 3).isEmpty(), "检索口径仍排除 archived");
+        assertNull(fresh.byId("c-old::归档", "tenant-internal", 3), "L1 复核口径仍排除 archived");
+    }
+
     @Test
     void lexicalLegNeverReturnsChunksAboveTheCallersLevel() {
         Set<String> low = chunkIds(lexical.search("50012_DB_TIMEOUT 排查", "tenant-internal", 1, 10));
