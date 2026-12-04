@@ -233,8 +233,21 @@
   .st.done{color:#56d364} .st.done .dot{background:var(--ok)}
   .st.prog{color:#79c0ff} .st.prog .dot{background:var(--accent)}
   .st.err{color:#ff7b72} .st.err .dot{background:var(--err)}
-  .rail-empty{border:1px dashed var(--line);border-radius:8px;padding:12px 10px;color:var(--muted);
-              font-size:11.5px;line-height:1.7}
+  /* 三态块（O2）：loading / empty / error 共用一套底座，避免每个区域各写一种空态。
+     空态只在「请求成功且列表为空」时出现；失败必须是 error，不能退化成 empty。 */
+  .state-block{border:1px dashed var(--line);border-radius:8px;padding:12px 10px;color:var(--muted);
+               font-size:11.5px;line-height:1.7}
+  .state-block.empty{border-style:dashed}
+  .state-block.loading{display:flex;align-items:center;gap:8px;border-style:solid;
+                       border-color:var(--line-soft);color:var(--txt-2)}
+  .state-block.error{border:1px solid var(--line-soft);border-left:3px solid var(--err);
+                     border-radius:8px;background:var(--surface-2);color:var(--txt-2)}
+  .state-block.error b{display:block;color:var(--txt);margin-bottom:3px}
+  .state-block code{font-size:10.5px;color:#e3b341;background:var(--bg);padding:1px 4px;border-radius:4px}
+  .spinner{flex:0 0 auto;width:12px;height:12px;border-radius:50%;border:2px solid var(--line);
+           border-top-color:var(--accent);animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
   .rail-foot{margin-top:auto;padding-top:10px;border-top:1px solid var(--line-soft);display:flex;
              flex-direction:column;gap:8px}
   .rail-foot .note{font-size:10.5px;color:var(--muted);line-height:1.6}
@@ -886,7 +899,7 @@
       <input id="incSearch" type="search" placeholder="搜索事故单 / 服务 / 错误码" aria-label="搜索事故单">
     </div>
     <button type="button" class="newbtn" data-act="newinc">＋ 新建事故单</button>
-    <div id="incList" class="inc-list"></div>
+    <div id="incList" class="inc-list" aria-busy="false"></div>
     <button type="button" class="inc-more" id="incMore" data-act="loadmore" hidden>加载更多</button>
     <div class="rail-foot">
       <div id="covbox"></div>
@@ -1098,11 +1111,15 @@ function side(user) {
 }
 
 const S = {
-  view: 'trouble', compare: false, platform: null,
+  // platformErr 只在 platform === null 时有意义：区分「还在读」与「读失败了」（O2 / AC3）。
+  view: 'trouble', compare: false, platform: null, platformErr: null,
   pendingAsk: null, asking: false,
   coverage: null, covErr: null, covOpen: false,
   a: side('sre-full'), b: side('sre-limited'),
   incidents: [], activeId: null, filter: 'open', search: '',
+  // 列表三态（O2）：idle 未发起 / loading 飞行中 / error 失败可重试 / ready 已有响应。
+  // 空态只允许在 ready 且列表为空时出现，见 renderIncidentList。
+  incidentLoad: 'idle', incidentErr: null,
   incidentCursor: null, incidentHasMore: false, incidentOpenCount: 0,
   incidentLoadingMore: false, incidentRequestSeq: 0, localIncidents: new Map(),
   comments: [], commentsFor: null, commentDraft: {}, commentBusy: false, assignees: null,
@@ -1297,13 +1314,23 @@ async function refreshIncidents() {
   S.incidentCursor = null;
   S.incidentHasMore = false;
   const requestSeq = ++S.incidentRequestSeq;
-  if (!S.a.token) { S.incidents = []; S.incidentOpenCount = 0; return false; }
+  if (!S.a.token) {
+    S.incidents = []; S.incidentOpenCount = 0;
+    S.incidentLoad = 'ready'; S.incidentErr = null;
+    return false;
+  }
   const token = S.a.token;
   const requestFilter = S.filter;
+  // 加载态必须在 await 之前落到 DOM：启动路径里 renderAll() 先于本函数执行，
+  // 有 token 时左栏不能先摆出「本租户还没有事故单」（O2 / AC1）。
+  S.incidentLoad = 'loading';
+  S.incidentErr = null;
+  renderIncidentList();
   try {
     const qs = incidentFilterQuery(requestFilter, null);
     const data = await incidentApi('GET', '/api/v1/copilot/incidents' + (qs ? '?' + qs : ''));
     // 登录/切换身份/切换筛选可能发生在这个请求飞行途中；旧响应绝不能落进新视图。
+    // 请求序号必须一并比对：否则旧请求的失败/成功会把新请求的三态覆盖掉（O2 / AC2）。
     if (S.a.token !== token || S.filter !== requestFilter || requestSeq !== S.incidentRequestSeq) {
       return false;
     }
@@ -1327,6 +1354,8 @@ async function refreshIncidents() {
     S.incidentCursor = data.nextCursor || null;
     S.incidentHasMore = !!data.hasMore;
     S.incidentOpenCount = Number(data.openCount) || 0;
+    S.incidentLoad = 'ready';
+    S.incidentErr = null;
     const keep = S.activeId && findIncident(S.activeId);
     const inc = keep || S.incidents[0] || null;
     S.activeId = inc ? inc.id : null;
@@ -1336,7 +1365,13 @@ async function refreshIncidents() {
     if (inc) loadComments(inc, false);
     return true;
   } catch (e) {
-    toast('事故单列表加载失败：' + e.message, 'err');
+    // 失败收敛到 error 三态：左栏给错误态 + 重试入口，绝不以空列表冒充「本租户没有事故单」。
+    if (S.a.token === token && S.filter === requestFilter && requestSeq === S.incidentRequestSeq) {
+      S.incidentLoad = 'error';
+      S.incidentErr = e && e.message ? e.message : String(e);
+      renderIncidentList();
+    }
+    toast('事故单列表加载失败：' + (e && e.message ? e.message : e), 'err');
     return false;
   }
 }
@@ -1827,9 +1862,10 @@ async function login(k) {
       try { sessionStorage.setItem(SS(k), s.token); } catch (e) { /* 非致命 */ }
       try { localStorage.setItem('opspilot.user' + k.toUpperCase(), s.user.trim()); } catch (e) { /* 非致命 */ }
       if (k === 'a') {
-        S.platform = null;
+        S.platform = null; S.platformErr = null;
         // 切换账号时先丢掉上一身份的事故单缓存（含 activeId），再由服务端按新 token 重新拉取。
         S.incidents = []; S.activeId = null; S.localIncidents.clear();
+        S.incidentLoad = 'loading'; S.incidentErr = null;
         S.incidentCursor = null; S.incidentHasMore = false; S.incidentOpenCount = 0;
         resetAlerts();
         // 评论正文、已读水位与 @ 候选都带租户边界：换身份必须整块失效，防止旧租户名字漏进补全。
@@ -2018,8 +2054,10 @@ function dropToken(k, msg) {
   s.r = null;
   try { sessionStorage.removeItem(SS(k)); } catch (e) { /* 非致命 */ }
   if (k === 'a') {
-    S.platform = null; S.coverage = null; S.covErr = null; S.asking = false;
+    S.platform = null; S.platformErr = null; S.coverage = null; S.covErr = null; S.asking = false;
     S.incidents = []; S.activeId = null;
+    // 未接入 = 没有可读的列表，回到 idle 而不是 error；空态文案由 !S.a.token 分支给出。
+    S.incidentLoad = 'ready'; S.incidentErr = null;
     resetAlerts();
     S.notifications = []; S.notifyUnread = 0; S.notifyHidden = false;
     try { localStorage.removeItem(ACTIVE_KEY); } catch (e) { /* 非致命 */ }
@@ -2781,13 +2819,27 @@ function incidentItem(inc) {
 function renderIncidentList() {
   const box = $('incList');
   if (!box) return;
+  // 三态（O2 / AC4）：loading 在首个响应落定前占位；error 给重试入口；empty 只在 ready 且无行时出现。
+  const loading = !!S.a.token && S.incidentLoad === 'loading';
+  const failed = !!S.a.token && S.incidentLoad === 'error';
+  // aria-busy 让读屏与自动化都能判定「这块还在读」，而不是读到一个空列表。
+  box.setAttribute('aria-busy', loading ? 'true' : 'false');
   const q = S.search.trim().toLowerCase();
   let list = S.incidents.filter(incidentMatchesFilter);
   if (q) {
     list = list.filter(x => [x.title, x.query, x.service, x.errorCode, x.alertId]
       .filter(Boolean).join(' ').toLowerCase().includes(q));
   }
-  if (!list.length) {
+  if (loading) {
+    box.innerHTML = '<div class="state-block loading" role="status" data-state="loading">'
+      + '<span class="spinner" aria-hidden="true"></span><span>正在加载本租户事故单…</span></div>';
+  } else if (failed) {
+    box.innerHTML = '<div class="state-block error" role="alert" data-state="error">'
+      + '<b>事故单加载失败</b>'
+      + '网关没有返回列表，所以这里不是「没有事故单」。'
+      + (S.incidentErr ? '<br>原因：<code>' + esc(S.incidentErr) + '</code>' : '')
+      + '<br><button type="button" class="btn gho" data-act="retryinc">重试</button></div>';
+  } else if (!list.length) {
     let msg;
     if (!S.a.token) {
       msg = '接入身份后加载本租户事故单；事故单保存在服务端，换设备也能看到。';
@@ -2798,7 +2850,7 @@ function renderIncidentList() {
     } else {
       msg = '已加载的页里没有匹配的事故单。换个关键词，或点下方「加载更多」。';
     }
-    box.innerHTML = '<div class="rail-empty">' + msg + '</div>';
+    box.innerHTML = '<div class="state-block empty" data-state="empty">' + msg + '</div>';
   } else {
     let h = '', last = '';
     for (const inc of list) {
@@ -2809,7 +2861,8 @@ function renderIncidentList() {
     box.innerHTML = h;
   }
   // 顶栏计数是全租户进行中总数（openCount），不是已加载数组里的进行中。
-  $('incCount').textContent = S.incidentOpenCount + ' 进行中';
+  // 加载中/失败时这个数还没可信来源，显示占位而不是 0，避免把「没读到」读成「没有」。
+  $('incCount').textContent = (loading || failed) ? '—' : S.incidentOpenCount + ' 进行中';
   document.querySelectorAll('#incFilter button').forEach(b =>
     b.classList.toggle('on', b.dataset.filter === S.filter));
   renderIncidentMore();
@@ -3002,7 +3055,7 @@ function renderHeader() {
   let txt = '未接入', cls = '';
   if (a.token) {
     if (S.platform === false) { txt = '运行态 · 需平台权限'; cls = 'warn'; }
-    else if (S.platform === null) { txt = '运行态读取中'; }
+    else if (S.platform === null) { txt = S.platformErr ? '运行态读取失败' : '运行态读取中'; cls = S.platformErr ? 'err' : ''; }
     else if (drawerState && drawerState.health) {
       const h = drawerState.health;
       txt = h.status === 'UP' ? '系统正常' : '依赖降级';
@@ -3073,7 +3126,7 @@ function renderLivebar() {
     put('lbManual', '未采集'); put('lbDeps', '未采集');
   };
   if (!S.a.token) { none('未接入身份（运行态需平台身份）'); return; }
-  if (S.platform === null) { none('未采集 · 读取中…'); return; }
+  if (S.platform === null) { none(S.platformErr ? '未采集 · 读取失败，可在运行态详情里重试' : '未采集 · 读取中…'); return; }
   if (S.platform !== true) { none('未采集 · 当前身份非平台（/api/v1/admin/state 返回 403）'); return; }
   const s = drawerState;
   if (!s) { none('未采集 · 读取中…'); return; }
@@ -3700,8 +3753,15 @@ function renderDrawer(metricsArg, prev) {
     box.innerHTML = h + '<div class="locked"><b>未接入</b><br>运行态读的是 <code>/api/v1/admin/state</code>——先在右上角身份胶囊里接入身份。</div>';
     return;
   }
+  // 读取中用独立加载表达（O2 / AC3）：.locked 是「凭证不足」的警告框，不能拿来冒充进行中。
   if (S.platform === null) {
-    box.innerHTML = h + '<div class="locked" style="border-left-color:var(--line)">正在读取运行态…</div>';
+    box.innerHTML = h + (S.platformErr
+      ? '<div class="state-block error" role="alert" data-state="error"><b>运行态读取失败</b>'
+        + '网关没有返回 <code>/api/v1/admin/state</code>，这里不是「没有数据」。'
+        + '<br>原因：<code>' + esc(S.platformErr) + '</code>'
+        + '<br><button type="button" class="btn gho" data-act="retryplatform">重试</button></div>'
+      : '<div class="state-block loading" role="status" data-state="loading">'
+        + '<span class="spinner" aria-hidden="true"></span><span>正在读取运行态…</span></div>');
     return;
   }
   if (S.platform === false) {
@@ -3713,7 +3773,8 @@ function renderDrawer(metricsArg, prev) {
     return;
   }
   if (!drawerState) {
-    box.innerHTML = h + '<div class="locked" style="border-left-color:var(--line)">正在读取运行态…</div>';
+    box.innerHTML = h + '<div class="state-block loading" role="status" data-state="loading">'
+      + '<span class="spinner" aria-hidden="true"></span><span>正在读取运行态…</span></div>';
     return;
   }
   const m = metricsArg || drawerState.metrics || {};
@@ -3796,17 +3857,27 @@ function renderPanelGate() {
   $('panel-main').hidden = locked;
   $('panel-lock').hidden = !locked;
   if (!locked) return;
-  $('panel-lock').innerHTML = '<div class="panel-main"><div class="locked">'
-    + (!S.a.token
-        ? '<b>未接入</b><br>先在右上角身份胶囊里接入身份，再回到这个视图。'
-        : S.platform === null
-        ? '<b>正在读取运行态…</b><br>已接入 <code>' + esc(S.a.tokenUser || S.a.user) + '</code>，'
-          + '正在用它的凭证请求 <code>/api/v1/admin/state</code>。'
-        : '<b>需要平台凭证</b><br>维护者面板读的是 <code>/api/v1/admin/state</code> 与 '
-          + '<code>/api/v1/admin/audit/recent</code>——档位、命中率、配额水位都是<strong>跨租户聚合量</strong>，'
-          + '端点要求 <code>role=platform</code>（密级高不等于可信，ADR-0008）。当前身份的调用返回 403，'
-          + '所以这里显示锁定态而不是空数据。用 <code>sre-full</code> 接入即可。')
-    + '<br><br>排障台不受影响：任意有效 JWT 都能发起查询。</div></div>';
+  // 读取中是 loading 三态，不是 .locked 警告框（O2 / AC3）；只有凭证不足才用 .locked。
+  const body = !S.a.token
+    ? '<div class="locked"><b>未接入</b><br>先在右上角身份胶囊里接入身份，再回到这个视图。</div>'
+    : S.platform === null
+    ? (S.platformErr
+      ? '<div class="state-block error" role="alert" data-state="error"><b>运行态读取失败</b>'
+        + '已接入 <code>' + esc(S.a.tokenUser || S.a.user) + '</code>，但 '
+        + '<code>/api/v1/admin/state</code> 没有返回。'
+        + '<br>原因：<code>' + esc(S.platformErr) + '</code>'
+        + '<br><button type="button" class="btn gho" data-act="retryplatform">重试</button></div>'
+      : '<div class="state-block loading" role="status" data-state="loading">'
+        + '<span class="spinner" aria-hidden="true"></span><span>正在读取运行态…已接入 <code>'
+        + esc(S.a.tokenUser || S.a.user) + '</code>，正在用它的凭证请求 '
+        + '<code>/api/v1/admin/state</code>。</span></div>')
+    : '<div class="locked"><b>需要平台凭证</b><br>维护者面板读的是 <code>/api/v1/admin/state</code> 与 '
+      + '<code>/api/v1/admin/audit/recent</code>——档位、命中率、配额水位都是<strong>跨租户聚合量</strong>，'
+      + '端点要求 <code>role=platform</code>（密级高不等于可信，ADR-0008）。当前身份的调用返回 403，'
+      + '所以这里显示锁定态而不是空数据。用 <code>sre-full</code> 接入即可。</div>';
+  $('panel-lock').innerHTML = '<div class="panel-main">' + body
+    + '<div class="note" style="margin-top:12px;font-size:10.5px;color:var(--muted);line-height:1.6">'
+    + '排障台不受影响：任意有效 JWT 都能发起查询。</div></div>';
 }
 
 function renderStoreStat() {
@@ -4018,19 +4089,22 @@ async function poll() {
         return;
       }
       if (e.auth === 403) {
-        S.platform = false; alive = false; stopPoll();
+        S.platform = false; S.platformErr = null; alive = false; stopPoll();
         $('pollstate').textContent = '非平台身份 · 运行态锁定（排障台可用）';
         $('pollstate').style.color = 'var(--warn)';
         renderHeader(); renderDrawer(); renderPanelGate(); return;
       }
       lastPollFailed = true;
+      // 运行态读取失败要能落到 UI 三态里（O2 / AC3）：否则抽屉与面板会一直停在「读取中」。
+      S.platformErr = String(e.err || e);
+      renderHeader(); renderDrawer(); renderPanelGate();
       $('pollstate').textContent = '网关不可达：' + (e.err || e) + ' · 30s 重试';
       $('pollstate').style.color = 'var(--err)'; resyncInterval(); return;
     }
     try { a = await api('/api/v1/admin/audit/recent?since=' + cursor + '&limit=' + CAP); }
     catch (e) { if (e.auth) return; a = null; }
     if (lastPollFailed) { lastPollFailed = false; resyncInterval(); }
-    alive = true; S.platform = true;
+    alive = true; S.platform = true; S.platformErr = null;
     renderHeader(); renderPanelGate();
     $('pollstate').textContent = '已连接 · 自动刷新'; $('pollstate').style.color = '';
     renderState(s); if (a) renderEvents(a);
@@ -4680,6 +4754,13 @@ document.addEventListener('click', async e => {
     if (act === 'agenthandoff') { await handoffAgentRun(t); return; }
     if (act === 'agentrefresh') { await ensureAgentRun(activeIncident(), true); return; }
     if (act === 'loadmore') { await loadMoreIncidents(); return; }
+    // 错误态的重试入口（O2 / AC2、AC3）：只重发那一次请求，不动其它区域。
+    if (act === 'retryinc') { await refreshIncidents(); renderAll(); return; }
+    if (act === 'retryplatform') {
+      S.platformErr = null;
+      if (S.a.token) { S.platform = null; lastPollFailed = false; renderAll(); startPoll(); }
+      return;
+    }
     if (act === 'alertmore') { await loadAlertHistory(false); return; }
     if (act === 'editinc') { openIncidentDialog({ mode: 'edit', inc: activeIncident() }); return; }
     if (act === 'assign') { await openAssignPop(); return; }
@@ -4936,6 +5017,9 @@ try {
   if (savedActive) S.activeId = savedActive;
 } catch (e) { /* 非致命 */ }
 
+// 有 token 的首次渲染发生在 refreshIncidents() 之前：先把左栏置为加载态，
+// 否则会先闪一帧「本租户还没有事故单」（O2 / AC1）。
+if (S.a.token) S.incidentLoad = 'loading';
 renderAll();
 initStageLegend();
 renderTracks();
