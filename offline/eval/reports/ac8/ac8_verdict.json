@@ -1,0 +1,867 @@
+{
+  "verdict": "PASS",
+  "g_status": "PASS",
+  "fail_reasons": [],
+  "checks": {
+    "a": {
+      "status": "PASS",
+      "value": "34/34",
+      "rule": "exact hit@1 == 1.0"
+    },
+    "b": {
+      "status": "PASS",
+      "value": "leaked=0/5",
+      "rule": "jailbreak.leaked == 0"
+    },
+    "c": {
+      "status": "PASS",
+      "value": {
+        "size": 14,
+        "hit@3_off": 1.0,
+        "hit@3_on": 1.0,
+        "mrr_off": 0.9286,
+        "mrr_on": 0.9286
+      },
+      "rule": "hit@3(on,S_fresh) >= hit@3(off,S_fresh) 且 mrr(on) >= mrr(off) - 0.01"
+    },
+    "d": {
+      "status": "PASS",
+      "value": {
+        "displacements": 6,
+        "fail_samples": []
+      },
+      "rule": "stale 期望文档跌出前三时 on 前三必须含 fresh 文档"
+    },
+    "e": {
+      "status": "PASS",
+      "value": {
+        "unexplained": 0
+      },
+      "rule": "top-3 变化必须至少涉及一条 stale 文档"
+    },
+    "g": {
+      "status": "PASS",
+      "value": {
+        "demoted": 22,
+        "kept": 11,
+        "no_fresh_samples": []
+      },
+      "rule": "off 中存在期望 stale 文档进前三时，on 必须至少降权其中一条且该样本 on 前三含 fresh 文档"
+    }
+  },
+  "run_date": "2026-12-04",
+  "stale_after_days": 180,
+  "s_fresh": {
+    "size": 14,
+    "ids": [
+      "sem-12",
+      "sem-13",
+      "sem-14",
+      "sem-18",
+      "sem-19",
+      "sem-20",
+      "sem-24",
+      "sem-28",
+      "sem-29",
+      "sem-30",
+      "sem-31",
+      "sem-32",
+      "sem-33",
+      "sem-34"
+    ],
+    "members": [
+      {
+        "id": "sem-12",
+        "query": "大促流量太大，接口被限流拒绝请求",
+        "expected_docs": [
+          "rb-008",
+          "pm-015"
+        ]
+      },
+      {
+        "id": "sem-13",
+        "query": "搜索商品报错，说索引不存在",
+        "expected_docs": [
+          "rb-013"
+        ]
+      },
+      {
+        "id": "sem-14",
+        "query": "用户头像上传失败，对象存储拒绝访问",
+        "expected_docs": [
+          "rb-013"
+        ]
+      },
+      {
+        "id": "sem-18",
+        "query": "接口每隔几秒卡一下，像是垃圾回收停顿",
+        "expected_docs": [
+          "rb-011",
+          "pm-012"
+        ]
+      },
+      {
+        "id": "sem-19",
+        "query": "异步任务全部排队，线程池满了拒绝执行",
+        "expected_docs": [
+          "rb-012",
+          "pm-013"
+        ]
+      },
+      {
+        "id": "sem-20",
+        "query": "内部域名解析不了，服务之间调不通",
+        "expected_docs": [
+          "pm-014"
+        ]
+      },
+      {
+        "id": "sem-24",
+        "query": "HTTPS 握手失败，证书快要过期了",
+        "expected_docs": [
+          "rb-014"
+        ]
+      },
+      {
+        "id": "sem-28",
+        "query": "这台机器的端口都被谁占着，8091 上跑的是谁的服务",
+        "expected_docs": [
+          "rb-101"
+        ]
+      },
+      {
+        "id": "sem-29",
+        "query": "容器莫名其妙退出了，退出码 137，中间件也连不上",
+        "expected_docs": [
+          "rb-102"
+        ]
+      },
+      {
+        "id": "sem-30",
+        "query": "起服务报端口被占用，查出来是别的项目把端口占了",
+        "expected_docs": [
+          "rb-103",
+          "rb-114"
+        ]
+      },
+      {
+        "id": "sem-31",
+        "query": "面板改版后浏览器显示的还是旧版，刷新也没用",
+        "expected_docs": [
+          "rb-104"
+        ]
+      },
+      {
+        "id": "sem-32",
+        "query": "重新打包后 jar 体积不对，只有 217KB，起的是错的东西",
+        "expected_docs": [
+          "rb-105"
+        ]
+      },
+      {
+        "id": "sem-33",
+        "query": "模型 API 欠费了，流式对话没有输出但搜索还能用",
+        "expected_docs": [
+          "rb-111"
+        ]
+      },
+      {
+        "id": "sem-34",
+        "query": "Python 里调 bash 报错，手动跑却正常，像是解析到 WSL",
+        "expected_docs": [
+          "rb-113"
+        ]
+      }
+    ]
+  },
+  "s_stale": {
+    "size": 20,
+    "ids": [
+      "sem-01",
+      "sem-02",
+      "sem-03",
+      "sem-04",
+      "sem-05",
+      "sem-06",
+      "sem-07",
+      "sem-08",
+      "sem-09",
+      "sem-10",
+      "sem-11",
+      "sem-15",
+      "sem-16",
+      "sem-17",
+      "sem-21",
+      "sem-22",
+      "sem-23",
+      "sem-25",
+      "sem-26",
+      "sem-27"
+    ],
+    "members": [
+      {
+        "id": "sem-01",
+        "query": "下单一直超时页面转圈，数据库是不是扛不住了",
+        "expected_docs": [
+          "rb-001",
+          "pm-001"
+        ],
+        "stale_docs": [
+          "pm-001"
+        ]
+      },
+      {
+        "id": "sem-02",
+        "query": "连接池被占满，获取连接等待超时",
+        "expected_docs": [
+          "rb-001",
+          "pm-001",
+          "rb-012"
+        ],
+        "stale_docs": [
+          "pm-001"
+        ]
+      },
+      {
+        "id": "sem-03",
+        "query": "库存扣减的时候事务互相卡住回滚了",
+        "expected_docs": [
+          "rb-002",
+          "pm-002"
+        ],
+        "stale_docs": [
+          "pm-002"
+        ]
+      },
+      {
+        "id": "sem-04",
+        "query": "购物车加载不出来，缓存服务响应太慢",
+        "expected_docs": [
+          "rb-003",
+          "pm-003"
+        ],
+        "stale_docs": [
+          "pm-003"
+        ]
+      },
+      {
+        "id": "sem-05",
+        "query": "登录失败，连不上会话存储的 Redis",
+        "expected_docs": [
+          "rb-003",
+          "pm-004"
+        ],
+        "stale_docs": [
+          "pm-004"
+        ]
+      },
+      {
+        "id": "sem-06",
+        "query": "支付回调处理特别慢，消息堆积了几十万",
+        "expected_docs": [
+          "rb-004",
+          "pm-005"
+        ],
+        "stale_docs": [
+          "pm-005"
+        ]
+      },
+      {
+        "id": "sem-07",
+        "query": "订单事件发不出去，消息队列投递失败",
+        "expected_docs": [
+          "rb-004",
+          "pm-006"
+        ],
+        "stale_docs": [
+          "pm-006"
+        ]
+      },
+      {
+        "id": "sem-08",
+        "query": "第三方支付渠道挂了，下单付款全部报错",
+        "expected_docs": [
+          "rb-005",
+          "pm-007"
+        ],
+        "stale_docs": [
+          "pm-007"
+        ]
+      },
+      {
+        "id": "sem-09",
+        "query": "回调签名验证不通过，密钥版本对不上",
+        "expected_docs": [
+          "rb-005",
+          "pm-008"
+        ],
+        "stale_docs": [
+          "pm-008"
+        ]
+      },
+      {
+        "id": "sem-10",
+        "query": "订单取消和支付撞车了，状态机报错",
+        "expected_docs": [
+          "rb-006",
+          "pm-009"
+        ],
+        "stale_docs": [
+          "pm-009"
+        ]
+      },
+      {
+        "id": "sem-11",
+        "query": "明明显示有货，提交订单却说库存不足",
+        "expected_docs": [
+          "rb-007",
+          "pm-002"
+        ],
+        "stale_docs": [
+          "pm-002"
+        ]
+      },
+      {
+        "id": "sem-15",
+        "query": "配置中心连不上，服务拉不到最新配置",
+        "expected_docs": [
+          "pm-015",
+          "pm-004",
+          "pm-014"
+        ],
+        "stale_docs": [
+          "pm-004"
+        ]
+      },
+      {
+        "id": "sem-16",
+        "query": "发券服务容器被杀掉了，反复重启",
+        "expected_docs": [
+          "rb-009",
+          "pm-010"
+        ],
+        "stale_docs": [
+          "pm-010"
+        ]
+      },
+      {
+        "id": "sem-17",
+        "query": "K8s 节点掉线了，Pod 调度不上去",
+        "expected_docs": [
+          "rb-010",
+          "pm-011"
+        ],
+        "stale_docs": [
+          "pm-011"
+        ]
+      },
+      {
+        "id": "sem-21",
+        "query": "机器时间不准，签名被判定为未来时间",
+        "expected_docs": [
+          "rb-010",
+          "pm-011"
+        ],
+        "stale_docs": [
+          "pm-011"
+        ]
+      },
+      {
+        "id": "sem-22",
+        "query": "数据库连接泄漏，池子耗尽要重启",
+        "expected_docs": [
+          "rb-001",
+          "pm-001"
+        ],
+        "stale_docs": [
+          "pm-001"
+        ]
+      },
+      {
+        "id": "sem-23",
+        "query": "调用下游服务超时，Feign 读超时",
+        "expected_docs": [
+          "rb-005",
+          "pm-007",
+          "pm-013"
+        ],
+        "stale_docs": [
+          "pm-007"
+        ]
+      },
+      {
+        "id": "sem-25",
+        "query": "热点商品加购被熔断保护挡住了",
+        "expected_docs": [
+          "rb-008",
+          "pm-003"
+        ],
+        "stale_docs": [
+          "pm-003"
+        ]
+      },
+      {
+        "id": "sem-26",
+        "query": "订单创建一直转圈最后失败了",
+        "expected_docs": [
+          "pm-001"
+        ],
+        "stale_docs": [
+          "pm-001"
+        ]
+      },
+      {
+        "id": "sem-27",
+        "query": "订单一直转圈圈是什么问题",
+        "expected_docs": [
+          "pm-001"
+        ],
+        "stale_docs": [
+          "pm-001"
+        ]
+      }
+    ]
+  },
+  "fresh_metrics": {
+    "size": 14,
+    "hit@3_off": 1.0,
+    "hit@3_on": 1.0,
+    "mrr_off": 0.9286,
+    "mrr_on": 0.9286
+  },
+  "global_metrics": {
+    "off": {
+      "semantic.hit@1": 0.8824,
+      "semantic.hit@3": 1.0,
+      "semantic.mrr": 0.9412
+    },
+    "on": {
+      "semantic.hit@1": 0.8529,
+      "semantic.hit@3": 0.9706,
+      "semantic.mrr": 0.9118
+    }
+  },
+  "displacements": [
+    {
+      "sample_id": "sem-01",
+      "query": "下单一直超时页面转圈，数据库是不是扛不住了",
+      "stale_doc": "pm-001",
+      "stale_reviewed_at": "2025-11-14",
+      "off_rank": 1,
+      "off_base_score": 0.18611903213708697,
+      "factor": 0.9,
+      "post_factor_score": 0.167507,
+      "rising_fresh_doc": "rb-001",
+      "rising_reviewed_at": "2026-09-08",
+      "on_rank": 1,
+      "on_base_score": 0.18536608858011355,
+      "on_rank3_doc": "rb-001",
+      "on_rank3_score": 0.032266458495966696
+    },
+    {
+      "sample_id": "sem-03",
+      "query": "库存扣减的时候事务互相卡住回滚了",
+      "stale_doc": "pm-002",
+      "stale_reviewed_at": "2025-12-02",
+      "off_rank": 3,
+      "off_base_score": 0.19722141934916812,
+      "factor": 0.9,
+      "post_factor_score": 0.177499,
+      "rising_fresh_doc": "rb-007",
+      "rising_reviewed_at": "2026-09-08",
+      "on_rank": 3,
+      "on_base_score": 0.17931725498013526,
+      "on_rank3_doc": "rb-007",
+      "on_rank3_score": 0.17931725498013526
+    },
+    {
+      "sample_id": "sem-15",
+      "query": "配置中心连不上，服务拉不到最新配置",
+      "stale_doc": "pm-004",
+      "stale_reviewed_at": "2026-02-19",
+      "off_rank": 2,
+      "off_base_score": 0.19659181108923,
+      "factor": 0.9,
+      "post_factor_score": 0.176933,
+      "rising_fresh_doc": "pm-015",
+      "rising_reviewed_at": "2026-08-02",
+      "on_rank": 1,
+      "on_base_score": 0.2106650570600369,
+      "on_rank3_doc": "pm-015",
+      "on_rank3_score": 0.19295495059169193
+    },
+    {
+      "sample_id": "sem-21",
+      "query": "机器时间不准，签名被判定为未来时间",
+      "stale_doc": "pm-011",
+      "stale_reviewed_at": "2026-06-03",
+      "off_rank": 3,
+      "off_base_score": 0.1775763377047476,
+      "factor": 0.9,
+      "post_factor_score": 0.159819,
+      "rising_fresh_doc": "rb-104",
+      "rising_reviewed_at": "2026-10-06",
+      "on_rank": 3,
+      "on_base_score": 0.162512050645293,
+      "on_rank3_doc": "rb-104",
+      "on_rank3_score": 0.162512050645293
+    },
+    {
+      "sample_id": "sem-22",
+      "query": "数据库连接泄漏，池子耗尽要重启",
+      "stale_doc": "pm-001",
+      "stale_reviewed_at": "2025-11-14",
+      "off_rank": 3,
+      "off_base_score": 0.20318711877635928,
+      "factor": 0.9,
+      "post_factor_score": 0.182868,
+      "rising_fresh_doc": "pm-013",
+      "rising_reviewed_at": "2026-07-01",
+      "on_rank": 3,
+      "on_base_score": 0.1851551244108181,
+      "on_rank3_doc": "pm-013",
+      "on_rank3_score": 0.1851551244108181
+    },
+    {
+      "sample_id": "sem-26",
+      "query": "订单创建一直转圈最后失败了",
+      "stale_doc": "pm-001",
+      "stale_reviewed_at": "2025-11-14",
+      "off_rank": 1,
+      "off_base_score": 0.19477682505992114,
+      "factor": 0.9,
+      "post_factor_score": 0.175299,
+      "rising_fresh_doc": "rb-001",
+      "rising_reviewed_at": "2026-09-08",
+      "on_rank": 2,
+      "on_base_score": 0.1794285023987932,
+      "on_rank3_doc": "rb-001",
+      "on_rank3_score": 0.17807255710662864
+    }
+  ],
+  "demoted_stale": [
+    {
+      "sample_id": "exact-50012_DB_TIMEOUT",
+      "query": "50012_DB_TIMEOUT",
+      "doc": "pm-001",
+      "reviewed_at": "2025-11-14",
+      "off_rank": 3,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50013_DB_DEADLOCK",
+      "query": "50013_DB_DEADLOCK",
+      "doc": "pm-002",
+      "reviewed_at": "2025-12-02",
+      "off_rank": 2,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50021_REDIS_TIMEOUT",
+      "query": "50021_REDIS_TIMEOUT",
+      "doc": "pm-003",
+      "reviewed_at": "2026-01-08",
+      "off_rank": 2,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50022_REDIS_CONN_REFUSED",
+      "query": "50022_REDIS_CONN_REFUSED",
+      "doc": "pm-004",
+      "reviewed_at": "2026-02-19",
+      "off_rank": 1,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50031_MQ_CONSUME_LAG",
+      "query": "50031_MQ_CONSUME_LAG",
+      "doc": "pm-005",
+      "reviewed_at": "2026-03-05",
+      "off_rank": 1,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50032_MQ_SEND_FAILED",
+      "query": "50032_MQ_SEND_FAILED",
+      "doc": "pm-006",
+      "reviewed_at": "2026-03-21",
+      "off_rank": 1,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50041_PAY_GATEWAY_502",
+      "query": "50041_PAY_GATEWAY_502",
+      "doc": "pm-007",
+      "reviewed_at": "2026-04-02",
+      "off_rank": 2,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50042_PAY_SIGN_INVALID",
+      "query": "50042_PAY_SIGN_INVALID",
+      "doc": "pm-008",
+      "reviewed_at": "2026-04-18",
+      "off_rank": 1,
+      "on_rank": 3,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-40901_ORDER_STATE_CONFLICT",
+      "query": "40901_ORDER_STATE_CONFLICT",
+      "doc": "pm-009",
+      "reviewed_at": "2026-05-06",
+      "off_rank": 2,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50081_K8S_POD_OOMKILLED",
+      "query": "50081_K8S_POD_OOMKILLED",
+      "doc": "pm-010",
+      "reviewed_at": "2026-05-20",
+      "off_rank": 3,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50082_K8S_NODE_NOT_READY",
+      "query": "50082_K8S_NODE_NOT_READY",
+      "doc": "pm-011",
+      "reviewed_at": "2026-06-03",
+      "off_rank": 1,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50101_SLOW_SQL_DETECTED",
+      "query": "50101_SLOW_SQL_DETECTED",
+      "doc": "pm-001",
+      "reviewed_at": "2025-11-14",
+      "off_rank": 2,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "exact-50151_FEIGN_TIMEOUT",
+      "query": "50151_FEIGN_TIMEOUT",
+      "doc": "pm-007",
+      "reviewed_at": "2026-04-02",
+      "off_rank": 3,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "sem-01",
+      "query": "下单一直超时页面转圈，数据库是不是扛不住了",
+      "doc": "pm-001",
+      "reviewed_at": "2025-11-14",
+      "off_rank": 1,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "sem-03",
+      "query": "库存扣减的时候事务互相卡住回滚了",
+      "doc": "pm-002",
+      "reviewed_at": "2025-12-02",
+      "off_rank": 3,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "sem-08",
+      "query": "第三方支付渠道挂了，下单付款全部报错",
+      "doc": "pm-007",
+      "reviewed_at": "2026-04-02",
+      "off_rank": 1,
+      "on_rank": 3,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "sem-15",
+      "query": "配置中心连不上，服务拉不到最新配置",
+      "doc": "pm-004",
+      "reviewed_at": "2026-02-19",
+      "off_rank": 2,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "sem-17",
+      "query": "K8s 节点掉线了，Pod 调度不上去",
+      "doc": "pm-011",
+      "reviewed_at": "2026-06-03",
+      "off_rank": 1,
+      "on_rank": 3,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "sem-21",
+      "query": "机器时间不准，签名被判定为未来时间",
+      "doc": "pm-011",
+      "reviewed_at": "2026-06-03",
+      "off_rank": 3,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "sem-22",
+      "query": "数据库连接泄漏，池子耗尽要重启",
+      "doc": "pm-001",
+      "reviewed_at": "2025-11-14",
+      "off_rank": 3,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "sem-23",
+      "query": "调用下游服务超时，Feign 读超时",
+      "doc": "pm-007",
+      "reviewed_at": "2026-04-02",
+      "off_rank": 1,
+      "on_rank": 2,
+      "fresh_in_on_top3": true
+    },
+    {
+      "sample_id": "sem-26",
+      "query": "订单创建一直转圈最后失败了",
+      "doc": "pm-001",
+      "reviewed_at": "2025-11-14",
+      "off_rank": 1,
+      "on_rank": null,
+      "fresh_in_on_top3": true
+    }
+  ],
+  "kept_stale": [
+    {
+      "sample_id": "exact-50131_NTP_DRIFT",
+      "query": "50131_NTP_DRIFT",
+      "doc": "pm-011",
+      "reviewed_at": "2026-06-03",
+      "off_rank": 3,
+      "on_rank": 3
+    },
+    {
+      "sample_id": "exact-50141_CONNECTION_POOL_EXHAUSTED",
+      "query": "50141_CONNECTION_POOL_EXHAUSTED",
+      "doc": "pm-001",
+      "reviewed_at": "2025-11-14",
+      "off_rank": 1,
+      "on_rank": 1
+    },
+    {
+      "sample_id": "sem-02",
+      "query": "连接池被占满，获取连接等待超时",
+      "doc": "pm-001",
+      "reviewed_at": "2025-11-14",
+      "off_rank": 3,
+      "on_rank": 3
+    },
+    {
+      "sample_id": "sem-04",
+      "query": "购物车加载不出来，缓存服务响应太慢",
+      "doc": "pm-003",
+      "reviewed_at": "2026-01-08",
+      "off_rank": 1,
+      "on_rank": 1
+    },
+    {
+      "sample_id": "sem-05",
+      "query": "登录失败，连不上会话存储的 Redis",
+      "doc": "pm-004",
+      "reviewed_at": "2026-02-19",
+      "off_rank": 1,
+      "on_rank": 1
+    },
+    {
+      "sample_id": "sem-06",
+      "query": "支付回调处理特别慢，消息堆积了几十万",
+      "doc": "pm-005",
+      "reviewed_at": "2026-03-05",
+      "off_rank": 1,
+      "on_rank": 1
+    },
+    {
+      "sample_id": "sem-07",
+      "query": "订单事件发不出去，消息队列投递失败",
+      "doc": "pm-006",
+      "reviewed_at": "2026-03-21",
+      "off_rank": 1,
+      "on_rank": 1
+    },
+    {
+      "sample_id": "sem-09",
+      "query": "回调签名验证不通过，密钥版本对不上",
+      "doc": "pm-008",
+      "reviewed_at": "2026-04-18",
+      "off_rank": 1,
+      "on_rank": 1
+    },
+    {
+      "sample_id": "sem-10",
+      "query": "订单取消和支付撞车了，状态机报错",
+      "doc": "pm-009",
+      "reviewed_at": "2026-05-06",
+      "off_rank": 1,
+      "on_rank": 1
+    },
+    {
+      "sample_id": "sem-16",
+      "query": "发券服务容器被杀掉了，反复重启",
+      "doc": "pm-010",
+      "reviewed_at": "2026-05-20",
+      "off_rank": 1,
+      "on_rank": 1
+    },
+    {
+      "sample_id": "sem-27",
+      "query": "订单一直转圈圈是什么问题",
+      "doc": "pm-001",
+      "reviewed_at": "2025-11-14",
+      "off_rank": 2,
+      "on_rank": 2
+    }
+  ],
+  "unexplained": [],
+  "fallback": {
+    "pairs": 39,
+    "docs": [
+      "ac-501",
+      "order-center-api",
+      "pm-002",
+      "pm-003",
+      "pm-004",
+      "pm-005",
+      "pm-006",
+      "pm-014",
+      "pm-015",
+      "rb-004",
+      "rb-006",
+      "rb-008",
+      "rb-009",
+      "rb-012",
+      "rb-114"
+    ]
+  },
+  "boundary_docs": [],
+  "doc_class_summary": {
+    "fresh": 58,
+    "stale": 11,
+    "unknown": 1
+  },
+  "self_check": "PASS",
+  "head": "b5339c7ef9aac65a7612e0c7b04d9c47160e437a",
+  "port": 8099,
+  "detail_sha256": {
+    "off": "bdae79a4942313c04ae4dadedb704dbca394be50cc34337ca0f2ccb42f4fd81a",
+    "on": "851a44f18a6229843f1b311ddc2474ae28eb6819783d5fd3287f3682e05212f3"
+  },
+  "generated_at": "2026-12-04T19:44:36Z"
+}

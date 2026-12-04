@@ -88,7 +88,7 @@ class HybridSearchServiceTest {
 
         SearchOutcome out = service().search("数据库连接池耗尽的排查步骤", "tenant-demo", 1, "hybrid");
 
-        verify(rerank, times(1)).rerank(anyString(), anyList(), eq(3)); // finalTopK
+        verify(rerank, times(1)).rerank(anyString(), anyList(), eq(3)); // 候选池大小（本例恰好=finalTopK）
         assertEquals(List.of("C", "A", "B"), ids(out));                 // 精排序覆盖 RRF 序
         assertEquals(0.9, out.chunks().get(0).rerankScore(), 1e-9);
         assertEquals(0.9, out.topRelevance(), 1e-9);                    // 门控取 Top-1 相关度
@@ -160,7 +160,7 @@ class HybridSearchServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> pool = ArgumentCaptor.forClass(List.class);
-        verify(rerank, times(1)).rerank(anyString(), pool.capture(), eq(3));   // finalTopK
+        verify(rerank, times(1)).rerank(anyString(), pool.capture(), eq(5));   // 候选池大小，不是 finalTopK
         List<String> poolTexts = pool.getValue();
         assertTrue(poolTexts.contains("text-D") && poolTexts.contains("text-E"),
                 "向量腿独有 chunk 未进入重排池——融合接线断了: " + poolTexts);

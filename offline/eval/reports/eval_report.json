@@ -1,8 +1,8 @@
 {
   "backend": {
-    "rerank": "dashscope:gte-rerank-v2",
+    "llm": "dashscope:qwen-plus",
     "embedding": "dashscope:text-embedding-v3",
-    "llm": "dashscope:qwen-plus"
+    "rerank": "dashscope:gte-rerank-v2"
   },
   "embedding_backend": "dashscope:text-embedding-v3",
   "modes": {
@@ -13,9 +13,9 @@
         "mrr": 1.0
       },
       "semantic": {
-        "hit@1": 0.6765,
-        "hit@3": 0.9118,
-        "mrr": 0.7794
+        "hit@1": 0.7941,
+        "hit@3": 0.8529,
+        "mrr": 0.8186
       }
     },
     "vector_only": {
@@ -25,9 +25,9 @@
         "mrr": 1.0
       },
       "semantic": {
-        "hit@1": 0.8824,
-        "hit@3": 1.0,
-        "mrr": 0.9363
+        "hit@1": 0.8529,
+        "hit@3": 0.9706,
+        "mrr": 0.9118
       }
     },
     "hybrid": {
@@ -37,9 +37,9 @@
         "mrr": 1.0
       },
       "semantic": {
-        "hit@1": 0.8824,
-        "hit@3": 1.0,
-        "mrr": 0.9412
+        "hit@1": 0.8529,
+        "hit@3": 0.9706,
+        "mrr": 0.9118
       }
     }
   },

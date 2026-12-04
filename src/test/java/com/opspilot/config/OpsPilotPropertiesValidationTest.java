@@ -219,4 +219,64 @@ class OpsPilotPropertiesValidationTest {
             assertThat(ctx.getStartupFailure()).hasStackTraceContaining("readTimeoutMs");
         });
     }
+
+    /** K2 / ADR-0054：因子默认值与 application.yml 两处同口径；整段缺失也不能变成 0。 */
+    @Test
+    void citationRankFactorsDefaultToNinetyAndNinetySeven() {
+        baseRunner().run(ctx -> {
+            assertThat(ctx).hasNotFailed();
+            OpsPilotProperties.Citation c = ctx.getBean(OpsPilotProperties.class).citation();
+            assertThat(c.staleAfterDays()).isEqualTo(180);
+            assertThat(c.staleRankFactor()).isEqualTo(0.90);
+            assertThat(c.unknownRankFactor()).isEqualTo(0.97);
+        });
+    }
+
+    @Test
+    void staleRankFactorOutsideOpenClosedUnitIntervalIsRejectedAtStartup() {
+        for (String v : new String[]{"0", "-0.1", "1.01", "NaN"}) {
+            runnerWith("opspilot.citation.stale-rank-factor=" + v).run(ctx -> {
+                assertThat(ctx).hasFailed();
+                assertThat(ctx.getStartupFailure()).hasStackTraceContaining("citation.stale-rank-factor");
+            });
+        }
+    }
+
+    @Test
+    void unknownRankFactorOutsideOpenClosedUnitIntervalIsRejectedAtStartup() {
+        for (String v : new String[]{"0", "-0.1", "1.01", "NaN"}) {
+            runnerWith("opspilot.citation.unknown-rank-factor=" + v).run(ctx -> {
+                assertThat(ctx).hasFailed();
+                assertThat(ctx.getStartupFailure()).hasStackTraceContaining("citation.unknown-rank-factor");
+            });
+        }
+    }
+
+    /** 因子带的顺序约束：stale 不得比 unknown 更重；报错必须同时点名两个属性。 */
+    @Test
+    void staleFactorAboveUnknownIsRejectedAtStartup() {
+        runnerWith("opspilot.citation.stale-rank-factor=0.98",
+                "opspilot.citation.unknown-rank-factor=0.97").run(ctx -> {
+            assertThat(ctx).hasFailed();
+            assertThat(ctx.getStartupFailure())
+                    .hasStackTraceContaining("citation.stale-rank-factor")
+                    .hasStackTraceContaining("citation.unknown-rank-factor");
+        });
+    }
+
+    @Test
+    void equalFactorsAndFullKillSwitchAreAccepted() {
+        runnerWith("opspilot.citation.stale-rank-factor=1.0",
+                "opspilot.citation.unknown-rank-factor=1.0").run(ctx -> {
+            assertThat(ctx).hasNotFailed();
+            OpsPilotProperties.Citation c = ctx.getBean(OpsPilotProperties.class).citation();
+            assertThat(c.staleRankFactor()).isEqualTo(1.0);
+            assertThat(c.unknownRankFactor()).isEqualTo(1.0);
+        });
+        runnerWith("opspilot.citation.stale-rank-factor=0.97",
+                "opspilot.citation.unknown-rank-factor=0.97").run(ctx -> {
+            assertThat(ctx).hasNotFailed();
+            assertThat(ctx.getBean(OpsPilotProperties.class).citation().staleRankFactor()).isEqualTo(0.97);
+        });
+    }
 }
