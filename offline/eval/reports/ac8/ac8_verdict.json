@@ -1,5 +1,6 @@
 {
   "verdict": "PASS",
+  "g_status": "PASS",
   "fail_reasons": [],
   "checks": {
     "a": {
@@ -862,5 +863,5 @@
     "off": "bdae79a4942313c04ae4dadedb704dbca394be50cc34337ca0f2ccb42f4fd81a",
     "on": "851a44f18a6229843f1b311ddc2474ae28eb6819783d5fd3287f3682e05212f3"
   },
-  "generated_at": "2026-12-04T19:14:03Z"
+  "generated_at": "2026-12-04T19:44:36Z"
 }

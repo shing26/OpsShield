@@ -343,6 +343,10 @@ def test_g_pass_when_expected_stale_is_demoted(tmp_path):
     rc, v = run_gate(tmp_path, golden, chunks, off, on)
     assert rc == 0 and v["verdict"] == "PASS", v["fail_reasons"]
     assert v["checks"]["g"]["status"] == "PASS"
+    assert v["g_status"] == "PASS"
+    md = (tmp_path / "eval" / "reports" / "ac8" / "ac8_verdict.md").read_text(encoding="utf-8")
+    summary = next(line for line in md.splitlines() if "结论" in line)
+    assert "(g=N/A)" not in summary
     [d] = v["demoted_stale"]
     assert d["sample_id"] == "sem-stale-1" and d["doc"] == "doc-stale"
     assert d["off_rank"] == 1 and d["on_rank"] == 4 and d["fresh_in_on_top3"] is True
@@ -392,8 +396,10 @@ def test_g_na_when_no_expected_stale_in_off_top3(tmp_path):
     rc, v = run_gate(tmp_path, golden, chunks, off, on)
     assert rc == 0 and v["verdict"] == "PASS", v["fail_reasons"]
     assert v["checks"]["g"]["status"] == "N/A"
+    assert v["g_status"] == "N/A"
     md = (tmp_path / "eval" / "reports" / "ac8" / "ac8_verdict.md").read_text(encoding="utf-8")
     assert "只能证明无回归" in md and "N/A" in md
+    assert "PASS (g=N/A)" in md
 
 
 # ---------------------------------------------------------------- 日期语义

@@ -529,6 +529,7 @@ def judge(details: dict, golden: list[dict], reviewed_at: dict, facts: dict,
     verdict = "PASS" if not fail_reasons else "FAIL"
     return {
         "verdict": verdict,
+        "g_status": (checks.get("g") or {}).get("status"),
         "fail_reasons": fail_reasons,
         "checks": checks,
         "run_date": day.isoformat(),
@@ -566,8 +567,11 @@ def _class_summary(reviewed_at: dict, day: date, stale_days: int) -> dict:
 
 def render_markdown(result: dict, facts: dict) -> str:
     v = result
+    conclusion = v.get("verdict")
+    if v.get("g_status") == "N/A":
+        conclusion = f"AC8 v2.1: {conclusion} (g=N/A)"
     lines = ["# AC8 v2.1 判定报告（kb-staleness-decay）", "",
-             f"- **结论：{v.get('verdict')}**",
+             f"- **结论：{conclusion}**",
              f"- HEAD：`{facts.get('head')}`｜端口：{facts.get('port')}"
              f"｜运行日（UTC）：{v.get('run_date')}｜staleAfterDays：{v.get('stale_after_days')}",
              f"- 因子：off={facts.get('off_factors')} on={facts.get('on_factors')}",
@@ -735,7 +739,8 @@ def main(argv=None) -> int:
     result["detail_sha256"] = {arm: facts.get(f"{arm}_detail_sha256") for arm in ("off", "on")}
     _write(out_dir, result, facts)
 
-    print(f"AC8 v2.1: {result['verdict']}")
+    print(f"AC8 v2.1: {result['verdict']}"
+          + (" (g=N/A)" if result.get("g_status") == "N/A" else ""))
     for reason in result.get("fail_reasons") or []:
         print(f"  - {reason}")
     print(f"verdict: {out_dir / 'ac8_verdict.json'} / .md")
