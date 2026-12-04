@@ -121,11 +121,12 @@ README.md
    `PROVENANCE.json` 的 `corpus_docs` / `chunks` 摘要与回填后一致；
    `provenance.py --check` 退出码 0。
    **禁止只 `--stamp` 不重跑**（那正是 E1 事故：把旧报告盖章成新语料的同代）。
-9. **不回归**：Java 全量 **720** 全绿（与当前 main 基线一致）；Python 737 全绿；
+9. **不回归**：Java **720 条 `@Test` 声明**全绿（`mvn test` 实际执行 **708** 条，差额为需真栈的
+   `*IT` 用例；与当前 main 基线的文档口径一致）；Python 737 全绿；
    `production_gate.sh --fast` `FAIL=0`；面板契约、public-copy、doc_numbers、
    provenance、e2e（9 passed）全绿。
    （2026-12-03 事实更正（判据未变，见 PR #137 证据）：Java 测试数 707→687；
-   2026-12-04 main 推进到 `99953dc`（PR #144）后基线为 720，故以 720 为准。）
+   2026-12-04 main 推进到 `99953dc`（PR #144）后声明基线为 720、surefire 执行 708，故以此为准。）
 10. **文档**：新增 ADR-0053（取值来源、基线语义、OpenAPI 例外、回滚、
     「人工复审覆盖」的后续触发线）；`docs/CONTEXT.md` 增「审查日期基线」词条；
     `docs/repo-map.md` 登记 ADR；README 若评测数字变化必须同步 `offline/doc_numbers.json`。
