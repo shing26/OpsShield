@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+/**
+ * O2 首屏三态静态门闩（零依赖：只用 node 内置模块，不触网、不读环境变量）。
+ *
+ * 锁的是「加载中 / 空 / 失败」三档在页面里的可判定标记，与
+ * src/test/java/com/opspilot/gateway/StaticUiContractTest.java 互为双保险：
+ * Java 侧保证 CI 的 mvn 阶段就红，本脚本保证不起 JVM 也能在本地/CI 快速点名。
+ *
+ * 用法：node scripts/static-ui-check.mjs
+ * 退出码：0 全过；1 有 FAIL。
+ */
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const INDEX = resolve(ROOT, 'src/main/resources/static/index.html');
+
+const failures = [];
+const pass = [];
+const check = (name, ok, detail) => {
+  if (ok) pass.push(name);
+  else failures.push(detail ? `${name}：${detail}` : name);
+};
+
+if (!existsSync(INDEX)) {
+  console.error(`FAIL 找不到页面文件：${INDEX}`);
+  process.exit(1);
+}
+const html = readFileSync(INDEX, 'utf8');
+
+/** 取函数体：从 `function name(` 到下一个顶格 `function `。 */
+function fnBody(src, name) {
+  const start = src.indexOf(`function ${name}(`);
+  if (start < 0) return null;
+  const end = src.indexOf('\nfunction ', start + 1);
+  return src.slice(start, end > start ? end : src.length);
+}
+
+// ---- AC1：有 token 的首次加载先渲染加载态，且带 aria-busy ----
+check('#incList 存在且带 aria-busy',
+  /id="incList"[^>]*aria-busy="false"/.test(html),
+  '容器上找不到 aria-busy="false" 初始值');
+
+const list = fnBody(html, 'renderIncidentList');
+check('renderIncidentList 存在', !!list);
+if (list) {
+  check('AC1 加载态分支先于空态文案',
+    list.indexOf('data-state="loading"') >= 0
+      && list.indexOf('data-state="loading"') < list.indexOf('本租户还没有事故单'),
+    '加载态必须排在「本租户还没有事故单」之前，否则请求飞行期间会闪出假空态');
+  check('AC1 aria-busy 按三态二值设置',
+    /setAttribute\('aria-busy',\s*loading \? 'true' : 'false'\)/.test(list),
+    'aria-busy 必须是 loading 时的 true / 其余 false');
+  check('AC2 错误态有重试入口', list.includes('data-act="retryinc"'), '错误态缺少重试按钮');
+  check('AC2 error 分支先于 empty 分支',
+    list.indexOf('data-state="error"') >= 0
+      && list.indexOf('data-state="error"') < list.indexOf('data-state="empty"'),
+    '失败不得降级成空态');
+  check('AC4 三档标记齐全',
+    ['loading', 'empty', 'error'].every(s => list.includes(`data-state="${s}"`)),
+    '被触及区域必须同时有 loading / empty / error 三档');
+}
+
+// ---- AC2：失败收敛到 error，成功才 ready ----
+const refresh = fnBody(html, 'refreshIncidents');
+check('refreshIncidents 存在', !!refresh);
+if (refresh) {
+  check('AC1 请求前先置 loading', refresh.includes("S.incidentLoad = 'loading'"));
+  check('AC2 失败置 error', refresh.includes("S.incidentLoad = 'error'"));
+  check('AC2 成功才置 ready', refresh.includes("S.incidentLoad = 'ready'"));
+}
+
+// ---- AC3：运行态读取中不复用 .locked 警告框 ----
+const drawer = fnBody(html, 'renderDrawer');
+check('renderDrawer 存在', !!drawer);
+if (drawer) {
+  check('AC3 抽屉读取中不再用 .locked 伪装',
+    !drawer.includes('class="locked" style="border-left-color:var(--line)"'),
+    '「正在读取运行态…」不得再挂 .locked');
+  check('AC3 抽屉读取中有独立加载表达',
+    drawer.includes('state-block loading') && drawer.includes('data-state="loading"'));
+  check('AC3 抽屉失败可重试', drawer.includes('data-act="retryplatform"'));
+}
+
+const gate = fnBody(html, 'renderPanelGate');
+check('renderPanelGate 存在', !!gate);
+if (gate) {
+  check('AC3 面板读取中不再用 .locked 伪装',
+    !gate.includes("'<b>正在读取运行态…</b><br>已接入"),
+    '面板读取中必须换成三态加载块');
+  check('AC3 面板读取中落到三态', gate.includes('state-block loading'));
+}
+
+// ---- AC4：三态样式内联，且 loading 有非动画兜底 ----
+check('AC4 三态样式内联在 index.html',
+  html.includes('.state-block.loading') && html.includes('.state-block.error'));
+check('AC4 尊重 prefers-reduced-motion',
+  /prefers-reduced-motion[^}]*\{[^}]*\.spinner/.test(html) || html.includes('@media(prefers-reduced-motion:reduce){.spinner{animation:none}}'),
+  '旋转指示器必须在减少动效时停转');
+
+// ---- AC5：不摆假数据、不新增接口 ----
+check('AC5 未引入新版本接口', !html.includes('/api/v2/'));
+check('AC5 未加假数据标记', !html.includes('data-mock'));
+
+// ---- 输出 ----
+for (const name of pass) console.log(`PASS ${name}`);
+for (const name of failures) console.log(`FAIL ${name}`);
+console.log(`\n${failures.length ? 'FAILED' : 'OK'} · ${pass.length} 通过 / ${failures.length} 失败`);
+process.exit(failures.length ? 1 : 0);
