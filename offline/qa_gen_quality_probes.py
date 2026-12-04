@@ -11,7 +11,8 @@
      逐字节相等 ∧ 掩码版不外泄新原文（缓存投毒/回放破防的可执行锁）
   V4 防断言语态——无强标识符泛化症状 2 变体 ×3 连跑：假设信号词在 ∧ 无断言式编号锚定
      （软层上限锁法，grill Q3；上限=探针选词，升级触发线见 OPS 债务闹钟表/ADR-0010）
-  V7 长日志回归锁——10069 字符粘贴日志：非拒答 ∧ refs≥1 ∧ cache_hit=none（grill Q1）
+  V7 长日志回归锁——8000 字符粘贴日志（≤ 网关 MAX_QUERY_CHARS=8192，留余量）：
+     非拒答 ∧ refs≥1 ∧ cache_hit=none（grill Q1）
   V9 接地一致性——答案里出现的错误码必须都落在本轮 refs 覆盖内（判据见 offline/grounding.py）。
      这是防幻觉链路的**事后环**：在线三道闸门管的是"没证据就不答"（事前门控 + 通用文本层护栏），
      本项管的是"答了的内容都有据"——两者互不替代。**零额外 chat 预算**：复用 V2/V4 已产出的
@@ -328,14 +329,14 @@ def run_longlog(token: str) -> None:
     blocks = []
     total = len(head)
     i = 0
-    while total < 10069:
+    while total < 8000:  # 8000 ≤ 网关 ChatRequest.MAX_QUERY_CHARS=8192，留余量
         i += 1
         blocks.append(f"2026-09-12T10:{i % 60:02d}:{(i * 7) % 60:02d}.{i % 1000:03d}+08:00 ERROR "
                       f"[order-service,pool-{i % 5}] c.o.o.OrderCreateService : createOrder failed order={100000 + i}\n"
                       + LONG_TAIL)
         total += len(blocks[-1])
     blocks.sort(key=lambda _b: secrets.randbits(32))
-    query = (head + "".join(blocks))[:10069]
+    query = (head + "".join(blocks))[:8000]
     r = chat(token, query)
     ans, meta, done = r["answer"], r["meta"], r["done"]
     refused = any(k in ans for k in REFUSAL_MARKS)
