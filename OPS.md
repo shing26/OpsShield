@@ -25,6 +25,7 @@ README 的定位口径已改成「单机可复现的生产级机制参考实现�
 | **服务生命周期** | `scripts/quickstart.sh` | 三条命令入口：随机凭据 .env → Docker 全栈 → seed 账号 |
 | | `scripts/start_gateway.sh` | 起停网关（占用预检 + `Started` 判据；端口/堆可 env 覆盖） |
 | | `scripts/backup.sh` / `scripts/user_admin.sh` / `scripts/seed_demo_users.sh` | 备份 / 账号 CLI（容器形态先停网关）/ 演示账号 |
+| | `scripts/schema_upgrade_drill.sh` | 历史迁移升级演练（旧迁移集建库 → repair → validate → 数据断言，见 §1 / ADR-0052） |
 | | `scripts/console_token.sh` / `scripts/gen_tokens.py` | 取面板 JWT / 红队畸形 token（A2 依赖，勿删） |
 | **门禁与契约检查** | `scripts/check_panel_contract.sh` | 面板↔后端字面量契约 + actuator 暴露面（CI 独立 job） |
 | | `scripts/check_coverage.py` | 覆盖率棘轮（CI-only：本机目录名含长破折号量不了） |
@@ -45,6 +46,20 @@ README 的定位口径已改成「单机可复现的生产级机制参考实现�
   维护动作走「停网关 → CLI → 起网关」或 HTTP 管理面（`/admin/backup`）；AUTO_SERVER 只能在 `H2_DB_URL` 里显式写出来（知情选择）。
 - **schema 版本化（G1，2026-10-22）**：账号库建表由 **Flyway V1**（`src/main/resources/db/migration/V1__users.sql`）负责，`spring.sql.init` 已关闭；空库启动即建表，已有库会幂等执行 V1 并记 `flyway_schema_history`。加列/改约束必须新增 V2+，禁止再改 V1（校验会拒绝）。
 - **恢复旧备份后**：H2 文件回到备份时刻，`flyway_schema_history` 也一起回退；网关启动时 Flyway 会按历史补迁移。若备份来自更老版本，先看 `flyway_schema_history` 再决定前滚/回滚，不要手工删表。
+- **升级到含 ADR-0052 的版本（一次性动作，2026-12-04）**：V5/V7/V14/V15 里的 6 个 `CLOB` 列被就地改成 `TEXT`（PostgreSQL 没有 `CLOB`，这是让迁移能在 PG 上跑通的前提）。**已上线过的 H2 库**的 `flyway_schema_history` 里记着旧 checksum，直接起网关会以 `Migration checksum mismatch` 退出——这不是数据损坏，按下面三步处理；**新装库不用做任何事**（迁移集本身就是 TEXT）。
+  1. `bash scripts/backup.sh` 先备份，然后停网关（H2 文件锁，见上面两条）。
+  2. 对既有库重算已应用迁移的 checksum（只改历史表，不重跑 DDL、不动业务数据）：
+     ```bash
+     mvn -P db-repair flyway:repair \
+       -Dflyway.url="jdbc:h2:file:./data/users" \
+       -Dflyway.user="$H2_DB_USER" -Dflyway.password="$H2_DB_PASSWORD"
+     mvn -P db-repair flyway:validate \
+       -Dflyway.url="jdbc:h2:file:./data/users" \
+       -Dflyway.user="$H2_DB_USER" -Dflyway.password="$H2_DB_PASSWORD"
+     ```
+     `validate` 打印 `Successfully validated 15 migrations` 即通过；`repair` 幂等，重复跑无副作用。
+  3. 起网关。旧库这 6 列在存储层**仍然是 CLOB**（repair 不重跑 DDL），Java 侧映射一直是 `String`，代码零改动；新装库直接是 `TEXT`。两者读回值一致。
+  升级前想先在本机验证一遍：`bash scripts/schema_upgrade_drill.sh`（旧迁移集建库 → 写数据 → repair → validate → 断言数据完整，可重复跑）。细节与回滚见 [ADR-0052](docs/adr/adr-0052-historical-migration-portability-fix.md)。**不要**用关掉 `validate-on-migrate`、清空 `flyway_schema_history` 或捕获吞掉 checksum 异常的方式绕过。
 - **容器形态**：`./data` 是 bind mount，**H2 的锁文件跨挂载点不可靠**——CLI 与容器内网关同时写会
   损坏账号库（本次实测：CLI 写成功后停容器，下次打开即 MVStore chunk 损坏、恢复工具也救不回）。
   **正确做法：先 `docker compose stop gateway` 再跑 CLI，或走 HTTP 管理面（`/admin/backup` 等）。**

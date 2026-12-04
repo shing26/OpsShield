@@ -1,0 +1,37 @@
+# OS-B：生产存储真栈契约测试（testcontainers），nightly + 手动触发。
+#
+# 为什么不进 PR 必过检查（owner 已定，契约 §2）：
+#   默认 `mvn -B test` 必须零 Docker 依赖（AC1），PR 侧仍只跑默认单测；
+#   真栈用例在夜间/手动跑，失败在 Actions 里留红但不阻断合并。
+#
+# 当前范围：Redis 真栈（redis:7-alpine）+ PostgreSQL 16 真栈（postgres:16）：
+#   - RedisStoreStorageIT：TTL/键形状/volatile-lru；
+#   - PostgresMigrationStorageIT：V1–V15 全量迁移 + validate，15 个迁移 / 11 张业务表；
+#   - PostgresStoreStorageIT：AlertIntakeStore 的 COALESCE 条件更新、lockIncident 的 FOR UPDATE。
+# PG 用例依赖 main 上已合入的 CLOB→TEXT 迁移修复（ADR-0052）；未合入时会在 V5 直接红。
+name: Storage IT
+
+on:
+  schedule:
+    # UTC 18:00 = 北京时间 02:00，避开白天提交高峰。
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  storage-it:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      # -Dtest 只选 *StorageIT；profile 关掉默认的 *StorageIT 排除。
+      # jacoco 在真栈用例上跳过：这些用例证明外部中间件语义，不参与覆盖率棘轮。
+      - name: Real-stack storage ITs (testcontainers)
+        run: mvn -B -Pstorage-it -Dtest='*StorageIT' -Djacoco.skip=true test

@@ -18,9 +18,9 @@ CREATE TABLE IF NOT EXISTS incident_cases (
     symptom          VARCHAR(8192) NOT NULL,
     root_cause       VARCHAR(2000) NOT NULL DEFAULT '',
     resolution       VARCHAR(4000) NOT NULL DEFAULT '',
-    report_md        CLOB          NOT NULL,
+    report_md        TEXT          NOT NULL,
     report_sha256    VARCHAR(64)   NOT NULL,
-    tags_json        CLOB,
+    tags_json        TEXT,
     created_by       VARCHAR(64)   NOT NULL,
     created_at       TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

@@ -50,13 +50,33 @@ public class InMemoryIndex {
         this.builtAtMs = System.currentTimeMillis();
     }
 
+    /**
+     * 证据正文下钻专用：按 chunkId + 身份取一条切片，**含 archived**。
+     *
+     * <p>为什么不复用 {@link #byId}：后者的契约是「L1 propose 复核」，必须排除归档文档；
+     * 而证据下钻要复核历史答案里的引用，ADR-0051 明确归档仍保留在索引里供此用途。
+     * 两个口径刻意分开，{@link #visible} 与 {@link #byId} 的语义一字不改。
+     *
+     * <p>身份判据仍走 {@link IdentityFilter#matches}（tenant 等值 + auth_level lte），
+     * 不提供「不过滤的取数」。
+     */
+    public Doc byIdForEvidence(String chunkId, String tenant, int authLevel) {
+        for (Doc d : docs) {
+            if (d.chunk().chunkId().equals(chunkId)
+                    && IdentityFilter.matches(tenant, authLevel, d.tenant(), d.chunk().authLevel())) {
+                return d;
+            }
+        }
+        return null;
+    }
+
     /** 按 id 取一条**该身份可见**的切片——L1 propose 的服务端复核入口（ADR-0028）：
      *  与 {@link #visible} 同一身份判据，不存在"不过滤的 byId"。 */
     public Doc byId(String chunkId, String tenant, int authLevel) {
         for (Doc d : docs) {
             if (d.chunk().chunkId().equals(chunkId)
                     && DocumentLifecycle.isRetrievable(d.chunk().docStatus())
-                    && IdentityFilter.matches(d.tenant(), d.chunk().authLevel(), tenant, authLevel)) {
+                    && IdentityFilter.matches(tenant, authLevel, d.tenant(), d.chunk().authLevel())) {
                 return d;
             }
         }
