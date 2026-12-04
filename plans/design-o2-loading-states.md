@@ -25,3 +25,10 @@ AC6 mvn 编译/测试通过；零依赖检查脚本通过；人工截图验收�
 
 ## Forbidden
 - 改 Java 接口/后端行为、offline/corpus/**、#129/#137 文件面；加依赖/框架；假数据；改设计语言。
+
+## 契约增补 v1.1（2026-12-04，Cc 批准）
+为通过 doc_numbers 真值门闩，允许只同步以下三处计数，720 → 726（java_test_declarations 真值）：
+- README.md:15（徽章与 alt 各一处）
+- README.md:390
+- docs/repo-map.md:28
+仅数字变化，不改文案、结构或其他行。
