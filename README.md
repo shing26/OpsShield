@@ -6,6 +6,8 @@
 
 *告警风暴打不穿、模型挂了不雪崩、运维指令零幻觉。*
 
+<p align="center"><sub>简历展示名：<b>OpsShield</b>（与仓库名一致）· 「对目标系统零写操作」是设计约束，写在副标题而非名字里</sub></p>
+
 <p align="center">
   <a href="https://github.com/shing26/OpsShield/actions"><img src="https://github.com/shing26/OpsShield/actions/workflows/ci.yml/badge.svg" alt="CI Status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
