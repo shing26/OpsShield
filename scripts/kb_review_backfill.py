@@ -34,7 +34,8 @@ OpenAPI 例外（契约 §4）
     python scripts/kb_review_backfill.py                    # 回填（幂等）
     python scripts/kb_review_backfill.py --as-of 2026-11-30 # 指定参考日期校验未来值
 
-`--check` 不写任何文件；`--as-of` 只影响「分布」与「未来日期」判据，默认取 UTC 当日。
+`--check` 不写任何文件；`--as-of` 只影响「分布」与「未来日期」判据，默认取 **UTC** 当日——
+本机凌晨时段（东八区 08:00 前）会仍落在前一天，要「当日」口径必须显式传 `--as-of YYYY-MM-DD`。
 回填只改 front matter 的 `reviewed_at` 一行，正文一个字节都不动；连续执行两次，第二次
 不产生任何改动（规则 1 命中）。
 """
@@ -245,7 +246,7 @@ def _distribution(plan: list[dict], *, stale_after_days: int, as_of: date) -> di
 
 
 def _print_report(plan: list[dict], dist: dict, *, as_of: date, stale_after_days: int,
-                  wrote: int) -> None:
+                  wrote: int, check: bool) -> None:
     rules = collections.Counter(e["rule"] for e in plan)
     sources = collections.Counter(e["source"] for e in plan)
     unique = sorted({e["value"] for e in plan})
@@ -257,8 +258,10 @@ def _print_report(plan: list[dict], dist: dict, *, as_of: date, stale_after_days
     print(f"唯一日期：{len(unique)} 个，范围 {unique[0]}～{unique[-1]}")
     if wrote:
         print(f"已写入 {wrote} 个文件")
-    else:
+    elif check:
         print("未写文件（--check 只读）")
+    else:
+        print("无待写文件（已是最新）")
     for root, d in dist.items():
         rel = root.relative_to(REPO).as_posix()
         dis = d["distribution"]
@@ -279,7 +282,8 @@ def _print_report(plan: list[dict], dist: dict, *, as_of: date, stale_after_days
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="K0 知识库审查日期基线回填（只改 front matter 的 reviewed_at）")
     ap.add_argument("--check", action="store_true", help="只读：复算覆盖率与分布，不写文件")
-    ap.add_argument("--as-of", default=None, help="参考日期 YYYY-MM-DD（默认 UTC 当日）")
+    ap.add_argument("--as-of", default=None,
+                    help="参考日期 YYYY-MM-DD（默认 UTC 当日；要本机「当日」口径必须显式传入）")
     ap.add_argument("--stale-after-days", type=int, default=DEFAULT_STALE_AFTER_DAYS,
                     help=f"时效阈值（默认 {DEFAULT_STALE_AFTER_DAYS}，与 application.yml 一致）")
     args = ap.parse_args(argv)
@@ -307,7 +311,8 @@ def main(argv: list[str] | None = None) -> int:
                 wrote += 1
 
     dist = _distribution(plan, stale_after_days=args.stale_after_days, as_of=as_of)
-    _print_report(plan, dist, as_of=as_of, stale_after_days=args.stale_after_days, wrote=wrote)
+    _print_report(plan, dist, as_of=as_of, stale_after_days=args.stale_after_days,
+                  wrote=wrote, check=args.check)
     return 0
 
 
