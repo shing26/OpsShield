@@ -1,19 +1,19 @@
 {
-  "measured_at": "2026-11-29T17:04:53+08:00",
+  "measured_at": "2026-12-04T14:02:38+08:00",
   "produced_by": "offline/qa_gen_quality_probes.py（V9，复用 V2/V4 已产出答案，零额外 chat 预算）",
   "answers": 11,
-  "codes_total": 21,
+  "codes_total": 10,
   "codes_ungrounded": 0,
   "grounding_rate": 1.0,
   "ungrounded_samples": [],
   "backend": {
-    "llm": "mock-template",
-    "embedding": "mock-lexical-hash",
-    "rerank": "mock-idf-coverage"
+    "rerank": "dashscope:gte-rerank-v2",
+    "embedding": "dashscope:text-embedding-v3",
+    "llm": "dashscope:qwen-plus"
   },
-  "chunks_sha256": "f0de3f641ec3bc0af2192dc0f81d8d31c7aac98c1fc68069ac7869fc1bf2d2c0",
+  "chunks_sha256": "9024ee4e9c4f0ec57bfe089562ef0c844eb2ddd4e1d2e40b200acde779c11418",
   "chunks_lines": 459,
-  "chat_calls_this_run": 11,
+  "chat_calls_this_run": 13,
   "judge": "offline/grounding.py——答案里出现的错误码必须落在本轮 refs 的 error_codes 并集内",
   "known_boundary": "只管**错误码**这一种精确符号；runbook 步骤编号（pm-*/rb-*）、配置项名、服务名不在管辖内（要纳入须先给出'有据'的可判读定义，否则门闩变噪音源）。另：mock 后端上本判据恒真（答案是逐字复制 chunk 正文），故本报告只在 live 口径下有意义。"
 }
