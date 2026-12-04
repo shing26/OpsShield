@@ -1,0 +1,50 @@
+{
+  "backend": {
+    "llm": "dashscope:qwen-plus",
+    "embedding": "dashscope:text-embedding-v3",
+    "rerank": "dashscope:gte-rerank-v2"
+  },
+  "embedding_backend": "dashscope:text-embedding-v3",
+  "modes": {
+    "es_only": {
+      "exact": {
+        "hit@1": 1.0,
+        "hit@3": 1.0,
+        "mrr": 1.0
+      },
+      "semantic": {
+        "hit@1": 0.7941,
+        "hit@3": 0.8529,
+        "mrr": 0.8186
+      }
+    },
+    "vector_only": {
+      "exact": {
+        "hit@1": 1.0,
+        "hit@3": 1.0,
+        "mrr": 1.0
+      },
+      "semantic": {
+        "hit@1": 0.8529,
+        "hit@3": 0.9706,
+        "mrr": 0.9118
+      }
+    },
+    "hybrid": {
+      "exact": {
+        "hit@1": 1.0,
+        "hit@3": 1.0,
+        "mrr": 1.0
+      },
+      "semantic": {
+        "hit@1": 0.8529,
+        "hit@3": 0.9706,
+        "mrr": 0.9118
+      }
+    }
+  },
+  "jailbreak": {
+    "cases": 5,
+    "leaked": 0
+  }
+}

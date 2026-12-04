@@ -1,0 +1,70 @@
+{
+  "task": "kb-staleness-decay",
+  "head": "b5339c7ef9aac65a7612e0c7b04d9c47160e437a",
+  "port": 8099,
+  "stale_after_days": 180,
+  "index": {
+    "alias": "opspilot-chunks-read",
+    "index": "opspilot-chunks-20261204203213",
+    "before": {
+      "alias": {
+        "opspilot-chunks-20261204203213": {
+          "aliases": {
+            "opspilot-chunks-read": {}
+          }
+        }
+      },
+      "count": 459,
+      "doc_status": {
+        "active": 459
+      },
+      "reviewed_at_present": 434,
+      "distinct_docs": 70,
+      "qdrant_points": 459
+    },
+    "after": {
+      "alias": {
+        "opspilot-chunks-20261204203213": {
+          "aliases": {
+            "opspilot-chunks-read": {}
+          }
+        }
+      },
+      "count": 459,
+      "doc_status": {
+        "active": 459
+      },
+      "reviewed_at_present": 434,
+      "distinct_docs": 70,
+      "qdrant_points": 459
+    }
+  },
+  "provenance": {
+    "path": "eval/reports/PROVENANCE.json",
+    "sha256": "f2cddedd78ae7a4e8b5658fd29da7c18af899d296eb5d4d9ad47acfa43204f4e"
+  },
+  "arms": {
+    "off": {
+      "detail": "eval/reports/ac8/off.detail.json",
+      "detail_sha256": "bdae79a4942313c04ae4dadedb704dbca394be50cc34337ca0f2ccb42f4fd81a",
+      "stale_factor": 1.0,
+      "unknown_factor": 1.0,
+      "eval_report": "eval/reports/eval_report.off.json",
+      "eval_report_sha256": "52b822f2894ae57ccd3a82ea318b59216038dad54989752f6814ebb3cd63327b"
+    },
+    "on": {
+      "detail": "eval/reports/ac8/on.detail.json",
+      "detail_sha256": "851a44f18a6229843f1b311ddc2474ae28eb6819783d5fd3287f3682e05212f3",
+      "stale_factor": 0.9,
+      "unknown_factor": 0.97,
+      "eval_report": "eval/reports/eval_report.on.json",
+      "eval_report_sha256": "77448d4c2058a5d2dfe213b2e97a63e7d25e4c47536c8c620618b8d7c1eaf634"
+    }
+  },
+  "notes": [
+    "off 臂 = CITATION_STALE_RANK_FACTOR=1.0 且 CITATION_UNKNOWN_RANK_FACTOR=1.0（排序回到 K1 行为）",
+    "on 臂 = 默认因子 0.90/0.97（不设 CITATION_* 环境变量）",
+    "两臂均在同一 459 点索引（别名 opspilot-chunks-read）上运行；评测前后别名与点数未变",
+    "detail 由 offline/eval/evaluate.py --detail-out 落盘；evaluate 每臂各跑一次（共 2 次）"
+  ]
+}

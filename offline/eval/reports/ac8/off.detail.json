@@ -1,0 +1,2748 @@
+{
+  "generated_at": "2026-12-04T18:00:31Z",
+  "backend": {
+    "embedding": "dashscope:text-embedding-v3",
+    "rerank": "dashscope:gte-rerank-v2",
+    "llm": "dashscope:qwen-plus"
+  },
+  "embedding_backend": "dashscope:text-embedding-v3",
+  "chunks": 459,
+  "detail_version": 1,
+  "golden_sha256": "8e6b7584254b1008f530be2d19bb231e35e61dfcacc3babb12b7ab2742a64d27",
+  "samples": [
+    {
+      "id": "exact-50012_DB_TIMEOUT",
+      "type": "exact",
+      "query": "50012_DB_TIMEOUT",
+      "expected_docs": [
+        "ac-501",
+        "order-center-api",
+        "pm-001",
+        "rb-001"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-001",
+          "chunk_id": "rb-001::订单创建超时排查手册（50012_DB_TIMEOUT）",
+          "es_score": 51.378944,
+          "vector_score": 0.7591754198074341,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-001",
+          "chunk_id": "rb-001::订单创建超时排查手册（50012_DB_TIMEOUT） > 排查步骤 > 第一步：确认是数据库慢还是连接池满",
+          "es_score": 35.831245,
+          "vector_score": 0.6117461323738098,
+          "rrf_score": 0.025503573749187783,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT）",
+          "es_score": 50.59387,
+          "vector_score": 0.7205712199211121,
+          "rrf_score": 0.0315136476426799,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50013_DB_DEADLOCK",
+      "type": "exact",
+      "query": "50013_DB_DEADLOCK",
+      "expected_docs": [
+        "order-center-api",
+        "pm-002",
+        "rb-002"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-002",
+          "chunk_id": "rb-002::数据库死锁排查手册（50013_DB_DEADLOCK）",
+          "es_score": 55.558277,
+          "vector_score": 0.7721425890922546,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-002",
+          "chunk_id": "pm-002::热点 SKU 扣减死锁复盘（50013_DB_DEADLOCK）",
+          "es_score": 55.558277,
+          "vector_score": 0.7231206297874451,
+          "rrf_score": 0.032018442622950824,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-002",
+          "chunk_id": "rb-002::数据库死锁排查手册（50013_DB_DEADLOCK） > 排查步骤 > 第一步：抓取死锁现场",
+          "es_score": 43.454582,
+          "vector_score": 0.6641647219657898,
+          "rrf_score": 0.028381642512077296,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50021_REDIS_TIMEOUT",
+      "type": "exact",
+      "query": "50021_REDIS_TIMEOUT",
+      "expected_docs": [
+        "order-center-api",
+        "pm-003",
+        "rb-003"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-003",
+          "chunk_id": "rb-003::Redis 超时与连接拒绝排查手册（50021_REDIS_TIMEOUT / 50022_REDIS_CONN_REFUSED）",
+          "es_score": 53.141716,
+          "vector_score": 0.7427312731742859,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-003",
+          "chunk_id": "pm-003::购物车 Redis 超时雪崩复盘（50021_REDIS_TIMEOUT）",
+          "es_score": 53.992176,
+          "vector_score": 0.7264218926429749,
+          "rrf_score": 0.032018442622950824,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-003",
+          "chunk_id": "rb-003::Redis 超时与连接拒绝排查手册（50021_REDIS_TIMEOUT / 50022_REDIS_CONN_REFUSED） > 排查步骤 > 50021：慢命令与大 Key",
+          "es_score": 43.693703,
+          "vector_score": 0.6569895148277283,
+          "rrf_score": 0.028381642512077296,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50022_REDIS_CONN_REFUSED",
+      "type": "exact",
+      "query": "50022_REDIS_CONN_REFUSED",
+      "expected_docs": [
+        "order-center-api",
+        "pm-004",
+        "rb-003"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-004",
+          "chunk_id": "pm-004::Session 服务 Redis 连接拒绝复盘（50022_REDIS_CONN_REFUSED）",
+          "es_score": 55.947594,
+          "vector_score": 0.8098690509796143,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-004",
+          "chunk_id": "pm-004::Session 服务 Redis 连接拒绝复盘（50022_REDIS_CONN_REFUSED） > 事故摘要",
+          "es_score": 50.922104,
+          "vector_score": 0.8262739777565002,
+          "rrf_score": 0.032018442622950824,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-004",
+          "chunk_id": "pm-004::Session 服务 Redis 连接拒绝复盘（50022_REDIS_CONN_REFUSED） > 复盘教训",
+          "es_score": 50.473656,
+          "vector_score": 0.810961902141571,
+          "rrf_score": 0.0315136476426799,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50031_MQ_CONSUME_LAG",
+      "type": "exact",
+      "query": "50031_MQ_CONSUME_LAG",
+      "expected_docs": [
+        "order-center-api",
+        "pm-005",
+        "rb-004"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-005",
+          "chunk_id": "pm-005::支付回调 MQ 积压复盘（50031_MQ_CONSUME_LAG）",
+          "es_score": 57.00719,
+          "vector_score": 0.7837990522384644,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-004",
+          "chunk_id": "rb-004::MQ 积压与发送失败排查手册（50031_MQ_CONSUME_LAG / 50032_MQ_SEND_FAILED）",
+          "es_score": 55.772667,
+          "vector_score": 0.7814571261405945,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-004",
+          "chunk_id": "rb-004::MQ 积压与发送失败排查手册（50031_MQ_CONSUME_LAG / 50032_MQ_SEND_FAILED） > 适用症状",
+          "es_score": 52.766747,
+          "vector_score": 0.7394765615463257,
+          "rrf_score": 0.031024531024531024,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50032_MQ_SEND_FAILED",
+      "type": "exact",
+      "query": "50032_MQ_SEND_FAILED",
+      "expected_docs": [
+        "order-center-api",
+        "pm-006",
+        "rb-004"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-006",
+          "chunk_id": "pm-006::订单事件投递失败导致状态不一致复盘（50032_MQ_SEND_FAILED）",
+          "es_score": 53.916786,
+          "vector_score": 0.7864905595779419,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-004",
+          "chunk_id": "rb-004::MQ 积压与发送失败排查手册（50031_MQ_CONSUME_LAG / 50032_MQ_SEND_FAILED）",
+          "es_score": 55.04821,
+          "vector_score": 0.7576204538345337,
+          "rrf_score": 0.032018442622950824,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-004",
+          "chunk_id": "rb-004::MQ 积压与发送失败排查手册（50031_MQ_CONSUME_LAG / 50032_MQ_SEND_FAILED） > 排查步骤 > 发送失败（50032）",
+          "es_score": 50.473656,
+          "vector_score": 0.8091577291488647,
+          "rrf_score": 0.032018442622950824,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50041_PAY_GATEWAY_502",
+      "type": "exact",
+      "query": "50041_PAY_GATEWAY_502",
+      "expected_docs": [
+        "order-center-api",
+        "pm-007",
+        "rb-005"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-005",
+          "chunk_id": "rb-005::支付网关异常排查手册（50041_PAY_GATEWAY_502）",
+          "es_score": 55.25412,
+          "vector_score": 0.7324165105819702,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-007",
+          "chunk_id": "pm-007::第三方支付网关抖动引发支付链路 502 复盘（50041_PAY_GATEWAY_502）",
+          "es_score": 52.996193,
+          "vector_score": 0.7194086313247681,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-005",
+          "chunk_id": "rb-005::支付网关异常排查手册（50041_PAY_GATEWAY_502） > 排查步骤 > 第一步：确认渠道侧状态",
+          "es_score": 39.841362,
+          "vector_score": 0.660352349281311,
+          "rrf_score": 0.02803921568627451,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50042_PAY_SIGN_INVALID",
+      "type": "exact",
+      "query": "50042_PAY_SIGN_INVALID",
+      "expected_docs": [
+        "order-center-api",
+        "pm-005",
+        "pm-008",
+        "rb-005"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-008",
+          "chunk_id": "pm-008::支付验签批量失败复盘（50042_PAY_SIGN_INVALID）",
+          "es_score": 58.357925,
+          "vector_score": 0.8136689066886902,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-008",
+          "chunk_id": "pm-008::支付验签批量失败复盘（50042_PAY_SIGN_INVALID） > 事故摘要",
+          "es_score": 53.488277,
+          "vector_score": 0.747458279132843,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-008",
+          "chunk_id": "pm-008::支付验签批量失败复盘（50042_PAY_SIGN_INVALID） > 修复措施",
+          "es_score": 51.161217,
+          "vector_score": 0.7672791481018066,
+          "rrf_score": 0.031754032258064516,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-40901_ORDER_STATE_CONFLICT",
+      "type": "exact",
+      "query": "40901_ORDER_STATE_CONFLICT",
+      "expected_docs": [
+        "order-center-api",
+        "pm-006",
+        "pm-009",
+        "rb-006"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-006",
+          "chunk_id": "rb-006::订单状态冲突排查手册（40901_ORDER_STATE_CONFLICT）",
+          "es_score": 52.866943,
+          "vector_score": 0.7841183543205261,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-009",
+          "chunk_id": "pm-009::订单状态机冲突告警风暴复盘（40901_ORDER_STATE_CONFLICT）",
+          "es_score": 52.04464,
+          "vector_score": 0.7790679335594177,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-006",
+          "chunk_id": "rb-006::订单状态冲突排查手册（40901_ORDER_STATE_CONFLICT） > 排查步骤 > 第一步：查订单状态轨迹",
+          "es_score": 42.909378,
+          "vector_score": 0.637656569480896,
+          "rrf_score": 0.028577260665441927,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-40902_INVENTORY_INSUFFICIENT",
+      "type": "exact",
+      "query": "40902_INVENTORY_INSUFFICIENT",
+      "expected_docs": [
+        "order-center-api",
+        "pm-002",
+        "rb-007"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-007",
+          "chunk_id": "rb-007::库存不足排查手册（40902_INVENTORY_INSUFFICIENT）",
+          "es_score": 59.025555,
+          "vector_score": 0.734006404876709,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-007",
+          "chunk_id": "rb-007::库存不足排查手册（40902_INVENTORY_INSUFFICIENT） > 适用症状",
+          "es_score": 56.045498,
+          "vector_score": 0.6856591105461121,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-007",
+          "chunk_id": "rb-007::库存不足排查手册（40902_INVENTORY_INSUFFICIENT） > 排查步骤 > 第一步：核对真实库存水位",
+          "es_score": 46.113987,
+          "vector_score": 0.5768488645553589,
+          "rrf_score": 0.030536130536130537,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-42901_RATE_LIMIT_EXCEEDED",
+      "type": "exact",
+      "query": "42901_RATE_LIMIT_EXCEEDED",
+      "expected_docs": [
+        "order-center-api",
+        "pm-015",
+        "rb-008"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-008",
+          "chunk_id": "rb-008::限流与熔断排查手册（42901_RATE_LIMIT_EXCEEDED / 50161_SENTINEL_BLOCKED）",
+          "es_score": 56.69064,
+          "vector_score": 0.6758267879486084,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-008",
+          "chunk_id": "rb-008::限流与熔断排查手册（42901_RATE_LIMIT_EXCEEDED / 50161_SENTINEL_BLOCKED） > 适用症状",
+          "es_score": 54.203793,
+          "vector_score": 0.6970348358154297,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-008",
+          "chunk_id": "rb-008::限流与熔断排查手册（42901_RATE_LIMIT_EXCEEDED / 50161_SENTINEL_BLOCKED） > 排查步骤 > 第一步：看 Sentinel 实时阈值",
+          "es_score": 46.199455,
+          "vector_score": 0.5880594849586487,
+          "rrf_score": 0.030309988518943745,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50051_ES_INDEX_MISSING",
+      "type": "exact",
+      "query": "50051_ES_INDEX_MISSING",
+      "expected_docs": [
+        "order-center-api",
+        "rb-013"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED） > 搜索索引排查（50051_ES_INDEX_MISSING）",
+          "es_score": 60.410465,
+          "vector_score": 0.8062019944190979,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED） > 搜索索引排查（50051_ES_INDEX_MISSING） > 第一步：确认索引与别名",
+          "es_score": 51.60039,
+          "vector_score": 0.6561176776885986,
+          "rrf_score": 0.029850746268656716,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED） > 搜索索引排查（50051_ES_INDEX_MISSING） > 第三步：检查分词器",
+          "es_score": 56.968063,
+          "vector_score": 0.792988657951355,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50061_OSS_UPLOAD_DENIED",
+      "type": "exact",
+      "query": "50061_OSS_UPLOAD_DENIED",
+      "expected_docs": [
+        "order-center-api",
+        "rb-013"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED） > OSS 上传排查（50061_OSS_UPLOAD_DENIED）",
+          "es_score": 59.33606,
+          "vector_score": 0.7470766305923462,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED）",
+          "es_score": 57.08893,
+          "vector_score": 0.6594576239585876,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED） > 适用症状",
+          "es_score": 55.616074,
+          "vector_score": 0.6958898901939392,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50071_CONFIG_CENTER_UNREACHABLE",
+      "type": "exact",
+      "query": "50071_CONFIG_CENTER_UNREACHABLE",
+      "expected_docs": [
+        "pm-004",
+        "pm-014",
+        "pm-015",
+        "rb-008"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-015",
+          "chunk_id": "pm-015::配置中心不可达引发限流误触发复盘（50071_CONFIG_CENTER_UNREACHABLE）",
+          "es_score": 58.37507,
+          "vector_score": 0.8266741633415222,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-015",
+          "chunk_id": "pm-015::配置中心不可达引发限流误触发复盘（50071_CONFIG_CENTER_UNREACHABLE） > 修复措施",
+          "es_score": 51.463318,
+          "vector_score": 0.7593572735786438,
+          "rrf_score": 0.031754032258064516,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-015",
+          "chunk_id": "pm-015::配置中心不可达引发限流误触发复盘（50071_CONFIG_CENTER_UNREACHABLE） > 根因分析",
+          "es_score": 53.237045,
+          "vector_score": 0.7055110931396484,
+          "rrf_score": 0.0315136476426799,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50081_K8S_POD_OOMKILLED",
+      "type": "exact",
+      "query": "50081_K8S_POD_OOMKILLED",
+      "expected_docs": [
+        "order-center-api",
+        "pm-010",
+        "rb-009"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-009",
+          "chunk_id": "rb-009::K8s Pod OOMKilled 排查手册（50081_K8S_POD_OOMKILLED）",
+          "es_score": 56.894344,
+          "vector_score": 0.8174619674682617,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-009",
+          "chunk_id": "rb-009::K8s Pod OOMKilled 排查手册（50081_K8S_POD_OOMKILLED） > 排查步骤 > 第一步：确认是容器级 OOM 还是 JVM OOM",
+          "es_score": 41.472084,
+          "vector_score": 0.6970290541648865,
+          "rrf_score": 0.027799227799227798,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-010",
+          "chunk_id": "pm-010::大促发券 OOMKilled 复盘（50081_K8S_POD_OOMKILLED）",
+          "es_score": 56.894344,
+          "vector_score": 0.7629952430725098,
+          "rrf_score": 0.03177805800756621,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50082_K8S_NODE_NOT_READY",
+      "type": "exact",
+      "query": "50082_K8S_NODE_NOT_READY",
+      "expected_docs": [
+        "order-center-api",
+        "pm-011",
+        "rb-010"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-011",
+          "chunk_id": "pm-011::节点 NotReady 与 NTP 漂移叠加故障复盘（50082_K8S_NODE_NOT_READY）",
+          "es_score": 55.04821,
+          "vector_score": 0.7672796249389648,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-010",
+          "chunk_id": "rb-010::节点 NotReady 与时钟漂移排查手册（50082_K8S_NODE_NOT_READY）",
+          "es_score": 55.342964,
+          "vector_score": 0.7373088002204895,
+          "rrf_score": 0.03177805800756621,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-011",
+          "chunk_id": "pm-011::节点 NotReady 与 NTP 漂移叠加故障复盘（50082_K8S_NODE_NOT_READY） > 复盘教训",
+          "es_score": 49.61469,
+          "vector_score": 0.7632092833518982,
+          "rrf_score": 0.0315136476426799,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50091_JVM_GC_PAUSE",
+      "type": "exact",
+      "query": "50091_JVM_GC_PAUSE",
+      "expected_docs": [
+        "order-center-api",
+        "pm-012",
+        "rb-011"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-011",
+          "chunk_id": "rb-011::JVM GC 停顿排查手册（50091_JVM_GC_PAUSE） > 排查步骤 > 第二步：堆使用分布",
+          "es_score": 44.76143,
+          "vector_score": 0.6932202577590942,
+          "rrf_score": 0.028370221327967807,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-012",
+          "chunk_id": "pm-012::用户服务长 GC 停顿复盘（50091_JVM_GC_PAUSE）",
+          "es_score": 55.947594,
+          "vector_score": 0.8316330909729004,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-012",
+          "chunk_id": "pm-012::用户服务长 GC 停顿复盘（50091_JVM_GC_PAUSE） > 修复措施",
+          "es_score": 52.601242,
+          "vector_score": 0.7931295037269592,
+          "rrf_score": 0.03125,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50092_THREAD_POOL_EXHAUSTED",
+      "type": "exact",
+      "query": "50092_THREAD_POOL_EXHAUSTED",
+      "expected_docs": [
+        "pm-013",
+        "rb-012"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-013",
+          "chunk_id": "pm-013::订单异步线程池耗尽复盘（50092_THREAD_POOL_EXHAUSTED）",
+          "es_score": 56.379463,
+          "vector_score": 0.7730802297592163,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-012",
+          "chunk_id": "rb-012::线程池耗尽排查手册（50092_THREAD_POOL_EXHAUSTED）",
+          "es_score": 57.00719,
+          "vector_score": 0.7730602622032166,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-012",
+          "chunk_id": "rb-012::线程池耗尽排查手册（50092_THREAD_POOL_EXHAUSTED） > 适用症状",
+          "es_score": 54.203793,
+          "vector_score": 0.7293388843536377,
+          "rrf_score": 0.031746031746031744,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50101_SLOW_SQL_DETECTED",
+      "type": "exact",
+      "query": "50101_SLOW_SQL_DETECTED",
+      "expected_docs": [
+        "order-center-api",
+        "pm-001",
+        "rb-001"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-001",
+          "chunk_id": "rb-001::订单创建超时排查手册（50012_DB_TIMEOUT） > 排查步骤 > 第二步：定位慢 SQL",
+          "es_score": 20.0,
+          "vector_score": 0.7071676850318909,
+          "rrf_score": 0.03028233151183971,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 复盘教训",
+          "es_score": 52.279484,
+          "vector_score": 0.6610463857650757,
+          "rrf_score": 0.03149801587301587,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 根因分析",
+          "es_score": 20.0,
+          "vector_score": 0.6712849140167236,
+          "rrf_score": 0.030798389007344232,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50111_CERT_EXPIRING",
+      "type": "exact",
+      "query": "50111_CERT_EXPIRING",
+      "expected_docs": [
+        "rb-014"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-014",
+          "chunk_id": "rb-014::证书过期排查手册（50111_CERT_EXPIRING）",
+          "es_score": 61.046776,
+          "vector_score": 0.7820541262626648,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-014",
+          "chunk_id": "rb-014::证书过期排查手册（50111_CERT_EXPIRING） > 适用症状",
+          "es_score": 57.61006,
+          "vector_score": 0.7216417193412781,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-014",
+          "chunk_id": "rb-014::证书过期排查手册（50111_CERT_EXPIRING） > 排查步骤 > 第三步：mTLS 客户端证书",
+          "es_score": 49.53006,
+          "vector_score": 0.6454065442085266,
+          "rrf_score": 0.030536130536130537,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50121_DNS_RESOLUTION_FAILED",
+      "type": "exact",
+      "query": "50121_DNS_RESOLUTION_FAILED",
+      "expected_docs": [
+        "order-center-api",
+        "pm-014"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-014",
+          "chunk_id": "pm-014::库存同步 DNS 解析失败复盘（50121_DNS_RESOLUTION_FAILED）",
+          "es_score": 63.914963,
+          "vector_score": 0.8006381392478943,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-014",
+          "chunk_id": "pm-014::库存同步 DNS 解析失败复盘（50121_DNS_RESOLUTION_FAILED） > 复盘教训",
+          "es_score": 58.958717,
+          "vector_score": 0.7818986773490906,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-014",
+          "chunk_id": "pm-014::库存同步 DNS 解析失败复盘（50121_DNS_RESOLUTION_FAILED） > 事故摘要",
+          "es_score": 58.958717,
+          "vector_score": 0.7435210943222046,
+          "rrf_score": 0.031754032258064516,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50131_NTP_DRIFT",
+      "type": "exact",
+      "query": "50131_NTP_DRIFT",
+      "expected_docs": [
+        "order-center-api",
+        "pm-011",
+        "rb-010"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-010",
+          "chunk_id": "rb-010::节点 NotReady 与时钟漂移排查手册（50082_K8S_NODE_NOT_READY） > 排查步骤 > 第二步：时钟漂移检查",
+          "es_score": 48.18347,
+          "vector_score": 0.6412591934204102,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-010",
+          "chunk_id": "rb-010::节点 NotReady 与时钟漂移排查手册（50082_K8S_NODE_NOT_READY） > 适用症状",
+          "es_score": 53.251064,
+          "vector_score": 0.5999152064323425,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-011",
+          "chunk_id": "pm-011::节点 NotReady 与 NTP 漂移叠加故障复盘（50082_K8S_NODE_NOT_READY） > 根因分析",
+          "es_score": 44.00276,
+          "vector_score": 0.6007305979728699,
+          "rrf_score": 0.03128054740957967,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50141_CONNECTION_POOL_EXHAUSTED",
+      "type": "exact",
+      "query": "50141_CONNECTION_POOL_EXHAUSTED",
+      "expected_docs": [
+        "pm-001",
+        "rb-001"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 复盘教训",
+          "es_score": 52.279484,
+          "vector_score": 0.6536354422569275,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 事故摘要",
+          "es_score": 50.30038,
+          "vector_score": 0.6160338521003723,
+          "rrf_score": 0.029957522915269395,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-001",
+          "chunk_id": "rb-001::订单创建超时排查手册（50012_DB_TIMEOUT） > 适用症状",
+          "es_score": 57.840576,
+          "vector_score": 0.5825645327568054,
+          "rrf_score": 0.02889344262295082,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50151_FEIGN_TIMEOUT",
+      "type": "exact",
+      "query": "50151_FEIGN_TIMEOUT",
+      "expected_docs": [
+        "order-center-api",
+        "pm-007",
+        "pm-013",
+        "rb-005",
+        "rb-012"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-005",
+          "chunk_id": "rb-005::支付网关异常排查手册（50041_PAY_GATEWAY_502） > 排查步骤 > 第二步：Feign 超时与熔断状态",
+          "es_score": 45.67249,
+          "vector_score": 0.6653071045875549,
+          "rrf_score": 0.032018442622950824,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "order-center-api",
+          "chunk_id": "order-center-api::POST /api/v1/orders/{orderId}/pay",
+          "es_score": 52.325867,
+          "vector_score": 0.5928842425346375,
+          "rrf_score": 0.03177805800756621,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-007",
+          "chunk_id": "pm-007::第三方支付网关抖动引发支付链路 502 复盘（50041_PAY_GATEWAY_502） > 根因分析",
+          "es_score": 43.61583,
+          "vector_score": 0.6223669052124023,
+          "rrf_score": 0.031054405392392875,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-50161_SENTINEL_BLOCKED",
+      "type": "exact",
+      "query": "50161_SENTINEL_BLOCKED",
+      "expected_docs": [
+        "order-center-api",
+        "pm-003",
+        "rb-008"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-008",
+          "chunk_id": "rb-008::限流与熔断排查手册（42901_RATE_LIMIT_EXCEEDED / 50161_SENTINEL_BLOCKED）",
+          "es_score": 58.357925,
+          "vector_score": 0.6708894371986389,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-008",
+          "chunk_id": "rb-008::限流与熔断排查手册（42901_RATE_LIMIT_EXCEEDED / 50161_SENTINEL_BLOCKED） > 适用症状",
+          "es_score": 55.75807,
+          "vector_score": 0.7014608383178711,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-008",
+          "chunk_id": "rb-008::限流与熔断排查手册（42901_RATE_LIMIT_EXCEEDED / 50161_SENTINEL_BLOCKED） > 排查步骤 > 第一步：看 Sentinel 实时阈值",
+          "es_score": 47.39,
+          "vector_score": 0.6286467909812927,
+          "rrf_score": 0.03125763125763126,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-51103_H2_CONCURRENT_WRITE_CORRUPTION",
+      "type": "exact",
+      "query": "51103_H2_CONCURRENT_WRITE_CORRUPTION",
+      "expected_docs": [
+        "pm-104",
+        "rb-115"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-104",
+          "chunk_id": "pm-104::复盘：账号库损坏——容器与宿主进程共写 H2，锁没跨过挂载点（51103_H2_CONCURRENT_WRITE_CORRUPTION）",
+          "es_score": 51.483856,
+          "vector_score": 0.6959625482559204,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-115",
+          "chunk_id": "rb-115::H2 库文件损坏（无法启动 / chunk 不可恢复）排查与处置手册（51103_H2_CONCURRENT_WRITE_CORRUPTION）",
+          "es_score": 51.972324,
+          "vector_score": 0.6635550260543823,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-115",
+          "chunk_id": "rb-115::H2 库文件损坏（无法启动 / chunk 不可恢复）排查与处置手册（51103_H2_CONCURRENT_WRITE_CORRUPTION） > 排查步骤",
+          "es_score": 47.344955,
+          "vector_score": 0.5993566513061523,
+          "rrf_score": 0.03149801587301587,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-51201_CIRCUIT_BREAKER_NO_SELFHEAL",
+      "type": "exact",
+      "query": "51201_CIRCUIT_BREAKER_NO_SELFHEAL",
+      "expected_docs": [
+        "pm-201",
+        "rb-201"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-201",
+          "chunk_id": "rb-201::降级档位不回落排查手册（51201_CIRCUIT_BREAKER_NO_SELFHEAL）",
+          "es_score": 55.642715,
+          "vector_score": 0.6795411109924316,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-201",
+          "chunk_id": "pm-201::复盘：熔断冷却到期仍恒判 L2，降级状态机永不自愈（51201_CIRCUIT_BREAKER_NO_SELFHEAL）",
+          "es_score": 52.856125,
+          "vector_score": 0.6143206357955933,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-201",
+          "chunk_id": "rb-201::降级档位不回落排查手册（51201_CIRCUIT_BREAKER_NO_SELFHEAL） > 排查步骤",
+          "es_score": 50.078003,
+          "vector_score": 0.6339627504348755,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-51202_CACHE_EVICTED_EARLY",
+      "type": "exact",
+      "query": "51202_CACHE_EVICTED_EARLY",
+      "expected_docs": [
+        "pm-202",
+        "rb-202"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-202",
+          "chunk_id": "rb-202::缓存命中率骤降排查手册（51202_CACHE_EVICTED_EARLY）",
+          "es_score": 55.642715,
+          "vector_score": 0.7178212404251099,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-202",
+          "chunk_id": "rb-202::缓存命中率骤降排查手册（51202_CACHE_EVICTED_EARLY） > 排查步骤",
+          "es_score": 50.078003,
+          "vector_score": 0.6734405755996704,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-202",
+          "chunk_id": "pm-202::复盘：Redis 容量策略把 2h 的 L1 缓存压成 3 分钟寿命（51202_CACHE_EVICTED_EARLY）",
+          "es_score": 53.11502,
+          "vector_score": 0.6059900522232056,
+          "rrf_score": 0.031754032258064516,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-51203_CONTAINER_MEM_BUDGET",
+      "type": "exact",
+      "query": "51203_CONTAINER_MEM_BUDGET",
+      "expected_docs": [
+        "pm-203",
+        "rb-203"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-203",
+          "chunk_id": "pm-203::复盘：客户端容器 512m 限额触发 OOM 崩溃循环，表现为\"服务起不来\"（51203_CONTAINER_MEM_BUDGET）",
+          "es_score": 51.85979,
+          "vector_score": 0.6913434267044067,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-203",
+          "chunk_id": "rb-203::容器反复重启（疑似 OOMKilled）排查手册（51203_CONTAINER_MEM_BUDGET）",
+          "es_score": 55.04821,
+          "vector_score": 0.6733872294425964,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-203",
+          "chunk_id": "rb-203::容器反复重启（疑似 OOMKilled）排查手册（51203_CONTAINER_MEM_BUDGET） > 排查步骤",
+          "es_score": 49.653538,
+          "vector_score": 0.6404682397842407,
+          "rrf_score": 0.031024531024531024,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-51204_BACKUP_LAYER_MISSING",
+      "type": "exact",
+      "query": "51204_BACKUP_LAYER_MISSING",
+      "expected_docs": [
+        "pm-204",
+        "rb-204"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-204",
+          "chunk_id": "rb-204::备份有效性排查手册（51204_BACKUP_LAYER_MISSING）",
+          "es_score": 56.257732,
+          "vector_score": 0.7543178796768188,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-204",
+          "chunk_id": "pm-204::复盘：\"备份成功\"是假的：文件落在容器可写层，cron 每天假绿（51204_BACKUP_LAYER_MISSING）",
+          "es_score": 52.35029,
+          "vector_score": 0.6541980504989624,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-204",
+          "chunk_id": "rb-204::备份有效性排查手册（51204_BACKUP_LAYER_MISSING） > 排查步骤",
+          "es_score": 50.514793,
+          "vector_score": 0.748077392578125,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-51205_SINGLEFLIGHT_TENANT_GAP",
+      "type": "exact",
+      "query": "51205_SINGLEFLIGHT_TENANT_GAP",
+      "expected_docs": [
+        "pm-205",
+        "rb-205"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-205",
+          "chunk_id": "rb-205::跨租户答案/引用串场排查手册（51205_SINGLEFLIGHT_TENANT_GAP）",
+          "es_score": 55.04821,
+          "vector_score": 0.7368982434272766,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-205",
+          "chunk_id": "pm-205::复盘：并发风暴下跨租户回放全文——单飞组键缺租户（51205_SINGLEFLIGHT_TENANT_GAP）",
+          "es_score": 52.856125,
+          "vector_score": 0.7162511348724365,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-205",
+          "chunk_id": "rb-205::跨租户答案/引用串场排查手册（51205_SINGLEFLIGHT_TENANT_GAP） > 排查步骤",
+          "es_score": 49.653538,
+          "vector_score": 0.680307149887085,
+          "rrf_score": 0.031746031746031744,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-51206_CLIENT_ERROR_LAYERING",
+      "type": "exact",
+      "query": "51206_CLIENT_ERROR_LAYERING",
+      "expected_docs": [
+        "pm-206",
+        "rb-206"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-206",
+          "chunk_id": "rb-206::客户端请求错误却回 5xx 排查手册（51206_CLIENT_ERROR_LAYERING）",
+          "es_score": 54.75834,
+          "vector_score": 0.7148784399032593,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-206",
+          "chunk_id": "pm-206::复盘：客户端自己的错却收到 5xx——错误分层按异常族漏网（51206_CLIENT_ERROR_LAYERING）",
+          "es_score": 52.35029,
+          "vector_score": 0.6825640201568604,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-206",
+          "chunk_id": "rb-206::客户端请求错误却回 5xx 排查手册（51206_CLIENT_ERROR_LAYERING） > 排查步骤",
+          "es_score": 49.445766,
+          "vector_score": 0.6662313938140869,
+          "rrf_score": 0.031746031746031744,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-51207_HOSTPORT_PROXY_LATENCY",
+      "type": "exact",
+      "query": "51207_HOSTPORT_PROXY_LATENCY",
+      "expected_docs": [
+        "pm-207",
+        "rb-207"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-207",
+          "chunk_id": "pm-207::复盘：客户端恒定 ~2.05s 死区，被误判为应用性能缺陷（51207_HOSTPORT_PROXY_LATENCY）",
+          "es_score": 53.11502,
+          "vector_score": 0.7680335640907288,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-207",
+          "chunk_id": "rb-207::端到端延迟远大于服务端耗时排查手册（51207_HOSTPORT_PROXY_LATENCY）",
+          "es_score": 53.916786,
+          "vector_score": 0.7492138743400574,
+          "rrf_score": 0.032018442622950824,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-207",
+          "chunk_id": "rb-207::端到端延迟远大于服务端耗时排查手册（51207_HOSTPORT_PROXY_LATENCY） > 排查步骤",
+          "es_score": 48.83956,
+          "vector_score": 0.7679485082626343,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "exact-51208_DEPENDENCY_DOWN",
+      "type": "exact",
+      "query": "51208_DEPENDENCY_DOWN",
+      "expected_docs": [
+        "rb-208"
+      ],
+      "fast_path": true,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-208",
+          "chunk_id": "rb-208::依赖组件不可用（Redis/ES/Qdrant）排查手册（51208_DEPENDENCY_DOWN）",
+          "es_score": 60.12814,
+          "vector_score": 0.6479475498199463,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-208",
+          "chunk_id": "rb-208::依赖组件不可用（Redis/ES/Qdrant）排查手册（51208_DEPENDENCY_DOWN） > 排查步骤",
+          "es_score": 53.994827,
+          "vector_score": 0.6300970315933228,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-208",
+          "chunk_id": "rb-208::依赖组件不可用（Redis/ES/Qdrant）排查手册（51208_DEPENDENCY_DOWN） > 适用症状",
+          "es_score": 41.686783,
+          "vector_score": 0.6003016233444214,
+          "rrf_score": 0.03149801587301587,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "sem-01",
+      "type": "semantic",
+      "query": "下单一直超时页面转圈，数据库是不是扛不住了",
+      "expected_docs": [
+        "rb-001",
+        "pm-001"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 事故摘要",
+          "es_score": 0.0,
+          "vector_score": 0.6524403095245361,
+          "rrf_score": 0.014925373134328358,
+          "rerank_score": 0.18611903213708697
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-001",
+          "chunk_id": "rb-001::订单创建超时排查手册（50012_DB_TIMEOUT） > 适用症状",
+          "es_score": 0.0,
+          "vector_score": 0.6629756093025208,
+          "rrf_score": 0.015625,
+          "rerank_score": 0.18542635294324036
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 修复措施",
+          "es_score": 15.095571,
+          "vector_score": 0.6989161968231201,
+          "rrf_score": 0.030886196246139225,
+          "rerank_score": 0.1853560440376852
+        }
+      ]
+    },
+    {
+      "id": "sem-02",
+      "type": "semantic",
+      "query": "连接池被占满，获取连接等待超时",
+      "expected_docs": [
+        "rb-001",
+        "pm-001",
+        "rb-012"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-001",
+          "chunk_id": "rb-001::订单创建超时排查手册（50012_DB_TIMEOUT） > 排查步骤 > 第一步：确认是数据库慢还是连接池满",
+          "es_score": 28.375221,
+          "vector_score": 0.6968277096748352,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.6233520421803939
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-001",
+          "chunk_id": "rb-001::订单创建超时排查手册（50012_DB_TIMEOUT） > 排查步骤 > 第三步：连接池排查",
+          "es_score": 18.332495,
+          "vector_score": 0.7040945887565613,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.38403586588522703
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 事故摘要",
+          "es_score": 13.821968,
+          "vector_score": 0.6421599388122559,
+          "rrf_score": 0.028006267136701922,
+          "rerank_score": 0.23017571103213297
+        }
+      ]
+    },
+    {
+      "id": "sem-03",
+      "type": "semantic",
+      "query": "库存扣减的时候事务互相卡住回滚了",
+      "expected_docs": [
+        "rb-002",
+        "pm-002"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-002",
+          "chunk_id": "rb-002::数据库死锁排查手册（50013_DB_DEADLOCK） > 适用症状",
+          "es_score": 15.560188,
+          "vector_score": 0.6153677701950073,
+          "rrf_score": 0.02886002886002886,
+          "rerank_score": 0.2846406105699201
+        },
+        {
+          "rank": 2,
+          "doc_id": "order-center-api",
+          "chunk_id": "order-center-api::POST /api/v1/inventory/deduct",
+          "es_score": 17.08827,
+          "vector_score": 0.6939409375190735,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.26999225507711283
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-002",
+          "chunk_id": "pm-002::热点 SKU 扣减死锁复盘（50013_DB_DEADLOCK） > 根因分析",
+          "es_score": 17.523151,
+          "vector_score": 0.6923514604568481,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.19722141934916812
+        }
+      ]
+    },
+    {
+      "id": "sem-04",
+      "type": "semantic",
+      "query": "购物车加载不出来，缓存服务响应太慢",
+      "expected_docs": [
+        "rb-003",
+        "pm-003"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-003",
+          "chunk_id": "pm-003::购物车 Redis 超时雪崩复盘（50021_REDIS_TIMEOUT） > 根因分析",
+          "es_score": 20.819063,
+          "vector_score": 0.7211682796478271,
+          "rrf_score": 0.032018442622950824,
+          "rerank_score": 0.3128761257136568
+        },
+        {
+          "rank": 2,
+          "doc_id": "order-center-api",
+          "chunk_id": "order-center-api::GET /api/v1/cart",
+          "es_score": 30.49012,
+          "vector_score": 0.6431286334991455,
+          "rrf_score": 0.03177805800756621,
+          "rerank_score": 0.2792470299806223
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-003",
+          "chunk_id": "pm-003::购物车 Redis 超时雪崩复盘（50021_REDIS_TIMEOUT） > 复盘教训",
+          "es_score": 20.524067,
+          "vector_score": 0.5831763744354248,
+          "rrf_score": 0.028205128205128206,
+          "rerank_score": 0.18617923328425076
+        }
+      ]
+    },
+    {
+      "id": "sem-05",
+      "type": "semantic",
+      "query": "登录失败，连不上会话存储的 Redis",
+      "expected_docs": [
+        "rb-003",
+        "pm-004"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-004",
+          "chunk_id": "pm-004::Session 服务 Redis 连接拒绝复盘（50022_REDIS_CONN_REFUSED） > 事故摘要",
+          "es_score": 14.057314,
+          "vector_score": 0.7579313516616821,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.2888978044248566
+        },
+        {
+          "rank": 2,
+          "doc_id": "order-center-api",
+          "chunk_id": "order-center-api::POST /api/v1/users/login",
+          "es_score": 14.263162,
+          "vector_score": 0.6758876442909241,
+          "rrf_score": 0.03128054740957967,
+          "rerank_score": 0.1871116814259224
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-003",
+          "chunk_id": "rb-003::Redis 超时与连接拒绝排查手册（50021_REDIS_TIMEOUT / 50022_REDIS_CONN_REFUSED） > 适用症状",
+          "es_score": 14.464773,
+          "vector_score": 0.6276795268058777,
+          "rrf_score": 0.03131881575727918,
+          "rerank_score": 0.18619929918697178
+        }
+      ]
+    },
+    {
+      "id": "sem-06",
+      "type": "semantic",
+      "query": "支付回调处理特别慢，消息堆积了几十万",
+      "expected_docs": [
+        "rb-004",
+        "pm-005"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-005",
+          "chunk_id": "pm-005::支付回调 MQ 积压复盘（50031_MQ_CONSUME_LAG） > 事故摘要",
+          "es_score": 19.01742,
+          "vector_score": 0.7652562260627747,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.3069174064732678
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-005",
+          "chunk_id": "pm-005::支付回调 MQ 积压复盘（50031_MQ_CONSUME_LAG） > 根因分析",
+          "es_score": 17.65878,
+          "vector_score": 0.7174931168556213,
+          "rrf_score": 0.03125763125763126,
+          "rerank_score": 0.2597768942747782
+        },
+        {
+          "rank": 3,
+          "doc_id": "order-center-api",
+          "chunk_id": "order-center-api::POST /api/v1/payments/notify",
+          "es_score": 23.287357,
+          "vector_score": 0.7420529723167419,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.2112482463041094
+        }
+      ]
+    },
+    {
+      "id": "sem-07",
+      "type": "semantic",
+      "query": "订单事件发不出去，消息队列投递失败",
+      "expected_docs": [
+        "rb-004",
+        "pm-006"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-006",
+          "chunk_id": "pm-006::订单事件投递失败导致状态不一致复盘（50032_MQ_SEND_FAILED） > 修复措施",
+          "es_score": 33.42306,
+          "vector_score": 0.7642113566398621,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.6185519493759326
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-006",
+          "chunk_id": "pm-006::订单事件投递失败导致状态不一致复盘（50032_MQ_SEND_FAILED） > 事故摘要",
+          "es_score": 29.846092,
+          "vector_score": 0.7717082500457764,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.4095401633883203
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-006",
+          "chunk_id": "pm-006::订单事件投递失败导致状态不一致复盘（50032_MQ_SEND_FAILED）",
+          "es_score": 30.058474,
+          "vector_score": 0.7691410779953003,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.40893040282156246
+        }
+      ]
+    },
+    {
+      "id": "sem-08",
+      "type": "semantic",
+      "query": "第三方支付渠道挂了，下单付款全部报错",
+      "expected_docs": [
+        "rb-005",
+        "pm-007"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-007",
+          "chunk_id": "pm-007::第三方支付网关抖动引发支付链路 502 复盘（50041_PAY_GATEWAY_502） > 事故摘要",
+          "es_score": 27.919819,
+          "vector_score": 0.7050933241844177,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.19698542092259758
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-007",
+          "chunk_id": "pm-007::第三方支付网关抖动引发支付链路 502 复盘（50041_PAY_GATEWAY_502） > 复盘教训",
+          "es_score": 32.160492,
+          "vector_score": 0.7041550278663635,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.19643427025293578
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-007",
+          "chunk_id": "pm-007::第三方支付网关抖动引发支付链路 502 复盘（50041_PAY_GATEWAY_502）",
+          "es_score": 22.685085,
+          "vector_score": 0.7021142244338989,
+          "rrf_score": 0.03055037313432836,
+          "rerank_score": 0.19160416824040777
+        }
+      ]
+    },
+    {
+      "id": "sem-09",
+      "type": "semantic",
+      "query": "回调签名验证不通过，密钥版本对不上",
+      "expected_docs": [
+        "rb-005",
+        "pm-008"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-008",
+          "chunk_id": "pm-008::支付验签批量失败复盘（50042_PAY_SIGN_INVALID） > 事故摘要",
+          "es_score": 27.53679,
+          "vector_score": 0.722784161567688,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.6374735863427397
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-008",
+          "chunk_id": "pm-008::支付验签批量失败复盘（50042_PAY_SIGN_INVALID） > 根因分析",
+          "es_score": 23.485199,
+          "vector_score": 0.69514000415802,
+          "rrf_score": 0.031754032258064516,
+          "rerank_score": 0.3161759501725085
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-005",
+          "chunk_id": "rb-005::支付网关异常排查手册（50041_PAY_GATEWAY_502） > 适用症状",
+          "es_score": 11.12389,
+          "vector_score": 0.6263022422790527,
+          "rrf_score": 0.026631393298059962,
+          "rerank_score": 0.19718209505344975
+        }
+      ]
+    },
+    {
+      "id": "sem-10",
+      "type": "semantic",
+      "query": "订单取消和支付撞车了，状态机报错",
+      "expected_docs": [
+        "rb-006",
+        "pm-009"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-009",
+          "chunk_id": "pm-009::订单状态机冲突告警风暴复盘（40901_ORDER_STATE_CONFLICT） > 事故摘要",
+          "es_score": 23.428349,
+          "vector_score": 0.7412534952163696,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.5709463649747889
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-009",
+          "chunk_id": "pm-009::订单状态机冲突告警风暴复盘（40901_ORDER_STATE_CONFLICT） > 根因分析",
+          "es_score": 25.555172,
+          "vector_score": 0.7792184352874756,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.5360759925377807
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-009",
+          "chunk_id": "pm-009::订单状态机冲突告警风暴复盘（40901_ORDER_STATE_CONFLICT） > 修复措施",
+          "es_score": 17.383877,
+          "vector_score": 0.7298080325126648,
+          "rrf_score": 0.03125763125763126,
+          "rerank_score": 0.260004544862745
+        }
+      ]
+    },
+    {
+      "id": "sem-11",
+      "type": "semantic",
+      "query": "明明显示有货，提交订单却说库存不足",
+      "expected_docs": [
+        "rb-007",
+        "pm-002"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-007",
+          "chunk_id": "rb-007::库存不足排查手册（40902_INVENTORY_INSUFFICIENT） > 适用症状",
+          "es_score": 28.786142,
+          "vector_score": 0.7891007661819458,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.6923936081811058
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-007",
+          "chunk_id": "rb-007::库存不足排查手册（40902_INVENTORY_INSUFFICIENT） > 升级路径",
+          "es_score": 20.535095,
+          "vector_score": 0.7217279672622681,
+          "rrf_score": 0.031746031746031744,
+          "rerank_score": 0.2909104011894277
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-007",
+          "chunk_id": "rb-007::库存不足排查手册（40902_INVENTORY_INSUFFICIENT） > 排查步骤 > 第二步：核对 Redis 预扣水位",
+          "es_score": 16.182343,
+          "vector_score": 0.6715412139892578,
+          "rrf_score": 0.029850746268656716,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "sem-12",
+      "type": "semantic",
+      "query": "大促流量太大，接口被限流拒绝请求",
+      "expected_docs": [
+        "rb-008",
+        "pm-015"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-008",
+          "chunk_id": "rb-008::限流与熔断排查手册（42901_RATE_LIMIT_EXCEEDED / 50161_SENTINEL_BLOCKED） > 适用症状",
+          "es_score": 35.46956,
+          "vector_score": 0.7232168316841125,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.45537054631130686
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 时间线",
+          "es_score": 22.917023,
+          "vector_score": 0.6724168062210083,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.2947049456911233
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-015",
+          "chunk_id": "pm-015::配置中心不可达引发限流误触发复盘（50071_CONFIG_CENTER_UNREACHABLE） > 事故摘要",
+          "es_score": 19.166258,
+          "vector_score": 0.6593892574310303,
+          "rrf_score": 0.03149801587301587,
+          "rerank_score": 0.19963293615183514
+        }
+      ]
+    },
+    {
+      "id": "sem-13",
+      "type": "semantic",
+      "query": "搜索商品报错，说索引不存在",
+      "expected_docs": [
+        "rb-013"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "order-center-api",
+          "chunk_id": "order-center-api::GET /api/v1/search/products",
+          "es_score": 30.685448,
+          "vector_score": 0.7343744039535522,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.47204259399463594
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED） > 搜索索引排查（50051_ES_INDEX_MISSING） > 第一步：确认索引与别名",
+          "es_score": 20.109135,
+          "vector_score": 0.7089253664016724,
+          "rrf_score": 0.03128054740957967,
+          "rerank_score": 0.19922219822558612
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED） > 适用症状",
+          "es_score": 28.789948,
+          "vector_score": 0.6493688821792603,
+          "rrf_score": 0.031754032258064516,
+          "rerank_score": 0.18551674016808942
+        }
+      ]
+    },
+    {
+      "id": "sem-14",
+      "type": "semantic",
+      "query": "用户头像上传失败，对象存储拒绝访问",
+      "expected_docs": [
+        "rb-013"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "order-center-api",
+          "chunk_id": "order-center-api::POST /api/v1/users/avatar",
+          "es_score": 17.839706,
+          "vector_score": 0.7450135350227356,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.3388415171688402
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED） > 适用症状",
+          "es_score": 17.504229,
+          "vector_score": 0.6651443243026733,
+          "rrf_score": 0.03225806451612903,
+          "rerank_score": 0.27992220018970543
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-013",
+          "chunk_id": "rb-013::搜索索引与媒体资源排查手册（50051_ES_INDEX_MISSING / 50061_OSS_UPLOAD_DENIED） > OSS 上传排查（50061_OSS_UPLOAD_DENIED）",
+          "es_score": 7.7501235,
+          "vector_score": 0.6076573133468628,
+          "rrf_score": 0.026742581090407176,
+          "rerank_score": 0.15312642476979452
+        }
+      ]
+    },
+    {
+      "id": "sem-15",
+      "type": "semantic",
+      "query": "配置中心连不上，服务拉不到最新配置",
+      "expected_docs": [
+        "pm-015",
+        "pm-004",
+        "pm-014"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-015",
+          "chunk_id": "pm-015::配置中心不可达引发限流误触发复盘（50071_CONFIG_CENTER_UNREACHABLE）",
+          "es_score": 25.030123,
+          "vector_score": 0.7556965947151184,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.21054840120013696
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-004",
+          "chunk_id": "pm-004::Session 服务 Redis 连接拒绝复盘（50022_REDIS_CONN_REFUSED） > 修复措施",
+          "es_score": 30.401564,
+          "vector_score": 0.5821890234947205,
+          "rrf_score": 0.0287391216352965,
+          "rerank_score": 0.19659181108923
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-015",
+          "chunk_id": "pm-015::配置中心不可达引发限流误触发复盘（50071_CONFIG_CENTER_UNREACHABLE） > 事故摘要",
+          "es_score": 19.724358,
+          "vector_score": 0.6781669855117798,
+          "rrf_score": 0.030536130536130537,
+          "rerank_score": 0.19416368115851448
+        }
+      ]
+    },
+    {
+      "id": "sem-16",
+      "type": "semantic",
+      "query": "发券服务容器被杀掉了，反复重启",
+      "expected_docs": [
+        "rb-009",
+        "pm-010"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-010",
+          "chunk_id": "pm-010::大促发券 OOMKilled 复盘（50081_K8S_POD_OOMKILLED） > 事故摘要",
+          "es_score": 15.2135,
+          "vector_score": 0.700061023235321,
+          "rrf_score": 0.029957522915269395,
+          "rerank_score": 0.5248481325546002
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-203",
+          "chunk_id": "rb-203::容器反复重启（疑似 OOMKilled）排查手册（51203_CONTAINER_MEM_BUDGET） > 排查步骤 > 第一步：先判定是不是被内核杀掉",
+          "es_score": 21.468119,
+          "vector_score": 0.6895288228988647,
+          "rrf_score": 0.0315136476426799,
+          "rerank_score": 0.30780171312233057
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-203",
+          "chunk_id": "rb-203::容器反复重启（疑似 OOMKilled）排查手册（51203_CONTAINER_MEM_BUDGET） > 升级路径",
+          "es_score": 15.921216,
+          "vector_score": 0.670508623123169,
+          "rrf_score": 0.02877846790890269,
+          "rerank_score": 0.272932195272615
+        }
+      ]
+    },
+    {
+      "id": "sem-17",
+      "type": "semantic",
+      "query": "K8s 节点掉线了，Pod 调度不上去",
+      "expected_docs": [
+        "rb-010",
+        "pm-011"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-011",
+          "chunk_id": "pm-011::节点 NotReady 与 NTP 漂移叠加故障复盘（50082_K8S_NODE_NOT_READY） > 事故摘要",
+          "es_score": 10.911746,
+          "vector_score": 0.6784185171127319,
+          "rrf_score": 0.029211087420042643,
+          "rerank_score": 0.3691608275651205
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-010",
+          "chunk_id": "rb-010::节点 NotReady 与时钟漂移排查手册（50082_K8S_NODE_NOT_READY） > 止损操作",
+          "es_score": 13.744478,
+          "vector_score": 0.6448213458061218,
+          "rrf_score": 0.029910714285714284,
+          "rerank_score": 0.3450936028488407
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-010",
+          "chunk_id": "rb-010::节点 NotReady 与时钟漂移排查手册（50082_K8S_NODE_NOT_READY） > 排查步骤 > 第三步：驱逐与调度",
+          "es_score": 13.649239,
+          "vector_score": 0.6203769445419312,
+          "rrf_score": 0.0288981288981289,
+          "rerank_score": 0.3433719164673175
+        }
+      ]
+    },
+    {
+      "id": "sem-18",
+      "type": "semantic",
+      "query": "接口每隔几秒卡一下，像是垃圾回收停顿",
+      "expected_docs": [
+        "rb-011",
+        "pm-012"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-011",
+          "chunk_id": "rb-011::JVM GC 停顿排查手册（50091_JVM_GC_PAUSE） > 适用症状",
+          "es_score": 18.983353,
+          "vector_score": 0.6777862906455994,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.2593215064865423
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-012",
+          "chunk_id": "pm-012::用户服务长 GC 停顿复盘（50091_JVM_GC_PAUSE） > 事故摘要",
+          "es_score": 20.711422,
+          "vector_score": 0.6601373553276062,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.1990656181228743
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-011",
+          "chunk_id": "rb-011::JVM GC 停顿排查手册（50091_JVM_GC_PAUSE） > 排查步骤 > 第一步：看 GC 日志",
+          "es_score": 13.205973,
+          "vector_score": 0.617727518081665,
+          "rrf_score": 0.028958333333333336,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "sem-19",
+      "type": "semantic",
+      "query": "异步任务全部排队，线程池满了拒绝执行",
+      "expected_docs": [
+        "rb-012",
+        "pm-013"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-012",
+          "chunk_id": "rb-012::线程池耗尽排查手册（50092_THREAD_POOL_EXHAUSTED） > 排查步骤 > 第二步：线程在忙什么",
+          "es_score": 15.3901825,
+          "vector_score": 0.6283068656921387,
+          "rrf_score": 0.028814262023217248,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-013",
+          "chunk_id": "pm-013::订单异步线程池耗尽复盘（50092_THREAD_POOL_EXHAUSTED） > 事故摘要",
+          "es_score": 20.1802,
+          "vector_score": 0.697813868522644,
+          "rrf_score": 0.03128054740957967,
+          "rerank_score": 0.4206539709591333
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-013",
+          "chunk_id": "pm-013::订单异步线程池耗尽复盘（50092_THREAD_POOL_EXHAUSTED） > 根因分析",
+          "es_score": 24.13024,
+          "vector_score": 0.6736248135566711,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.26840711865710587
+        }
+      ]
+    },
+    {
+      "id": "sem-20",
+      "type": "semantic",
+      "query": "内部域名解析不了，服务之间调不通",
+      "expected_docs": [
+        "pm-014"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-014",
+          "chunk_id": "pm-014::库存同步 DNS 解析失败复盘（50121_DNS_RESOLUTION_FAILED） > 复盘教训",
+          "es_score": 16.216322,
+          "vector_score": 0.6669970750808716,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.19912434264368284
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-014",
+          "chunk_id": "pm-014::库存同步 DNS 解析失败复盘（50121_DNS_RESOLUTION_FAILED） > 修复措施",
+          "es_score": 16.034208,
+          "vector_score": 0.6711254119873047,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.19513248619419515
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-014",
+          "chunk_id": "pm-014::库存同步 DNS 解析失败复盘（50121_DNS_RESOLUTION_FAILED） > 事故摘要",
+          "es_score": 14.691518,
+          "vector_score": 0.647009015083313,
+          "rrf_score": 0.030536130536130537,
+          "rerank_score": 0.1934506827921886
+        }
+      ]
+    },
+    {
+      "id": "sem-21",
+      "type": "semantic",
+      "query": "机器时间不准，签名被判定为未来时间",
+      "expected_docs": [
+        "rb-010",
+        "pm-011"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-010",
+          "chunk_id": "rb-010::节点 NotReady 与时钟漂移排查手册（50082_K8S_NODE_NOT_READY） > 适用症状",
+          "es_score": 0.0,
+          "vector_score": 0.580009937286377,
+          "rrf_score": 0.016129032258064516,
+          "rerank_score": 0.1868511252133012
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-010",
+          "chunk_id": "rb-010::节点 NotReady 与时钟漂移排查手册（50082_K8S_NODE_NOT_READY） > 排查步骤 > 第二步：时钟漂移检查",
+          "es_score": 14.040292,
+          "vector_score": 0.5739103555679321,
+          "rrf_score": 0.029386529386529386,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-011",
+          "chunk_id": "pm-011::节点 NotReady 与 NTP 漂移叠加故障复盘（50082_K8S_NODE_NOT_READY） > 根因分析",
+          "es_score": 18.515337,
+          "vector_score": 0.5247936844825745,
+          "rrf_score": 0.026984126984126985,
+          "rerank_score": 0.1775763377047476
+        }
+      ]
+    },
+    {
+      "id": "sem-22",
+      "type": "semantic",
+      "query": "数据库连接泄漏，池子耗尽要重启",
+      "expected_docs": [
+        "rb-001",
+        "pm-001"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-001",
+          "chunk_id": "rb-001::订单创建超时排查手册（50012_DB_TIMEOUT） > 止损操作",
+          "es_score": 27.235918,
+          "vector_score": 0.6456024646759033,
+          "rrf_score": 0.03131881575727918,
+          "rerank_score": 0.48670872032981816
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-001",
+          "chunk_id": "rb-001::订单创建超时排查手册（50012_DB_TIMEOUT） > 排查步骤 > 第三步：连接池排查",
+          "es_score": 16.58627,
+          "vector_score": 0.6455341577529907,
+          "rrf_score": 0.03057889822595705,
+          "rerank_score": 0.2893452696172673
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 事故摘要",
+          "es_score": 8.948955,
+          "vector_score": 0.6508080959320068,
+          "rrf_score": 0.026137303556658397,
+          "rerank_score": 0.20318711877635928
+        }
+      ]
+    },
+    {
+      "id": "sem-23",
+      "type": "semantic",
+      "query": "调用下游服务超时，Feign 读超时",
+      "expected_docs": [
+        "rb-005",
+        "pm-007",
+        "pm-013"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-007",
+          "chunk_id": "pm-007::第三方支付网关抖动引发支付链路 502 复盘（50041_PAY_GATEWAY_502） > 根因分析",
+          "es_score": 12.340897,
+          "vector_score": 0.6305113434791565,
+          "rrf_score": 0.03036576949620428,
+          "rerank_score": 0.23917274907270247
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-013",
+          "chunk_id": "pm-013::订单异步线程池耗尽复盘（50092_THREAD_POOL_EXHAUSTED） > 根因分析",
+          "es_score": 15.898208,
+          "vector_score": 0.627385139465332,
+          "rrf_score": 0.032018442622950824,
+          "rerank_score": 0.22369184621668742
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-007",
+          "chunk_id": "pm-007::第三方支付网关抖动引发支付链路 502 复盘（50041_PAY_GATEWAY_502） > 事故摘要",
+          "es_score": 12.855845,
+          "vector_score": 0.5424755811691284,
+          "rrf_score": 0.025914384123339348,
+          "rerank_score": 0.19949606953193516
+        }
+      ]
+    },
+    {
+      "id": "sem-24",
+      "type": "semantic",
+      "query": "HTTPS 握手失败，证书快要过期了",
+      "expected_docs": [
+        "rb-014"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-014",
+          "chunk_id": "rb-014::证书过期排查手册（50111_CERT_EXPIRING） > 适用症状",
+          "es_score": 31.932386,
+          "vector_score": 0.7969735264778137,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.8523405777973442
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-014",
+          "chunk_id": "rb-014::证书过期排查手册（50111_CERT_EXPIRING）",
+          "es_score": 19.167877,
+          "vector_score": 0.5953907370567322,
+          "rrf_score": 0.029116045245077504,
+          "rerank_score": 0.18825290627094826
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-014",
+          "chunk_id": "rb-014::证书过期排查手册（50111_CERT_EXPIRING） > 排查步骤 > 第一步：查证书有效期",
+          "es_score": 17.702793,
+          "vector_score": 0.6683263778686523,
+          "rrf_score": 0.03125763125763126,
+          "rerank_score": 0.18670075867553834
+        }
+      ]
+    },
+    {
+      "id": "sem-25",
+      "type": "semantic",
+      "query": "热点商品加购被熔断保护挡住了",
+      "expected_docs": [
+        "rb-008",
+        "pm-003"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "order-center-api",
+          "chunk_id": "order-center-api::POST /api/v1/cart/items",
+          "es_score": 27.043283,
+          "vector_score": 0.5577273368835449,
+          "rrf_score": 0.02619736419157827,
+          "rerank_score": 0.24032328709834141
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-008",
+          "chunk_id": "rb-008::限流与熔断排查手册（42901_RATE_LIMIT_EXCEEDED / 50161_SENTINEL_BLOCKED） > 止损操作",
+          "es_score": 26.969269,
+          "vector_score": 0.6653797626495361,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.1921011791105152
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-002",
+          "chunk_id": "pm-002::热点 SKU 扣减死锁复盘（50013_DB_DEADLOCK）",
+          "es_score": 9.373585,
+          "vector_score": 0.5922698974609375,
+          "rrf_score": 0.02797339593114241,
+          "rerank_score": 0.16346780011171932
+        }
+      ]
+    },
+    {
+      "id": "sem-26",
+      "type": "semantic",
+      "query": "订单创建一直转圈最后失败了",
+      "expected_docs": [
+        "pm-001"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 事故摘要",
+          "es_score": 14.394715,
+          "vector_score": 0.6463506817817688,
+          "rrf_score": 0.03055037313432836,
+          "rerank_score": 0.19477682505992114
+        },
+        {
+          "rank": 2,
+          "doc_id": "order-center-api",
+          "chunk_id": "order-center-api::POST /api/v1/orders",
+          "es_score": 13.58395,
+          "vector_score": 0.6447069048881531,
+          "rrf_score": 0.030090497737556562,
+          "rerank_score": 0.19148481773642323
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-006",
+          "chunk_id": "pm-006::订单事件投递失败导致状态不一致复盘（50032_MQ_SEND_FAILED） > 事故摘要",
+          "es_score": 17.016424,
+          "vector_score": 0.6663857698440552,
+          "rrf_score": 0.03177805800756621,
+          "rerank_score": 0.19076817213454464
+        }
+      ]
+    },
+    {
+      "id": "sem-27",
+      "type": "semantic",
+      "query": "订单一直转圈圈是什么问题",
+      "expected_docs": [
+        "pm-001"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-006",
+          "chunk_id": "rb-006::订单状态冲突排查手册（40901_ORDER_STATE_CONFLICT） > 排查步骤 > 第一步：查订单状态轨迹",
+          "es_score": 7.853342,
+          "vector_score": 0.5819502472877502,
+          "rrf_score": 0.023959827833572454,
+          "rerank_score": 0.0
+        },
+        {
+          "rank": 2,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT）",
+          "es_score": 5.7721896,
+          "vector_score": 0.5586548447608948,
+          "rrf_score": 0.01818181818181818,
+          "rerank_score": 0.14773625839177376
+        },
+        {
+          "rank": 3,
+          "doc_id": "pm-001",
+          "chunk_id": "pm-001::订单创建接口大面积超时复盘（50012_DB_TIMEOUT） > 修复措施",
+          "es_score": 0.0,
+          "vector_score": 0.6283342838287354,
+          "rrf_score": 0.015625,
+          "rerank_score": 0.13171139292614809
+        }
+      ]
+    },
+    {
+      "id": "sem-28",
+      "type": "semantic",
+      "query": "这台机器的端口都被谁占着，8091 上跑的是谁的服务",
+      "expected_docs": [
+        "rb-101"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-101",
+          "chunk_id": "rb-101::本机辖区清单：这台机器上跑着什么（2026-10-05 实测核对） > 端口占用表（实测，改布局须同步更新）",
+          "es_score": 31.380676,
+          "vector_score": 0.6738520860671997,
+          "rrf_score": 0.030776515151515152,
+          "rerank_score": 0.7917751768840074
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-103",
+          "chunk_id": "rb-103::起不来 / 连不上：端口被别的项目占用（本机 2026-10-04 真实事故） > 真实签名",
+          "es_score": 28.266472,
+          "vector_score": 0.7361741065979004,
+          "rrf_score": 0.03177805800756621,
+          "rerank_score": 0.7438235033106778
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-103",
+          "chunk_id": "rb-103::起不来 / 连不上：端口被别的项目占用（本机 2026-10-04 真实事故） > 排查步骤",
+          "es_score": 33.57294,
+          "vector_score": 0.6610126495361328,
+          "rrf_score": 0.03057889822595705,
+          "rerank_score": 0.7174371679985984
+        }
+      ]
+    },
+    {
+      "id": "sem-29",
+      "type": "semantic",
+      "query": "容器莫名其妙退出了，退出码 137，中间件也连不上",
+      "expected_docs": [
+        "rb-102"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-102",
+          "chunk_id": "rb-102::容器被 OOM 杀 → 中间件连接拒绝 → 网关 500/503（本机 2026-10-04 真实事故，两连发） > 真实签名（不是演练，当天发生了两次）",
+          "es_score": 24.25551,
+          "vector_score": 0.6597915887832642,
+          "rrf_score": 0.0315136476426799,
+          "rerank_score": 0.34229468846621935
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-203",
+          "chunk_id": "rb-203::容器反复重启（疑似 OOMKilled）排查手册（51203_CONTAINER_MEM_BUDGET） > 排查步骤 > 第一步：先判定是不是被内核杀掉",
+          "es_score": 23.548182,
+          "vector_score": 0.6104133725166321,
+          "rrf_score": 0.02821869488536155,
+          "rerank_score": 0.22519881799713068
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-102",
+          "chunk_id": "rb-102::容器被 OOM 杀 → 中间件连接拒绝 → 网关 500/503（本机 2026-10-04 真实事故，两连发） > 为什么会发生",
+          "es_score": 13.413662,
+          "vector_score": 0.6643692851066589,
+          "rrf_score": 0.02797067901234568,
+          "rerank_score": 0.21171468945216504
+        }
+      ]
+    },
+    {
+      "id": "sem-30",
+      "type": "semantic",
+      "query": "起服务报端口被占用，查出来是别的项目把端口占了",
+      "expected_docs": [
+        "rb-103",
+        "rb-114"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-103",
+          "chunk_id": "rb-103::起不来 / 连不上：端口被别的项目占用（本机 2026-10-04 真实事故） > 验证身份而非端口",
+          "es_score": 39.93367,
+          "vector_score": 0.6924428939819336,
+          "rrf_score": 0.0304147465437788,
+          "rerank_score": 0.8106445964173468
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-103",
+          "chunk_id": "rb-103::起不来 / 连不上：端口被别的项目占用（本机 2026-10-04 真实事故）",
+          "es_score": 43.619316,
+          "vector_score": 0.7930088639259338,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.7881034257272405
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-103",
+          "chunk_id": "rb-103::起不来 / 连不上：端口被别的项目占用（本机 2026-10-04 真实事故） > 排查步骤",
+          "es_score": 37.380676,
+          "vector_score": 0.7919226884841919,
+          "rrf_score": 0.0315136476426799,
+          "rerank_score": 0.0
+        }
+      ]
+    },
+    {
+      "id": "sem-31",
+      "type": "semantic",
+      "query": "面板改版后浏览器显示的还是旧版，刷新也没用",
+      "expected_docs": [
+        "rb-104"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-104",
+          "chunk_id": "rb-104::面板改版后浏览器显示的还是旧版（2026-10-05 真实事故，连撞两次） > 通用教训",
+          "es_score": 57.415672,
+          "vector_score": 0.8327054977416992,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.9359198438838379
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-104",
+          "chunk_id": "rb-104::面板改版后浏览器显示的还是旧版（2026-10-05 真实事故，连撞两次）",
+          "es_score": 63.208717,
+          "vector_score": 0.8398925065994263,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.9172305623063117
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-104",
+          "chunk_id": "rb-104::面板改版后浏览器显示的还是旧版（2026-10-05 真实事故，连撞两次） > 处置",
+          "es_score": 51.3606,
+          "vector_score": 0.8057413101196289,
+          "rrf_score": 0.031009615384615385,
+          "rerank_score": 0.8685506654070209
+        }
+      ]
+    },
+    {
+      "id": "sem-32",
+      "type": "semantic",
+      "query": "重新打包后 jar 体积不对，只有 217KB，起的是错的东西",
+      "expected_docs": [
+        "rb-105"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-105",
+          "chunk_id": "rb-105::打包后起的是\"错的东西\"：JVM 锁 jar 导致截断的 jar（本机 2026-09-28 真实事故） > 真实签名",
+          "es_score": 40.618717,
+          "vector_score": 0.7663604021072388,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.8162604370260591
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-105",
+          "chunk_id": "rb-105::打包后起的是\"错的东西\"：JVM 锁 jar 导致截断的 jar（本机 2026-09-28 真实事故） > 处置（顺序是硬要求）",
+          "es_score": 34.541916,
+          "vector_score": 0.634479284286499,
+          "rrf_score": 0.031746031746031744,
+          "rerank_score": 0.4514916513563688
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-105",
+          "chunk_id": "rb-105::打包后起的是\"错的东西\"：JVM 锁 jar 导致截断的 jar（本机 2026-09-28 真实事故）",
+          "es_score": 41.517933,
+          "vector_score": 0.7121210098266602,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.3723195812493377
+        }
+      ]
+    },
+    {
+      "id": "sem-33",
+      "type": "semantic",
+      "query": "模型 API 欠费了，流式对话没有输出但搜索还能用",
+      "expected_docs": [
+        "rb-111"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-111",
+          "chunk_id": "rb-111::模型 API 欠费导致流式链路全灭排查手册（51001_MODEL_ARREARAGE） > 适用症状",
+          "es_score": 27.750648,
+          "vector_score": 0.7235370874404907,
+          "rrf_score": 0.032266458495966696,
+          "rerank_score": 0.7676778183811463
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-111",
+          "chunk_id": "rb-111::模型 API 欠费导致流式链路全灭排查手册（51001_MODEL_ARREARAGE）",
+          "es_score": 33.95303,
+          "vector_score": 0.674217939376831,
+          "rrf_score": 0.03252247488101534,
+          "rerank_score": 0.5988846405104074
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-111",
+          "chunk_id": "rb-111::模型 API 欠费导致流式链路全灭排查手册（51001_MODEL_ARREARAGE） > 防复发",
+          "es_score": 27.475798,
+          "vector_score": 0.5703620910644531,
+          "rrf_score": 0.03055037313432836,
+          "rerank_score": 0.5259086461942317
+        }
+      ]
+    },
+    {
+      "id": "sem-34",
+      "type": "semantic",
+      "query": "Python 里调 bash 报错，手动跑却正常，像是解析到 WSL",
+      "expected_docs": [
+        "rb-113"
+      ],
+      "fast_path": false,
+      "degraded": false,
+      "results": [
+        {
+          "rank": 1,
+          "doc_id": "rb-113",
+          "chunk_id": "rb-113::脚本里 bash 被解析到 WSL 的排查手册（51003_WSL_BASH_INTERCEPT） > 适用症状",
+          "es_score": 40.487675,
+          "vector_score": 0.7853718996047974,
+          "rrf_score": 0.03278688524590164,
+          "rerank_score": 0.8762480285527146
+        },
+        {
+          "rank": 2,
+          "doc_id": "rb-113",
+          "chunk_id": "rb-113::脚本里 bash 被解析到 WSL 的排查手册（51003_WSL_BASH_INTERCEPT） > 教训",
+          "es_score": 27.63775,
+          "vector_score": 0.7684474587440491,
+          "rrf_score": 0.031754032258064516,
+          "rerank_score": 0.6698918321417847
+        },
+        {
+          "rank": 3,
+          "doc_id": "rb-113",
+          "chunk_id": "rb-113::脚本里 bash 被解析到 WSL 的排查手册（51003_WSL_BASH_INTERCEPT） > 止损操作",
+          "es_score": 32.79711,
+          "vector_score": 0.7659430503845215,
+          "rrf_score": 0.03200204813108039,
+          "rerank_score": 0.5646601304458072
+        }
+      ]
+    }
+  ]
+}
