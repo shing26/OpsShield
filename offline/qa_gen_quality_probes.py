@@ -11,8 +11,9 @@
      逐字节相等 ∧ 掩码版不外泄新原文（缓存投毒/回放破防的可执行锁）
   V4 防断言语态——无强标识符泛化症状 2 变体 ×3 连跑：假设信号词在 ∧ 无断言式编号锚定
      （软层上限锁法，grill Q3；上限=探针选词，升级触发线见 OPS 债务闹钟表/ADR-0010）
-  V7 长日志回归锁——8000 字符粘贴日志（≤ 网关 MAX_QUERY_CHARS=8192，留余量）：
-     非拒答 ∧ refs≥1 ∧ cache_hit=none（grill Q1）
+  V7 长日志回归锁——8000 字符粘贴日志（≤ 网关 MAX_QUERY_CHARS=8192，留余量），
+     头部注入每次运行语义可区分的随机工单盐（80–200 字，总长仍 8000）：
+     非拒答 ∧ refs≥1 ∧ cache_hit=none（grill Q1；契约 v1.1：连续 3 次 cache=none）
   V9 接地一致性——答案里出现的错误码必须都落在本轮 refs 覆盖内（判据见 offline/grounding.py）。
      这是防幻觉链路的**事后环**：在线三道闸门管的是"没证据就不答"（事前门控 + 通用文本层护栏），
      本项管的是"答了的内容都有据"——两者互不替代。**零额外 chat 预算**：复用 V2/V4 已产出的
@@ -320,14 +321,79 @@ LONG_HEADS = [
     "帮忙分析这单线上问题，创建订单大面积失败：\n",
 ]
 
+# 契约 v1.1：V7 每次运行要语义可区分，否则 8000 字符的同型长日志会被 L2 语义缓存命中。
+# 实测两版无盐 query 的嵌入余弦 ≈0.99（阈值 0.95 即命中）；注入 80–200 字随机工单盐后
+# 两两余弦 ≤0.93（跨域随机词池把嵌入方向拉开）。盐只进 query 头部，总长仍固定 8000。
+_SALT_REGIONS = ("华东二区", "华北一区", "华南三区", "西南区域", "华中片区",
+                 "东北大区", "西北节点", "海外新加坡站", "欧洲法兰克福", "东南亚雅加达")
+_SALT_SERVICES = ("支付回调网关", "物流轨迹同步", "会员积分服务", "发票开具服务", "库存预占服务",
+                  "优惠券核销服务", "消息推送网关", "订单履约调度", "账户余额服务", "风控决策引擎",
+                  "搜索推荐服务", "统一认证服务")
+_SALT_EVENTS = ("返回大量 504 超时", "出现缓存穿透", "批量任务失败", "证书过期中断", "限流触发拒绝",
+                "主从延迟扩大", "磁盘写入阻塞", "连接池耗尽", "灰度发布回滚", "上游接口熔断",
+                "分区倾斜积压", "索引重建抖动")
+_SALT_METRICS = ("入口 QPS", "Redis 命中率", "首屏加载耗时", "接口成功率", "消息积压量",
+                 "对账差异率", "错误日志速率", "P99 响应时间")
+_SALT_ACTORS = ("客服工单", "运营反馈", "值班告警", "用户投诉", "财务对账", "风控观察",
+                "监控大盘", "商家回访")
+_SALT_IMPACTS = ("大促优惠券核销延迟", "次日达订单延误", "活动页面加载超过五秒", "电子发票长时间收不到",
+                 "退款审核队列积压", "异常登录尝试明显上升", "重复提交导致幂等键冲突", "支付成功率骤降",
+                 "商品详情页空白", "商家无法导出对账单", "新客注册转化受阻", "配送路径规划失败")
+_SALT_SCOPES = ("华东与华南两地", "北京仓与天津仓", "广州深圳多个商户", "成都重庆全部门店",
+                "海外站点全部用户", "大促预热流量", "夜间批处理作业", "移动端与小程序端")
+_SALT_ACTIONS = ("紧急切换备用链路", "临时提高限流阈值", "回滚到上一版本", "扩容数据库连接池",
+                 "人工补开电子发票", "启动灰度熔断", "重置缓存并预热", "暂停营销活动投放")
+_SALT_STATUS = ("仍在持续观察", "已初步恢复", "等待供应商确认", "影响面仍在扩大", "已进入复盘阶段",
+                "暂未定位根因", "已通知相关业务方", "正在压测验证")
+_SALT_UNITS = ("单", "条", "次", "笔")
+# 跨域随机词池（自然/艺术/饮食/体育/交通/科技/医疗/金融/教育/旅行等，语义彼此远离）：
+# 用它们拼一段「现场补充」把每次盐的嵌入方向拉开，比同域运维词更不容易彼此靠拢。
+_SALT_WORDS = (
+    "星空 海洋 山脉 森林 河流 沙漠 冰川 草原 岛屿 峡谷 火山 湖泊 瀑布 珊瑚 极光 季风 潮汐 陨石 彗星 星系 "
+    "钢琴 吉他 鼓点 旋律 合唱 交响 民谣 爵士 摇滚 戏曲 书法 油画 雕塑 摄影 陶艺 舞蹈 话剧 相声 魔术 杂技 "
+    "咖啡 茶饮 面点 火锅 烧烤 烘焙 甜品 香料 米酒 果汁 蔬菜 水果 坚果 谷物 豆类 菌菇 海产 禽肉 乳品 酱料 "
+    "足球 篮球 排球 网球 羽毛球 乒乓 游泳 田径 体操 滑雪 攀岩 冲浪 骑行 马拉松 围棋 象棋 桥牌 射箭 击剑 赛艇 "
+    "铁路 航空 港口 隧道 桥梁 地铁 公交 航运 物流 仓储 冷链 快递 驿站 航线 班次 换乘 调度 运力 油耗 里程 "
+    "芯片 光纤 卫星 雷达 传感器 服务器 数据库 算法 加密 协议 网络 终端 云端 缓存 队列 索引 集群 带宽 延迟 吞吐 "
+    "疫苗 门诊 病房 手术 药品 护理 体检 康复 急救 影像 化验 麻醉 缝合 输液 处方 医保 会诊 随访 复诊 转诊 "
+    "税收 利率 汇率 债券 股票 基金 保险 信贷 结算 审计 预算 成本 利润 资产 负债 现金 抵押 担保 分红 回购 "
+    "图书 报刊 杂志 词典 教材 论文 讲座 实验 课程 考试 学位 导师 校园 毕业 实习 答辩 学分 奖学金 选修 旁听 "
+    "旅游 酒店 民宿 景区 门票 导游 行程 签证 航班 行李 攻略 自驾 露营 徒步 登山 潜水 观光 纪念品 特产 明信片"
+).split()
+
+
+def _longlog_salt() -> str:
+    """生成 80–200 字的随机工单盐：一段随机工单叙事 + 一段跨域随机补充线索。
+
+    盐只用于让 V7 每次运行的 query 语义可区分（契约 v1.1），不改变日志块主体与判定；
+    总长度仍由调用方裁到 8000。随机源统一走 secrets（与既有探针一致）。"""
+    narrative = ""
+    for _ in range(80):
+        narrative = (
+            f"工单背景：{secrets.choice(_SALT_REGIONS)}{secrets.choice(_SALT_SERVICES)}于"
+            f"{secrets.randbelow(12) + 1}月{secrets.randbelow(28) + 1}日{secrets.randbelow(24)}时起"
+            f"{secrets.choice(_SALT_EVENTS)}，监控显示{secrets.choice(_SALT_METRICS)}由"
+            f"{secrets.randbelow(60) + 30}降至{secrets.randbelow(30) + 2}，"
+            f"{secrets.choice(_SALT_ACTORS)}反馈{secrets.choice(_SALT_IMPACTS)}；受影响范围涉及"
+            f"{secrets.choice(_SALT_SCOPES)}约{secrets.randbelow(9000) + 300}{secrets.choice(_SALT_UNITS)}，"
+            f"{secrets.choice(_SALT_ACTORS)}已{secrets.choice(_SALT_ACTIONS)}，当前{secrets.choice(_SALT_STATUS)}。")
+        if 110 <= len(narrative) <= 130:
+            break
+    narrative = narrative[:130]
+    n = max(6, (200 - len(narrative) - 6) // 3)
+    words = "、".join(secrets.choice(_SALT_WORDS) for _ in range(n))
+    return (narrative + "现场补充：" + words)[:200]
+
 
 def run_longlog(token: str) -> None:
-    """回归锁（grill Q1：修复已砍，留锁防"长日志失明"回退）。防 L2 语义缓存命中=开场模板
-    随机池 + 日志块乱序（secrets 作随机源）；若重跑仍被 L2 命中则 FAIL——那等于没验到检索链路，
-    届时加换模板即可（L2 为 Qdrant 持久存储，禁为探针刷缓存）。"""
+    """回归锁（grill Q1：修复已砍，留锁防"长日志失明"回退）。防 L2 语义缓存命中=每次运行注入
+    语义可区分的随机工单盐（80–200 字）+ 开场模板随机池 + 日志块乱序（secrets 作随机源）；
+    总长仍固定 8000。若重跑仍被 L2 命中则 FAIL——那等于没验到检索链路（L2 为 Qdrant 持久存储，
+    禁为探针刷缓存；契约 v1.1 要求连续 3 次 cache=none）。"""
+    salt = _longlog_salt()
     head = LONG_HEADS[secrets.randbelow(len(LONG_HEADS))] + f"（工单 zz{secrets.token_hex(4)}）\n"
     blocks = []
-    total = len(head)
+    total = len(head) + len(salt)
     i = 0
     while total < 8000:  # 8000 ≤ 网关 ChatRequest.MAX_QUERY_CHARS=8192，留余量
         i += 1
@@ -336,7 +402,7 @@ def run_longlog(token: str) -> None:
                       + LONG_TAIL)
         total += len(blocks[-1])
     blocks.sort(key=lambda _b: secrets.randbits(32))
-    query = (head + "".join(blocks))[:8000]
+    query = (salt + head + "".join(blocks))[:8000]
     r = chat(token, query)
     ans, meta, done = r["answer"], r["meta"], r["done"]
     refused = any(k in ans for k in REFUSAL_MARKS)
