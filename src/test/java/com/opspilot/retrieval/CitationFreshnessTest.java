@@ -43,7 +43,7 @@ class CitationFreshnessTest {
         assertEquals("stale", CitationFreshness.classify("2026-11-24", TODAY, 0));
     }
 
-    // ───────────── K2 / ADR-0052：降权因子必须复用同一 classify 判据 ─────────────
+    // ───────────── K2 / ADR-0054：降权因子必须复用同一 classify 判据 ─────────────
 
     private static final double STALE_FACTOR = 0.90;
     private static final double UNKNOWN_FACTOR = 0.97;

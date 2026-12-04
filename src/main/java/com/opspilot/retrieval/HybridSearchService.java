@@ -68,7 +68,7 @@ public class HybridSearchService {
     }
 
     /**
-     * 包内重载：测试注入固定日期，避免排序语义只能靠真实时钟验证（ADR-0052）。
+     * 包内重载：测试注入固定日期，避免排序语义只能靠真实时钟验证（ADR-0054）。
      * 生产入口固定用 UTC——与 {@code ChatOrchestrator} 生成 {@code Ref.staleness} 的日期来源同口径。
      */
     SearchOutcome search(String query, String tenant, int authLevel, String mode, LocalDate today) {
@@ -147,7 +147,7 @@ public class HybridSearchService {
     private record Decayed(ScoredChunk chunk, double base, double penalized) {}
 
     /**
-     * ADR-0052：在基础分产生之后、Top-K 截断之前，对每条结果**恰好乘一次**时效因子。
+     * ADR-0054：在基础分产生之后、Top-K 截断之前，对每条结果**恰好乘一次**时效因子。
      * 排序键：penalized desc → base desc → chunkId asc（同一输入稳定）。
      *
      * <p>rerank 已应用 → base=rerank；否则（快路径 / es_only / 降级 / rerank 失败）→ base=RRF。

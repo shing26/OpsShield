@@ -335,6 +335,67 @@ def test_conflicting_reviewed_at_stops(tmp_path):
     assert v["self_check"] == "FAIL"
 
 
+# ---------------------------------------------------------------- (g) 正向判据
+
+def test_g_pass_when_expected_stale_is_demoted(tmp_path):
+    """off 有期望 stale 进前三、on 把它降权且有 fresh 顶上 ⇒ (g) PASS。"""
+    golden, chunks, off, on = _baseline_story()
+    rc, v = run_gate(tmp_path, golden, chunks, off, on)
+    assert rc == 0 and v["verdict"] == "PASS", v["fail_reasons"]
+    assert v["checks"]["g"]["status"] == "PASS"
+    [d] = v["demoted_stale"]
+    assert d["sample_id"] == "sem-stale-1" and d["doc"] == "doc-stale"
+    assert d["off_rank"] == 1 and d["on_rank"] == 4 and d["fresh_in_on_top3"] is True
+
+
+def test_g_fail_when_arms_identical(tmp_path):
+    """两臂完全一致（no-op / 均匀缩放）：(a)–(f) 全绿，(g) 必须红。"""
+    golden, chunks, off, on = _baseline_story()
+    on[2]["results"] = [dict(r) for r in off[2]["results"]]  # 该样本 on == off
+    rc, v = run_gate(tmp_path, golden, chunks, off, on)
+    assert rc == 1, v["fail_reasons"]
+    for key in "abcde":
+        assert v["checks"][key]["status"] == "PASS"
+    assert v["checks"]["g"]["status"] == "FAIL"
+    assert v["demoted_stale"] == []
+    assert "因子未被证明施加" in " ".join(v["fail_reasons"])
+
+
+def test_g_fail_when_demoted_without_fresh_replacement(tmp_path):
+    """被降权的期望 stale 所在样本 on 前三没有 fresh：(g) FAIL。"""
+    golden, chunks, off, on = _baseline_story()
+    on[2]["results"] = [_res(1, "doc-u1", 0.60), _res(2, "doc-u2", 0.55),
+                        _res(3, "doc-u3", 0.46), _res(4, "doc-stale", 0.45)]
+    for name in ("doc-u1", "doc-u2", "doc-u3"):
+        chunks.append(_chunk(name, ""))
+    rc, v = run_gate(tmp_path, golden, chunks, off, on)
+    assert rc == 1
+    assert v["checks"]["g"]["status"] == "FAIL"
+    assert "前三无 fresh" in " ".join(v["fail_reasons"])
+
+
+def test_g_na_when_no_expected_stale_in_off_top3(tmp_path):
+    """off 没有期望 stale 进前三：记 N/A，退出码仍 0，报告写明只能证明无回归。"""
+    golden = [
+        _golden_row("exact-1", "exact", "50012_DB_TIMEOUT", ["doc-fresh"]),
+        _golden_row("sem-fresh-1", "semantic", "下单超时怎么排查", ["doc-fresh"]),
+    ]
+    chunks = [_chunk("doc-fresh", "2026-10-01"), _chunk("doc-stale", "2025-11-14"),
+              _chunk("doc-a", "2026-09-01")]
+    off = [
+        _sample("exact-1", "exact", "50012_DB_TIMEOUT", ["doc-fresh"],
+                [_res(1, "doc-fresh", 0.9)]),
+        _sample("sem-fresh-1", "semantic", "下单超时怎么排查", ["doc-fresh"],
+                [_res(1, "doc-fresh", 0.7), _res(2, "doc-a", 0.4)]),
+    ]
+    on = [dict(s) for s in off]
+    rc, v = run_gate(tmp_path, golden, chunks, off, on)
+    assert rc == 0 and v["verdict"] == "PASS", v["fail_reasons"]
+    assert v["checks"]["g"]["status"] == "N/A"
+    md = (tmp_path / "eval" / "reports" / "ac8" / "ac8_verdict.md").read_text(encoding="utf-8")
+    assert "只能证明无回归" in md and "N/A" in md
+
+
 # ---------------------------------------------------------------- 日期语义
 
 def test_boundary_180_fresh_181_stale(tmp_path):

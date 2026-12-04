@@ -31,7 +31,7 @@ ES 倒排（精确符号）与 Qdrant 向量（语义泛化）并行检索后融
 Reciprocal Rank Fusion，倒数排名融合（k=60），将双路排名无量纲合并。_对外_: 无对外别名。_Avoid_: 加权融合
 
 **时效降权（Staleness Rank Decay）**:
-检索排序的可配置乘子（[ADR-0052](adr/0052-kb-staleness-ranking.md)）：`fresh=1.0`、
+检索排序的可配置乘子（[ADR-0054](adr/0054-kb-staleness-ranking.md)）：`fresh=1.0`、
 `unknown=opspilot.citation.unknown-rank-factor`（默认 `0.97`）、
 `stale=opspilot.citation.stale-rank-factor`（默认 `0.90`）。因子只乘在基础排序分
 （rerank 或 RRF）产生之后、Top-K 截断之前，且每条结果恰好一次；`stale / unknown`

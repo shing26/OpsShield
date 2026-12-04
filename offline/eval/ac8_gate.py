@@ -1,4 +1,4 @@
-"""AC8 v2 离线判定（契约 `plans/kb-staleness-decay-accept.md` AC8，ADR-0052）。
+"""AC8 v2.1 离线判定（契约 `plans/kb-staleness-decay-accept.md` AC8，ADR-0054）。
 
 判据全部来自**实跑产物**，本脚本不联网、不重跑检索、不重建索引、不重新计分：
   - `off.detail.json` / `on.detail.json`：`evaluate.py --detail-out` 落盘的 hybrid 逐样本明细
@@ -119,7 +119,7 @@ def top3(sample: dict) -> list[str]:
 
 
 def base_score(result: dict):
-    """排序基础分：rerank 已应用取 rerank 分，否则取 RRF 分（ADR-0052 决策 4 的口径）。
+    """排序基础分：rerank 已应用取 rerank 分，否则取 RRF 分（ADR-0054 决策 4 的口径）。
 
     只做「哪一路是基础分」的选择，不重算任何分数：明细里记的是接口原值，
     缺就是 None，算不出来就是 None。
@@ -448,6 +448,50 @@ def judge(details: dict, golden: list[dict], reviewed_at: dict, facts: dict,
         fail_reasons.append(f"(e) 无 stale 解释的 top-3 变化: "
                             f"{[u['sample_id'] for u in unexplained]}")
 
+    # (g) 正向判据：因子必须真的咬到过。只观察最终 top-3 时，「压根没降权」或
+    # 「所有文档同乘一个因子」会让两臂完全一致、通过 (a)–(f)——本项专门堵这个洞。
+    demoted, kept = [], []
+    for sid, off_s in off_by_id.items():
+        on_s = on_by_id.get(sid)
+        if on_s is None:
+            continue
+        off_top, on_top = top3(off_s), top3(on_s)
+        on_ranks = {}
+        for r in on_s.get("results") or []:
+            on_ranks.setdefault(r.get("doc_id"), r.get("rank"))
+        for doc in off_s["expected_docs"]:
+            if doc_class.get(doc) != "stale" or doc not in off_top:
+                continue
+            entry = {"sample_id": sid, "query": off_s["query"], "doc": doc,
+                     "reviewed_at": reviewed_at.get(doc),
+                     "off_rank": off_top.index(doc) + 1,
+                     "on_rank": on_ranks.get(doc)}
+            if entry["on_rank"] is None or entry["on_rank"] > entry["off_rank"]:
+                entry["fresh_in_on_top3"] = any(doc_class.get(x) == "fresh" for x in on_top)
+                demoted.append(entry)
+            else:
+                kept.append(entry)
+    if not demoted and not kept:
+        checks["g"] = {"status": "N/A", "value": {"demoted": 0, "kept": 0},
+                       "rule": "off 中存在期望 stale 文档进前三时，on 必须至少降权其中一条",
+                       "detail": "off 中没有期望的 stale 文档进前三：本组合只能证明无回归，"
+                                 "不能证明降权生效"}
+    elif not demoted:
+        checks["g"] = {"status": "FAIL",
+                       "value": {"demoted": 0, "kept": len(kept)},
+                       "rule": "off 中存在期望 stale 文档进前三时，on 必须至少降权其中一条",
+                       "detail": "因子未被证明施加"}
+        fail_reasons.append("(g) 因子未被证明施加：off 有期望 stale 文档进前三，on 无一被降权")
+    else:
+        g_fail = sorted({d["sample_id"] for d in demoted if not d["fresh_in_on_top3"]})
+        checks["g"] = {"status": "FAIL" if g_fail else "PASS",
+                       "value": {"demoted": len(demoted), "kept": len(kept),
+                                 "no_fresh_samples": g_fail},
+                       "rule": "off 中存在期望 stale 文档进前三时，on 必须至少降权其中一条"
+                               "且该样本 on 前三含 fresh 文档"}
+        if g_fail:
+            fail_reasons.append(f"(g) 被降权的 stale 所在样本 on 前三无 fresh: {g_fail}")
+
     # (f) 只作记录：全局与各模式的整套数字不入判据。
     global_metrics = {}
     for arm, group in (("off", off_by_id), ("on", on_by_id)):
@@ -502,6 +546,8 @@ def judge(details: dict, golden: list[dict], reviewed_at: dict, facts: dict,
         "fresh_metrics": c_facts,
         "global_metrics": global_metrics,
         "displacements": displacements,
+        "demoted_stale": demoted,
+        "kept_stale": kept,
         "unexplained": unexplained,
         "fallback": {"pairs": fallback_pairs, "docs": sorted(fallback_docs)},
         "boundary_docs": boundary,
@@ -520,7 +566,7 @@ def _class_summary(reviewed_at: dict, day: date, stale_days: int) -> dict:
 
 def render_markdown(result: dict, facts: dict) -> str:
     v = result
-    lines = ["# AC8 v2 判定报告（kb-staleness-decay）", "",
+    lines = ["# AC8 v2.1 判定报告（kb-staleness-decay）", "",
              f"- **结论：{v.get('verdict')}**",
              f"- HEAD：`{facts.get('head')}`｜端口：{facts.get('port')}"
              f"｜运行日（UTC）：{v.get('run_date')}｜staleAfterDays：{v.get('stale_after_days')}",
@@ -535,7 +581,7 @@ def render_markdown(result: dict, facts: dict) -> str:
         # 输入不自洽/读不到产物：只给结论与原因，不渲染并不存在的判据明细。
         return "\n".join(lines) + "\n"
     lines += ["", "## 判据", "", "| 项 | 结果 | 数值 | 规则 |", "| --- | --- | --- | --- |"]
-    for key in ("a", "b", "c", "d", "e"):
+    for key in ("a", "b", "c", "d", "e", "g"):
         c = checks[key]
         value = c.get("value")
         if isinstance(value, dict):
@@ -573,6 +619,24 @@ def render_markdown(result: dict, facts: dict) -> str:
                 f"| {d['on_rank']} | {d['on_base_score']} | {d['on_rank3_score']} |")
     else:
         lines += ["", "## 位移明细", "", "无位移（没有任何 stale 期望文档跌出 on 臂前三）。"]
+    lines += ["", "## (g) 被真正降权的期望 stale 文档", ""]
+    if v["demoted_stale"]:
+        lines += ["| 样本 | 查询 | 文档 | reviewed_at | off 名次 | on 名次 | on 前三含 fresh |",
+                  "| --- | --- | --- | --- | --- | --- | --- |"]
+        for d in v["demoted_stale"]:
+            lines.append(f"| {d['sample_id']} | {d['query']} | {d['doc']} | {d['reviewed_at']} | "
+                         f"{d['off_rank']} | {d['on_rank'] if d['on_rank'] is not None else '跌出结果'} | "
+                         f"{'是' if d['fresh_in_on_top3'] else '否'} |")
+    else:
+        lines.append("无：没有任何期望的 stale 文档在 on 中被降权。")
+    if v["kept_stale"]:
+        lines += ["", "未降权（off 进前三、on 名次未下降；因子带内仍领先）：",
+                  "| 样本 | 文档 | off 名次 | on 名次 |", "| --- | --- | --- | --- |"]
+        for d in v["kept_stale"]:
+            lines.append(f"| {d['sample_id']} | {d['doc']} | {d['off_rank']} | {d['on_rank']} |")
+    if (v.get("checks") or {}).get("g", {}).get("status") == "N/A":
+        lines += ["", "> (g) = `N/A`：off 中没有期望的 stale 文档进前三，"
+                      "该 golden 与语料组合只能证明无回归，不能证明降权生效。"]
     if v["unexplained"]:
         lines += ["", "## (e) 无 stale 解释的 top-3 变化（需人审）", ""]
         for u in v["unexplained"]:
@@ -597,7 +661,7 @@ def render_markdown(result: dict, facts: dict) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="AC8 v2 离线判定（读实跑明细，不联网）")
+    ap = argparse.ArgumentParser(description="AC8 v2.1 离线判定（读实跑明细，不联网）")
     ap.add_argument("--manifest", required=True, help="eval/reports/ac8/manifest.json")
     ap.add_argument("--root", default=".", help="offline 根目录（默认当前目录）")
     ap.add_argument("--out-dir", default=None, help="verdict 落盘目录（默认 manifest 所在目录）")
@@ -671,7 +735,7 @@ def main(argv=None) -> int:
     result["detail_sha256"] = {arm: facts.get(f"{arm}_detail_sha256") for arm in ("off", "on")}
     _write(out_dir, result, facts)
 
-    print(f"AC8 v2: {result['verdict']}")
+    print(f"AC8 v2.1: {result['verdict']}")
     for reason in result.get("fail_reasons") or []:
         print(f"  - {reason}")
     print(f"verdict: {out_dir / 'ac8_verdict.json'} / .md")

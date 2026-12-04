@@ -220,7 +220,7 @@ class OpsPilotPropertiesValidationTest {
         });
     }
 
-    /** K2 / ADR-0052：因子默认值与 application.yml 两处同口径；整段缺失也不能变成 0。 */
+    /** K2 / ADR-0054：因子默认值与 application.yml 两处同口径；整段缺失也不能变成 0。 */
     @Test
     void citationRankFactorsDefaultToNinetyAndNinetySeven() {
         baseRunner().run(ctx -> {

@@ -3,7 +3,7 @@
 > 来源：用户确定的路线「知识库治理 → 多模态运维上下文 → 对抗测试套件产品化 →
 > L2 高危写 + 人工审批链」。知识库治理拆为 K1/K2/K3；K1 文档生命周期已合并，
 > 本契约只做 **K2 过期/未知时效在检索排序中的显式降权**。
-> **状态：已冻结（v1 2026-11-29；AC8 修订 v2 2026-12-05）。** 基线 `main` @ `507cbbc`。
+> **状态：已冻结（v1 2026-11-29；AC8 修订 v2 2026-12-05；v2.1 同日）。** 基线 `main` @ `507cbbc`。
 
 ## 修订记录
 
@@ -22,6 +22,15 @@
     新增 Python 测试、live 数字也可能变化，台账必须同步数字；只允许改数字，不得改动条目定义。
   - AC9 的「Python 737 全绿」改为「基线 737；新增 AC8 测试后以实跑数为准全绿」——
     新增测试必然抬高总数，737 是 v1 冻结时的计数。
+- **2026-12-05 修订 v2.1（owner 三项裁决；判据只增不减）**：
+  1. AC8 增加 (g) 正向判据。v2 的 (a)–(f) 只观察最终 top-3，对「压根没降权」或「所有文档同乘
+     一个因子」这类 no-op 会放行；owner 选定补一条「off 里有期望的 stale 文档进前三时，on 必须
+     至少降权其中一条且有 fresh 顶上前三」，把「因子确实被施加」写进门禁。
+  2. Allowed paths 增加 `OPS.md`（只允许同步数字）：`doc_numbers` 台账引用它的 live 数字，
+     数字变化后不改它门禁必红；这是 v2 冻结时漏列，与 `offline/doc_numbers.json` 同类。
+  3. K2 的 ADR 由 0052 改号为 **0054**：main 的 `1af17d3`（2026-12-04）已用 0052 记录
+     「历史迁移可移植性修正」，两份并存造成重号；main 已把 0052/0053 写进 `repo-map`，
+     让号成本更低的是 K2。
 
 ## Task ID
 
@@ -88,10 +97,11 @@ src/test/java/com/opspilot/gateway/**
 offline/eval/**
 offline/doc_numbers.json
 offline/tests/**
-docs/adr/0052-kb-staleness-ranking.md
+docs/adr/0054-kb-staleness-ranking.md
 docs/CONTEXT.md
 docs/repo-map.md
 README.md
+OPS.md
 ```
 
 ## Acceptance criteria
@@ -136,6 +146,11 @@ README.md
      被挤出文档的 id 与 `reviewed_at`、off 名次与因子前分数、乘以因子后的分数、顶上来的
      fresh 文档 id 与 `reviewed_at`、on 名次与分数）；全局 `hybrid.semantic.hit@3` 与 `mrr`
      以及各模式的整套数字只作记录、不作门禁。
+   - (g) **因子必须真的咬到过（正向判据）**：若 off 中存在「期望的 stale 文档位于该样本
+     top-3」，则必须至少有一条这样的文档在 on 中被降权（on 名次 > off 名次），且该样本 on 的
+     top-3 至少含一条 fresh 文档；否则判 FAIL，理由写「因子未被证明施加」。若 off 中不存在
+     这类文档，本条记 `N/A` 并在报告里写明：该 golden 与语料组合只能证明无回归，不能证明
+     降权生效。
 
    **AC8 证据**（`offline/eval/reports/ac8/`）：
 
@@ -155,7 +170,7 @@ README.md
    AC8 测试后以实跑数为准，不得有失败或跳过）；
    `production_gate.sh --fast` `FAIL=0`；面板契约、public-copy、doc_numbers、
    provenance、e2e 全绿。
-10. **文档**：ADR-0052（只降权不硬过滤、因子带、快路径边界、回滚开关）、
+10. **文档**：ADR-0054（只降权不硬过滤、因子带、快路径边界、回滚开关）、
     CONTEXT 新增「时效降权」、repo-map、README 的运行旋钮与评测数字
     （若数字变化必须同步 `doc_numbers.json`）。
 
@@ -214,8 +229,8 @@ Verifier 必须自己跑 `eval/ac8_gate.py`，并核对该脚本读到的两份 
    更弱 `0.95/0.98`。
 2. **只降权不硬过滤**：旧文档仍可回答，排序只在因子带内翻转。
 3. **快路径也降权**：精确错误码命中不强制第一，领先足够大仍可第一。
-4. **live A/B 是合并门**（2026-12-05 修订为 v2 口径，见 AC8）：fresh 期望样本的
+4. **live A/B 是合并门**（2026-12-05 修订为 v2 / v2.1 口径，见 AC8）：fresh 期望样本的
    hit@3 不降、mrr 降幅 <= 0.01；被降权的 stale 必须有 fresh 替代进前三；
-   exact hit@1 仍 1.0、jailbreak 仍 0。
+   至少一条期望 stale 文档被真正降权（(g) 正向判据）；exact hit@1 仍 1.0、jailbreak 仍 0。
 
 实现者与 Verifier 不得为同一会话。本次签收只授权实现，不含合并授权。

@@ -39,7 +39,7 @@ public final class CitationFreshness {
     }
 
     /**
-     * ADR-0052：时效降权因子。与 {@link #classify} 共用同一判据——排序层不得另写一套
+     * ADR-0054：时效降权因子。与 {@link #classify} 共用同一判据——排序层不得另写一套
      * 「180 天 / 缺失即 fresh」的口径。缺失、非法、未来日期由 classify 归为 unknown，
      * 因此自然落到 {@code unknownFactor}。
      */

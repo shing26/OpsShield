@@ -25,7 +25,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * K2 / ADR-0052 排序锁：只降权不硬过滤；因子在基础分之后、Top-K 之前恰好乘一次。
+ * K2 / ADR-0054 排序锁：只降权不硬过滤；因子在基础分之后、Top-K 之前恰好乘一次。
  *
  * <p>日期固定注入，排序语义不依赖真实时钟。基础分夹具直接给 rrf/rerank，避免用
  * live 波动解释顺序；集成用例再验证 rerank / es_only / 快路径 / rerank 失败四条路径。
