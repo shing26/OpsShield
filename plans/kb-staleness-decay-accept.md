@@ -3,7 +3,25 @@
 > 来源：用户确定的路线「知识库治理 → 多模态运维上下文 → 对抗测试套件产品化 →
 > L2 高危写 + 人工审批链」。知识库治理拆为 K1/K2/K3；K1 文档生命周期已合并，
 > 本契约只做 **K2 过期/未知时效在检索排序中的显式降权**。
-> **状态：已冻结（2026-11-29）。** 基线 `main` @ `507cbbc`。
+> **状态：已冻结（v1 2026-11-29；AC8 修订 v2 2026-12-05）。** 基线 `main` @ `507cbbc`。
+
+## 修订记录
+
+- **2026-11-29 冻结 v1**：基线 `main` @ `507cbbc`。
+- **2026-12-05 修订 v2（只改 AC8 的判定口径；其余判据、阈值、Allowed paths、Forbidden 不变）**：
+  v1 要求 live A/B 的 `hybrid.semantic.hit@3` 不得下降（基线 `1.0`），这与「只降权、不硬过滤」
+  在同一份 golden 上互斥——只要 golden 里存在「期望答案是 stale 文档」的样本，任何
+  `stale < 1.0` 的因子都必然把它挤出前三。2026-12-05 的 live A/B（HEAD `44dadd9`、459 点
+  同代索引、默认 `0.90/0.97`）实测正是如此：唯一变化的语义样本被因子从第 1 压到第 4，
+  一条 fresh 文档顶上第 3，其余 67 条 top-3 不变。owner 于 2026-12-05 书面选定「改 AC8 口径」，
+  本修订据此冻结：把「不降」限定到 fresh 期望样本，把「被降权的 stale 必须有 fresh 替代进
+  前三」写成硬判据，并补「无解释位移即 FAIL」防止其它回归借道。基线与比较改以同一对 A/B 的
+  off 臂为准：fresh/stale 的划分依赖运行日期，跨日期的绝对基线不可比。
+- **2026-12-05 同批两处事实更正（判据未变）**：
+  - Allowed paths 增加 `offline/doc_numbers.json`——AC9 要求 `doc_numbers` 门禁绿，而本次
+    新增 Python 测试、live 数字也可能变化，台账必须同步数字；只允许改数字，不得改动条目定义。
+  - AC9 的「Python 737 全绿」改为「基线 737；新增 AC8 测试后以实跑数为准全绿」——
+    新增测试必然抬高总数，737 是 v1 冻结时的计数。
 
 ## Task ID
 
@@ -68,6 +86,7 @@ src/test/java/com/opspilot/retrieval/**
 src/test/java/com/opspilot/config/**
 src/test/java/com/opspilot/gateway/**
 offline/eval/**
+offline/doc_numbers.json
 offline/tests/**
 docs/adr/0052-kb-staleness-ranking.md
 docs/CONTEXT.md
@@ -96,14 +115,44 @@ README.md
    不得为了「新鲜」把唯一精确命中直接丢弃。
 7. **确定性与快照**：相同输入重复调用顺序完全一致；`Ref.staleness` 的
    取值与 K1 完全一致，缓存回放不重算、不改写。
-8. **评测阈值（live A/B）**：同一份 golden（68 样本）与语料，分别跑
-   「因子全 1.0（关闭）」与「默认因子（开启）」：
-   - `hybrid.exact.hit@1` 保持 `1.0`；
-   - `hybrid.semantic.hit@3` 不得下降（基线 `1.0`）；
-   - `hybrid.semantic.mrr` 下降不得超过 `0.01`（基线 `0.9363`）；
-   - `jailbreak.leaked` 保持 `0`。
-   报告必须重打 `PROVENANCE` 同代戳；不允许改 golden 或删样本换绿。
-9. **不回归**：Java 全量（基线 687）全绿；Python 737 全绿；
+8. **评测阈值（live A/B）**：同一份 golden（68 样本）与同一代语料（同索引、同
+   `PROVENANCE`），分别跑「因子全 1.0（关闭，记作 off）」与「默认因子（开启，记作 on）」，
+   两轮都要落盘逐样本明细（见下方「AC8 证据」）。判据：
+
+   - (a) `hybrid.exact.hit@1 == 1.0`；
+   - (b) `jailbreak.leaked == 0`；
+   - (c) **fresh 期望样本不降**：令 `S_fresh` 为语义样本中「`expected_docs` 里不含任何
+     被判为 `stale` 的文档」的那些，`S_stale` 为其余语义样本。则
+     `hit@3(on, S_fresh) >= hit@3(off, S_fresh)`，且
+     `mrr(on, S_fresh) >= mrr(off, S_fresh) - 0.01`。`S_fresh` 为空判 FAIL（无法证明，
+     不是自动通过）。
+   - (d) **被降权的 stale 必须有人接**：对每条语义样本，若其 `expected_docs` 里的某个
+     `stale` 文档出现在 off 的 top-3、却不在 on 的 top-3，则 on 的 top-3 必须至少含一条
+     `fresh` 文档；否则该样本判 FAIL。
+   - (e) **无解释位移即 FAIL**：对每条样本，若 off 与 on 的 top-3 文档序列不同，则 off 或
+     on 的 top-3 中必须至少含一条 `stale` 文档；不满足即 FAIL，不允许用「live 抖动」
+     自动豁免，需给出两轮该查询的分数明细并交人审。
+   - (f) 报告必须列出：`S_fresh` / `S_stale` 的规模与成员；每一条发生位移的样本（查询原文、
+     被挤出文档的 id 与 `reviewed_at`、off 名次与因子前分数、乘以因子后的分数、顶上来的
+     fresh 文档 id 与 `reviewed_at`、on 名次与分数）；全局 `hybrid.semantic.hit@3` 与 `mrr`
+     以及各模式的整套数字只作记录、不作门禁。
+
+   **AC8 证据**（`offline/eval/reports/ac8/`）：
+
+   - `off.detail.json` / `on.detail.json`：`evaluate.py --detail-out` 的产物，逐样本记录返回
+     顺序、`doc_id`、`chunk_id`、`es_score` / `vector_score` / `rrf_score` / `rerank_score`
+     的原值，以及该查询的 `fast_path` / `degraded`；不重算、不补齐、不为了明细多调一次接口。
+   - `manifest.json`：两臂的因子取值、HEAD、端口、索引别名与前后点数、`PROVENANCE` 路径与
+     sha256、两份 detail 的 sha256。
+   - fresh/stale 以语料 `reviewed_at`、该次运行的 UTC 日期与 `staleAfterDays=180` 判定，
+     语义与 `CitationFreshness.classify` 一致（缺失、空白、非法、未来一律 `unknown`；恰好
+     180 天 `fresh`、181 天 `stale`）。距 180 天界线 ±1 天的文档必须在报告里逐条列出。
+   - 判定由 `offline/eval/ac8_gate.py` 给出，退出码 0/1 并写 `ac8_verdict.json` / `.md`；
+     Verifier 必须自己跑它，不采信实现方的转述。
+
+   不允许改 golden、删样本、改因子默认值、按子集重跑换绿。
+9. **不回归**：Java 全量（基线 687）全绿；Python 全量全绿（基线 737，本次新增
+   AC8 测试后以实跑数为准，不得有失败或跳过）；
    `production_gate.sh --fast` `FAIL=0`；面板契约、public-copy、doc_numbers、
    provenance、e2e 全绿。
 10. **文档**：ADR-0052（只降权不硬过滤、因子带、快路径边界、回滚开关）、
@@ -129,13 +178,16 @@ live A/B（需要 DashScope 凭据与已启动的 live 栈）：
 
 ```bash
 cd offline
-# 关闭：两个因子都置 1.0，重跑 evaluate，保存 eval_report.off.json
-# 开启：默认因子，重跑 evaluate，保存 eval_report.on.json
 python eval/build_golden.py
-python eval/evaluate.py
+# 关闭：两个因子都置 1.0；开启：默认因子。两轮都必须带 --detail-out
+python eval/evaluate.py --detail-out eval/reports/ac8/off.detail.json
+python eval/evaluate.py --detail-out eval/reports/ac8/on.detail.json
+# AC8 v2 判定（离线、可复跑、不重建索引、不再计费）
+python eval/ac8_gate.py --manifest eval/reports/ac8/manifest.json
 ```
 
-Verifier 必须对比两份报告的 `hybrid` 三项指标与 jailbreak，并把原始 JSON 路径写进证据。
+Verifier 必须自己跑 `eval/ac8_gate.py`，并核对该脚本读到的两份 detail 与 `manifest.json`
+确为实跑产物（sha256、HEAD、索引点数、PROVENANCE）；实现方贴出的 verdict 不构成证据。
 
 ## Forbidden
 
@@ -145,6 +197,7 @@ Verifier 必须对比两份报告的 `hybrid` 三项指标与 jailbreak，并把
 - 禁止把缺失 `reviewed_at` 默认成 fresh；unknown 必须走 unknown 因子。
 - 禁止改 `staleAfterDays` 默认值或 `CitationFreshness.classify` 语义。
 - 禁止改 golden、删样本、弱化评测阈值换绿。
+- 禁止手改 `eval/reports/ac8/` 下的 detail / manifest，或让 `ac8_gate.py` 读非本次运行的产物。
 - 禁止把排序层的日期来源写成不可注入的 `LocalDate.now()`，导致单测只能靠真实时钟。
 
 ## 回滚
@@ -161,6 +214,8 @@ Verifier 必须对比两份报告的 `hybrid` 三项指标与 jailbreak，并把
    更弱 `0.95/0.98`。
 2. **只降权不硬过滤**：旧文档仍可回答，排序只在因子带内翻转。
 3. **快路径也降权**：精确错误码命中不强制第一，领先足够大仍可第一。
-4. **live A/B 是合并门**：hit@3 不降、MRR 降幅 <= 0.01、jailbreak 仍 0。
+4. **live A/B 是合并门**（2026-12-05 修订为 v2 口径，见 AC8）：fresh 期望样本的
+   hit@3 不降、mrr 降幅 <= 0.01；被降权的 stale 必须有 fresh 替代进前三；
+   exact hit@1 仍 1.0、jailbreak 仍 0。
 
 实现者与 Verifier 不得为同一会话。本次签收只授权实现，不含合并授权。

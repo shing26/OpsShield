@@ -56,7 +56,23 @@ ADR-0039 已让引用带出 `reviewed_at` 与 `fresh / stale / unknown`，K1（A
 - 归档硬排除、`Ref` 字段、缓存格式、`chunk_id` 与 golden 语义均不变；
   代码回滚不涉及数据迁移。
 - live A/B 是**合并门前置**（同一份 68 样本 golden 与语料，关闭因子 vs 默认因子）：
-  `hybrid.exact.hit@1` 保持 `1.0`；`hybrid.semantic.hit@3` 不下降（基线 `1.0`）；
-  `hybrid.semantic.mrr` 降幅不超过 `0.01`（基线 `0.9363`）；`jailbreak.leaked` 保持 `0`。
+  `hybrid.exact.hit@1` 保持 `1.0`、`jailbreak.leaked` 保持 `0`；fresh 期望样本的
+  `hit@3` 不降、`mrr` 降幅不超过 `0.01`；被降权的 stale 必须有 fresh 文档顶上该查询的
+  前三。口径与理由见下节「AC8 口径修订（2026-12-05）」与契约 AC8。
   DashScope 欠费、live 索引与语料不同代、或只有 mock 结果时，**不得合并、不得把 mock
   A/B 当作 live 证据**；充值并重建同代索引后重跑，读数与 `PROVENANCE` 同代入库。
+
+### AC8 口径修订（2026-12-05）
+
+初版 AC8 要求 live A/B 的 `hybrid.semantic.hit@3` 不下降（基线 `1.0`）。这与本 ADR 的核心
+决策互斥：只要 golden 里存在期望答案是 stale 文档的样本，任何小于 1.0 的因子都会把它挤出
+前三。2026-12-05 的 A/B 实测印证了这一点，且被挤出的样本有 fresh 文档顶上第 3——是口径
+写错了，不是降权做坏了。
+
+修订后的 AC8：`hybrid.exact.hit@1 == 1.0`、`jailbreak.leaked == 0` 不变；**fresh 期望样本**
+（`expected_docs` 不含 stale 文档的语义样本）的 `hit@3` 不降、`mrr` 降幅 ≤ `0.01`，基线取
+同一对 A/B 的 off 臂；期望的 stale 文档若在 off 进前三、在 on 跌出前三，则 on 的前三必须
+至少有一条 fresh 文档；任何与 stale 无关的 top-3 变化判 FAIL 并交人审。
+
+不变的部分：只降权不硬过滤、因子默认值与约束、作用位置、排序键、快路径边界、回滚开关，
+以及「禁止改 golden / 删样本 / 弱化阈值换绿」。

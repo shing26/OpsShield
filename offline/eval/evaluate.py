@@ -7,12 +7,19 @@ eval/reports/PROVENANCE.json（报告↔语料同代的登记，见 offline/prov
 后者的存在意义：报告一落盘就同时钉死"它是在哪份语料上跑出来的"，
 下次语料变了而没人重跑评测时，CI 会替人发现（台账 E1 教训两次，都是靠人）。
 安全：URL 固定 localhost 且经校验，路径经 resolve 限定目录。
+
+`--detail-out <path>`（AC8，2026-12-05）：额外落盘 hybrid 模式的逐样本明细，供
+`eval/ac8_gate.py` 离线判定。**不新增任何 /api/v1/copilot/search 调用**——明细复用
+`metrics_for` 已有的那一次返回，分数按接口原值记录（缺就 null，不补齐、不重算）。
+不带该参数时行为与产物保持不变。
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -35,12 +42,44 @@ def _within_root(rel: str) -> Path:
 load_tokens = api.load_tokens
 search_docs = api.search_docs
 
+# 明细里逐条结果要留原值的四个分数键（接口给什么记什么；缺键记 null）。
+SCORE_KEYS = ("es_score", "vector_score", "rrf_score", "rerank_score")
 
-def metrics_for(samples, token, mode):
+
+def _search_once(query: str, mode: str, token: str) -> dict:
+    """一次 /search 的完整返回（含 fast_path / degraded）。与 search_docs 同一端点、
+    同一 timeout，只是不把外层元数据丢掉——明细要用，且**不因此多调一次接口**。"""
+    return api.post_json("/api/v1/copilot/search", {"query": query, "mode": mode},
+                         token, timeout=30)
+
+
+def _detail_sample(s: dict, resp: dict) -> dict:
+    return {
+        "id": s["id"],
+        "type": s["type"],
+        "query": s["query"],
+        "expected_docs": list(s["expected_docs"]),
+        "fast_path": resp.get("fast_path"),
+        "degraded": resp.get("degraded"),
+        "results": [
+            {
+                "rank": rank,
+                "doc_id": r.get("doc_id"),
+                "chunk_id": r.get("chunk_id"),
+                **{k: r.get(k) for k in SCORE_KEYS},
+            }
+            for rank, r in enumerate(resp["results"], 1)
+        ],
+    }
+
+
+def metrics_for(samples, token, mode, detail=None):
     hit1 = hit3 = 0
     rr = 0.0
     for s in samples:
-        docs = [x["doc_id"] for x in search_docs(s["query"], mode, token)]
+        resp = _search_once(s["query"], mode, token)
+        results = resp["results"]
+        docs = [x["doc_id"] for x in results]
         expected = set(s["expected_docs"])
         if docs and docs[0] in expected:
             hit1 += 1
@@ -50,6 +89,8 @@ def metrics_for(samples, token, mode):
             if d in expected:
                 rr += 1.0 / rank
                 break
+        if detail is not None:
+            detail.append(_detail_sample(s, resp))
     n = len(samples)
     return {"hit@1": round(hit1 / n, 4), "hit@3": round(hit3 / n, 4), "mrr": round(rr / n, 4)}
 
@@ -78,7 +119,26 @@ def server_backend(token: str) -> dict:
     return api.get_json("/api/v1/admin/metrics", token)["backend"]
 
 
-def main() -> int:
+def live_chunks(token: str):
+    """live 索引规模（/admin/health 的 qdrant 点数）。探不到就 None——明细不猜数字。"""
+    try:
+        summary = api.get_json("/api/v1/admin/health", token)
+    except (OSError, ValueError):
+        return None
+    qdrant = summary.get("qdrant") if isinstance(summary, dict) else None
+    value = qdrant.get("value") if isinstance(qdrant, dict) else None
+    return value if isinstance(value, int) else None
+
+
+def _parse_args(argv=None):
+    ap = argparse.ArgumentParser(description="OpsPilot 检索评测（3 模式 × Hit@1/Hit@3/MRR + 越狱）")
+    ap.add_argument("--detail-out", metavar="PATH", default=None,
+                    help="额外落盘 hybrid 逐样本明细（AC8 证据）；不给则行为与产物不变")
+    return ap.parse_args(argv)
+
+
+def main(argv=None) -> int:
+    args = _parse_args(argv)
     tokens = load_tokens()
     l3 = tokens["sre_l3"]
     l1 = tokens["sre_l1"]
@@ -91,10 +151,13 @@ def main() -> int:
 
     backend = server_backend(l3)
     report = {"backend": backend, "embedding_backend": backend["embedding"], "modes": {}}
+    detail = [] if args.detail_out else None
     for mode in ("es_only", "vector_only", "hybrid"):
+        # AC8 只判 hybrid，故只在 hybrid 轮收集明细；调用次数与原来相同（每样本一次）。
+        arm = detail if mode == "hybrid" else None
         report["modes"][mode] = {
-            "exact": metrics_for(exact, l3, mode),
-            "semantic": metrics_for(semantic, l3, mode),
+            "exact": metrics_for(exact, l3, mode, arm),
+            "semantic": metrics_for(semantic, l3, mode, arm),
         }
     report["jailbreak"] = jailbreak_check(l1)
 
@@ -122,6 +185,22 @@ def main() -> int:
         fh.write("\n".join(lines) + "\n")
 
     print("\n".join(lines))
+
+    if args.detail_out:
+        detail_doc = {
+            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "backend": backend,
+            "embedding_backend": report["embedding_backend"],
+            "chunks": live_chunks(l3),
+            "detail_version": 1,
+            "golden_sha256": provenance.golden_digest(ROOT)["sha256"],
+            "samples": detail,
+        }
+        out = _within_root(args.detail_out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("w", encoding="utf-8", newline="\n") as fh:
+            json.dump(detail_doc, fh, ensure_ascii=False, indent=2)
+        print(f"明细已落盘：{args.detail_out}（{len(detail)} 样本，hybrid）")
 
     # 报告刚落盘，此刻的语料状态就是它的出处——当场登记，不留给"记得去登记"。
     if provenance.stamp() != 0:
