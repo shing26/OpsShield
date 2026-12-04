@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51003_WSL_BASH_INTERCEPT]
 date: 2026-09-10
+reviewed_at: 2026-09-10
 ---
 
 # 脚本里 bash 被解析到 WSL 的排查手册（51003_WSL_BASH_INTERCEPT）

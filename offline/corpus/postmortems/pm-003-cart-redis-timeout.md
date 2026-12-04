@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50021_REDIS_TIMEOUT, 50161_SENTINEL_BLOCKED]
 date: 2026-01-08
+reviewed_at: 2026-01-08
 severity: P2
 ---
 

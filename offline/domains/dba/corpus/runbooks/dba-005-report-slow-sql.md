@@ -6,6 +6,7 @@ env: prod
 auth_level: 2
 tenant: tenant-internal
 error_codes: [52008_REPORT_SQL_SLOW, 50101_SLOW_SQL_DETECTED]
+reviewed_at: 2026-11-18
 ---
 
 # 报表慢 SQL：数据库值班处置卡（源自 ac-508）

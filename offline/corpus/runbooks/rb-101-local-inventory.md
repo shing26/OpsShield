@@ -4,6 +4,7 @@ service: docker-host
 env: local
 auth_level: 1
 error_codes: []
+reviewed_at: 2026-10-06
 ---
 
 # 本机辖区清单：这台机器上跑着什么（2026-10-05 实测核对）

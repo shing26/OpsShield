@@ -4,6 +4,7 @@ service: coupon-service
 env: prod
 auth_level: 1
 error_codes: [50081_K8S_POD_OOMKILLED]
+reviewed_at: 2026-09-08
 ---
 
 # K8s Pod OOMKilled 排查手册（50081_K8S_POD_OOMKILLED）

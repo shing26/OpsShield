@@ -5,6 +5,7 @@ service: acme-edge-cache
 env: prod
 auth_level: 3
 error_codes: [52004_CDN_MISS_STORM]
+reviewed_at: 2026-09-11
 ---
 
 # 回源风暴（容量敏感 · 仅 secops/L3）

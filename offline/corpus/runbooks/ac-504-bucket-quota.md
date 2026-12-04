@@ -5,6 +5,7 @@ service: acme-media-svc
 env: prod
 auth_level: 1
 error_codes: [52003_BUCKET_QUOTA_EXCEEDED]
+reviewed_at: 2026-09-11
 ---
 
 # 对象存储配额超限（媒体上传拒绝）

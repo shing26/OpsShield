@@ -21,6 +21,9 @@
 **归档（Archived）**:
 `doc_status=archived` 的文档仍保留在 `chunks.jsonl` 与索引中供旧答案/审计复核，但在 memory / ES / Qdrant 三条检索腿、覆盖范围与 SOP 兜底中**硬排除**；判据只有 `DocumentLifecycle.isRetrievable` 一份。缺字段（旧索引）按 `active` 处理，不按归档。_对外_: 无对外别名。_Avoid_: 下线（易读成删除）、禁用（暗示可运行期开关）
 
+**审查日期基线（Review-Date Baseline）**:
+回填到 front matter `reviewed_at` 的时效基线值，按「已有值 > `date` > 最后一次内容提交日期」三级取值（[ADR-0053](adr/0053-kb-review-backfill.md)）。它是**基线**不是人工复审签字：postmortem 的事故日、runbook 的发布日、git 的最后修改日都只说明「这份内容在这一天定稿」，不证明有人复核过；OpenAPI endpoint 没有 front matter，保持 `unknown`，不编日期、不按 mtime 填值。_对外_: 无对外别名。_Avoid_: 审查签字、复核记录（都会读成人工确认）、有效期（会读成证书式硬过期）
+
 **双路召回（Hybrid Retrieval）**:
 ES 倒排（精确符号）与 Qdrant 向量（语义泛化）并行检索后融合的模式。_对外_: 无对外别名。_Avoid_: 混合搜索
 

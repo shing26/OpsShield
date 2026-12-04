@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50041_PAY_GATEWAY_502, 50151_FEIGN_TIMEOUT]
 date: 2026-04-02
+reviewed_at: 2026-04-02
 severity: P1
 ---
 

@@ -4,6 +4,7 @@ service: opspilot-gateway
 env: local
 auth_level: 1
 error_codes: []
+reviewed_at: 2026-10-06
 ---
 
 # 面板改版后浏览器显示的还是旧版（2026-10-05 真实事故，连撞两次）

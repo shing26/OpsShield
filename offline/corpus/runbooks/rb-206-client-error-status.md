@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51206_CLIENT_ERROR_LAYERING]
 date: 2026-09-13
+reviewed_at: 2026-09-13
 ---
 
 # 客户端请求错误却回 5xx 排查手册（51206_CLIENT_ERROR_LAYERING）

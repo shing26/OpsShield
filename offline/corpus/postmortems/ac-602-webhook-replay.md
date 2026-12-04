@@ -5,6 +5,7 @@ service: acme-integration-gw
 env: prod
 auth_level: 3
 date: 2026-07-30
+reviewed_at: 2026-07-30
 severity: P1
 error_codes: [52010_WEBHOOK_REPLAY]
 ---

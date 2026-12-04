@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50092_THREAD_POOL_EXHAUSTED, 50151_FEIGN_TIMEOUT]
 date: 2026-07-01
+reviewed_at: 2026-07-01
 severity: P2
 ---
 

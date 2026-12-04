@@ -4,6 +4,7 @@ service: inventory-service
 env: prod
 auth_level: 1
 error_codes: [40902_INVENTORY_INSUFFICIENT]
+reviewed_at: 2026-09-08
 ---
 
 # 库存不足排查手册（40902_INVENTORY_INSUFFICIENT）

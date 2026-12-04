@@ -5,6 +5,7 @@ service: acme-sso-proxy
 env: prod
 auth_level: 2
 error_codes: [52002_SSO_TOKEN_REJECTED]
+reviewed_at: 2026-09-11
 ---
 
 # SSO 令牌被下游拒绝（时钟漂移特征库）

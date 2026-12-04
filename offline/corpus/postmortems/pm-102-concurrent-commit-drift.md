@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51101_CONCURRENT_COMMIT_DRIFT]
 date: 2026-09-09
+reviewed_at: 2026-09-09
 severity: P3
 ---
 

@@ -5,6 +5,7 @@ env: prod
 auth_level: 3
 error_codes: [50042_PAY_SIGN_INVALID]
 date: 2026-04-18
+reviewed_at: 2026-04-18
 severity: P2
 ---
 

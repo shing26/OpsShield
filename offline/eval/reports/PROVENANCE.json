@@ -1,19 +1,19 @@
 {
-  "generated_at": "2026-11-29T14:06:39+08:00",
+  "generated_at": "2026-12-04T13:39:20+08:00",
   "produced_by": "offline/eval/evaluate.py",
   "reproduce": "cd offline && python eval/build_golden.py && python eval/evaluate.py   # 需活体栈；live 数字还需 DASHSCOPE_API_KEY",
   "report_mode": "live",
   "report_backend": {
-    "llm": "dashscope:qwen-plus",
     "rerank": "dashscope:gte-rerank-v2",
-    "embedding": "dashscope:text-embedding-v3"
+    "embedding": "dashscope:text-embedding-v3",
+    "llm": "dashscope:qwen-plus"
   },
   "corpus_docs": {
-    "sha256": "ebcff83a8ce3b8996ce6f545175282843ed586a78f874906946a375efde4c8eb",
+    "sha256": "2252e5b964cc0f2008d98ab8900ba30e9ba73a9f893863a98feaf4a0d528ec10",
     "files": 70
   },
   "chunks": {
-    "sha256": "f0de3f641ec3bc0af2192dc0f81d8d31c7aac98c1fc68069ac7869fc1bf2d2c0",
+    "sha256": "9024ee4e9c4f0ec57bfe089562ef0c844eb2ddd4e1d2e40b200acde779c11418",
     "lines": 459
   },
   "golden": {

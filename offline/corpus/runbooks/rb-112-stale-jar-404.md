@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51002_STALE_JAR_404, 51004_PORT_SQUATTER]
 date: 2026-09-10
+reviewed_at: 2026-09-10
 ---
 
 # 端口上跑着旧 jar 的 404 排查手册（51002_STALE_JAR_404）

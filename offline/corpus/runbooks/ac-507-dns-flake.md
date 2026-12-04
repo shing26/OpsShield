@@ -5,6 +5,7 @@ service: acme-k8s-net
 env: prod
 auth_level: 2
 error_codes: [52006_DNS_RESOLVER_FLAKE]
+reviewed_at: 2026-09-11
 ---
 
 # 集群内 DNS 解析抖动（conntrack 竞争特征）

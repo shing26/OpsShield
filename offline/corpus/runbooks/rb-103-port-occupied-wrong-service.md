@@ -4,6 +4,7 @@ service: opspilot-gateway
 env: local
 auth_level: 1
 error_codes: []
+reviewed_at: 2026-11-19
 ---
 
 # 起不来 / 连不上：端口被别的项目占用（本机 2026-10-04 真实事故）

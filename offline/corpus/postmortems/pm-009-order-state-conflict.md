@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [40901_ORDER_STATE_CONFLICT]
 date: 2026-05-06
+reviewed_at: 2026-05-06
 severity: P3
 ---
 

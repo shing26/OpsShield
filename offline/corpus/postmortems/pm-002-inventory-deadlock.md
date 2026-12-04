@@ -5,6 +5,7 @@ env: prod
 auth_level: 2
 error_codes: [50013_DB_DEADLOCK, 40902_INVENTORY_INSUFFICIENT]
 date: 2025-12-02
+reviewed_at: 2025-12-02
 severity: P2
 ---
 

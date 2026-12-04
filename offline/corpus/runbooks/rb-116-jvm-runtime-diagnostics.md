@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: []
 date: 2026-11-19
+reviewed_at: 2026-11-19
 ---
 
 # JVM 运行时诊断：jcmd 子命令到既有工具的等价映射

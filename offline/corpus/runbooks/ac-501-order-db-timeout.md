@@ -5,6 +5,7 @@ service: acme-order-service
 env: prod
 auth_level: 1
 error_codes: [50012_DB_TIMEOUT, 52011_RDS_PROXY_STALL]
+reviewed_at: 2026-09-11
 ---
 
 # 下单库超时（Acme 租户 · 托管 RDS 代理链路）

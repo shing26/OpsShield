@@ -4,6 +4,7 @@ service: inventory-service
 env: prod
 auth_level: 1
 error_codes: [50013_DB_DEADLOCK]
+reviewed_at: 2026-09-08
 ---
 
 # 数据库死锁排查手册（50013_DB_DEADLOCK）

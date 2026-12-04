@@ -4,6 +4,7 @@ service: payment-service
 env: prod
 auth_level: 1
 error_codes: [50031_MQ_CONSUME_LAG, 50032_MQ_SEND_FAILED]
+reviewed_at: 2026-09-08
 ---
 
 # MQ 积压与发送失败排查手册（50031_MQ_CONSUME_LAG / 50032_MQ_SEND_FAILED）

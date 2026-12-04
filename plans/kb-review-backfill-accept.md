@@ -5,6 +5,14 @@
 > 「无回归」，证明不了「降权生效」。本契约只补齐这份**基线数据**，不改检索代码。
 > **状态：草案·待签收（2026-11-30）。** 基线 `main` @ `cbcb98b`；
 > 本分支只承载契约，实现分支在契约合并后从 `main` 切出。
+>
+> **2026-12-03 事实更正（判据未变，见 PR #137 证据）**：AC9 的 Java 测试数由
+> 「707」更正为仓库实测 **687**（PR #137 java job `143759220627` 与 main 基线
+> run `46948224001`/job `143702233220` 同为 `Tests run: 687, Failures: 0, Errors: 0`）；
+> AC6 的「唯一日期 25 个」补全口径为**主语料 25 个、并入 dba 后 26 个**。
+> **2026-12-04 事实跟进**：`main` 已推进到 `99953dc`（PR #144 合入新测试，Java 基线
+> 升至 **720**），AC9 的 Java 数改为 **720（与当前 main 基线一致）**；判据未变。
+> 阈值、判据、Allowed paths、Forbidden 均未改动。
 
 ## Task ID
 
@@ -102,8 +110,9 @@ README.md
    （回填不触碰 `expected_docs`）。
 6. **分布口径**（今天 = `2026-11-30`，180 天截止线 `2026-06-03`）：
    主语料 **383 fresh / 51 stale / 25 unknown**；dba **43 fresh / 0 stale / 0 unknown**；
-   stale 集合恰为 `pm-001`～`pm-010`（10 篇、51 chunks）；唯一日期 25 个，
-   范围 `2025-11-14`～`2026-11-19`。
+   stale 集合恰为 `pm-001`～`pm-010`（10 篇、51 chunks）；唯一日期**主语料 25 个，
+   并入 dba 后 26 个**，范围 `2025-11-14`～`2026-11-19`。
+   （2026-12-03 事实更正（判据未变，见 PR #137 证据）：口径表述补全，数字本身未变。）
 7. **OpenAPI 例外**：25 条 `api_endpoint` 的 `reviewed_at` 仍为 `null`；
    测试断言它们走 `unknown` 分支，而不是被回填脚本顺手填上。
 8. **同代登记（合并硬门）**：回填后必须 live 重跑
@@ -112,9 +121,13 @@ README.md
    `PROVENANCE.json` 的 `corpus_docs` / `chunks` 摘要与回填后一致；
    `provenance.py --check` 退出码 0。
    **禁止只 `--stamp` 不重跑**（那正是 E1 事故：把旧报告盖章成新语料的同代）。
-9. **不回归**：Java 全量 707 全绿；Python 737 全绿；
+9. **不回归**：Java **720 条 `@Test` 声明**全绿（`mvn test` 实际执行 **708** 条，差额为需真栈的
+   `*IT` 用例；与当前 main 基线的文档口径一致）；Python **738 passed** 全绿（含 main 新增用例后的实跑数）；
    `production_gate.sh --fast` `FAIL=0`；面板契约、public-copy、doc_numbers、
    provenance、e2e（9 passed）全绿。
+   （2026-12-03 事实更正（判据未变，见 PR #137 证据）：Java 测试数 707→687；
+   2026-12-04 main 推进到 `99953dc`（PR #144）后声明基线为 720、surefire 执行 708，故以此为准。）
+   （2026-12-04 事实跟进（判据未变）：Python 737→738，HEAD 与 CI 均为 `738 passed`。）
 10. **文档**：新增 ADR-0053（取值来源、基线语义、OpenAPI 例外、回滚、
     「人工复审覆盖」的后续触发线）；`docs/CONTEXT.md` 增「审查日期基线」词条；
     `docs/repo-map.md` 登记 ADR；README 若评测数字变化必须同步 `offline/doc_numbers.json`。

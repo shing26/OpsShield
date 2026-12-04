@@ -4,6 +4,7 @@ service: opspilot-gateway
 env: local
 auth_level: 1
 error_codes: []
+reviewed_at: 2026-10-06
 ---
 
 # 容器被 OOM 杀 → 中间件连接拒绝 → 网关 500/503（本机 2026-10-04 真实事故，两连发）

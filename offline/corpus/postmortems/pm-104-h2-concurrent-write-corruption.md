@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51103_H2_CONCURRENT_WRITE_CORRUPTION]
 date: 2026-09-16
+reviewed_at: 2026-09-16
 severity: P1
 ---
 

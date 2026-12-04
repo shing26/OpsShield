@@ -5,6 +5,7 @@ service: acme-analytics
 env: prod
 auth_level: 2
 error_codes: [52008_REPORT_SQL_SLOW]
+reviewed_at: 2026-09-11
 ---
 
 # 报表查询慢（宽表膨胀与谓词下推失效）

@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51005_LEG_TIMEOUT_SILENT_DEGRADE, 51001_MODEL_ARREARAGE]
 date: 2026-09-10
+reviewed_at: 2026-09-10
 severity: P2
 ---
 

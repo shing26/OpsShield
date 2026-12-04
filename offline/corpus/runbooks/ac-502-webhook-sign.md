@@ -5,6 +5,7 @@ service: acme-integration-gw
 env: prod
 auth_level: 1
 error_codes: [52001_WEBHOOK_SIGN_MISMATCH]
+reviewed_at: 2026-09-11
 ---
 
 # Webhook 验签失败（外部合作方回调）

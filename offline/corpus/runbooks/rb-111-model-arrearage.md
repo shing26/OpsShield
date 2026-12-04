@@ -5,6 +5,7 @@ env: local
 auth_level: 1
 error_codes: [51001_MODEL_ARREARAGE, 51005_LEG_TIMEOUT_SILENT_DEGRADE]
 date: 2026-09-10
+reviewed_at: 2026-09-10
 ---
 
 # 模型 API 欠费导致流式链路全灭排查手册（51001_MODEL_ARREARAGE）

@@ -4,6 +4,7 @@ service: order-service
 env: prod
 auth_level: 1
 error_codes: [40901_ORDER_STATE_CONFLICT]
+reviewed_at: 2026-09-08
 ---
 
 # 订单状态冲突排查手册（40901_ORDER_STATE_CONFLICT）

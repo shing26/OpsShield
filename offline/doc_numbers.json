@@ -3,7 +3,7 @@
   "entries": [
     {
       "id": "java_test_declarations",
-      "unit": "@Test 声明数（src/test；无参数化展开，故与 surefire 执行数一致）",
+      "unit": "@Test 声明数（src/test；`*StorageIT` 需真栈、默认 surefire 不执行，故实际执行少 12——当前 720 声明 / 708 执行）",
       "derive": {
         "kind": "grep_count",
         "globs": [
