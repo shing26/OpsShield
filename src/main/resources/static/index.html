@@ -1138,7 +1138,9 @@ const S = {
   alertHistoryLoaded: false, alertLoadingMore: false,
   notifications: [], notifyUnread: 0, notifyHidden: false,
   quick: '', drawerOpen: false, mfactsOpen: false,
-  cases: { q: '', rows: [] }, similar: {}, agent: {}
+  cases: { q: '', rows: [] }, similar: {}, agent: {},
+  // 有界排障能力：会话内只探测一次；null=尚未探测，失败按不可用缓存（O6 / AC2）。
+  agentCap: null, agentCapLoading: false
 };
 
 try {
@@ -1874,6 +1876,8 @@ async function login(k) {
       try { localStorage.setItem('opspilot.user' + k.toUpperCase(), s.user.trim()); } catch (e) { /* 非致命 */ }
       if (k === 'a') {
         S.platform = null; S.platformErr = null;
+        // 能力随身份会话重新探测：不同环境/网关的组合可能不同。
+        S.agentCap = null; S.agentCapLoading = false;
         // 切换账号时先丢掉上一身份的事故单缓存（含 activeId），再由服务端按新 token 重新拉取。
         S.incidents = []; S.activeId = null; S.localIncidents.clear();
         S.incidentLoad = 'loading'; S.incidentErr = null;
@@ -2066,6 +2070,7 @@ function dropToken(k, msg) {
   try { sessionStorage.removeItem(SS(k)); } catch (e) { /* 非致命 */ }
   if (k === 'a') {
     S.platform = null; S.platformErr = null; S.coverage = null; S.covErr = null; S.asking = false;
+    S.agentCap = null; S.agentCapLoading = false;
     S.incidents = []; S.activeId = null;
     // 未接入 = 没有可读的列表，回到 idle 而不是 error；空态文案由 !S.a.token 分支给出。
     S.incidentLoad = 'ready'; S.incidentErr = null;
@@ -2948,9 +2953,7 @@ function incidentHeader(inc) {
     + (inc.status === 'closed'
         ? '<button type="button" class="btn pri" data-act="previewreport">生成复盘报告</button>'
           + '<button type="button" class="btn gho" data-act="reopen">重新打开</button>'
-        : (canArchive(inc)
-            ? '<button type="button" class="btn pri" data-act="agentstart" data-testid="agent-start">启动有界排障</button>'
-            : '')
+        : (canArchive(inc) ? agentStartControl() : '')
           + '<button type="button" class="btn gho" data-act="transfer">转交</button>'
           + '<button type="button" class="btn gho" data-act="diag">' + (S.a.token ? '↻ 重新诊断' : '接入并诊断') + '</button>'
           + '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>'
@@ -3015,6 +3018,7 @@ function emptyDiagnosis(inc) {
 }
 
 function renderWorkspace() {
+  ensureAgentCapability();
   const inc = activeIncident();
   $('topInc').textContent = inc ? inc.id : '—';
   $('wsHead').innerHTML = inc ? incidentHeader(inc) : welcomeHeader();
@@ -3283,6 +3287,30 @@ function canArchive(inc) {
   return S.platform === true || me === inc.createdBy || me === inc.owner;
 }
 
+/** 能力不可用时不渲染按钮，只说明原因；探测中也不先摆一个会消失的按钮（O6 / AC2）。 */
+function agentStartControl() {
+  const cap = S.agentCap;
+  if (!cap) {
+    return '<span class="note" data-testid="agent-capability" data-supported="pending">正在检测有界排障能力…</span>';
+  }
+  if (cap.supported) {
+    return '<button type="button" class="btn pri" data-act="agentstart" data-testid="agent-start">启动有界排障</button>';
+  }
+  return '<span class="note" data-testid="agent-capability" data-supported="false">'
+    + esc(agentCapabilityNote(cap)) + '</span>';
+}
+
+/** 把后端原因档位翻成人话；未知档位保留原始 reason，不假装支持。 */
+function agentCapabilityNote(cap) {
+  switch (cap.reason) {
+    case 'disabled': return '有界排障已被运维关闭，本环境不提供启动入口。';
+    case 'script-missing': return '缺少编排器脚本，本环境无法启动有界排障。';
+    case 'python-missing': return '未找到 Python 解释器，本环境无法启动有界排障。';
+    default: return '当前环境不支持有界排障'
+      + (cap.error ? '（能力探测失败：' + cap.error + '）' : '') + '。';
+  }
+}
+
 function caseTags(tags) {
   return (tags || []).map(t => '<span class="tag">' + esc(t) + '</span>').join('');
 }
@@ -3541,6 +3569,29 @@ function agentRunCard(inc) {
     + '<div class="card-bd">' + body + '</div></section>';
 }
 
+/** 有界排障能力：会话内只探测一次；失败按不可用缓存，并在控制台留痕（O6 / AC2）。 */
+function ensureAgentCapability() {
+  if (!S.a.token || S.agentCap || S.agentCapLoading) return;
+  const token = S.a.token;
+  S.agentCapLoading = true;
+  api('/api/v1/copilot/agent-runs/capability')
+    .then(cap => {
+      if (S.a.token !== token) return;
+      S.agentCap = cap && cap.supported
+        ? { supported: true, reason: '' }
+        : { supported: false, reason: (cap && cap.reason) || 'unavailable' };
+    })
+    .catch(e => {
+      if (S.a.token !== token) return;
+      console.warn('有界排障能力探测失败，按不可用处理：' + errText(e));
+      S.agentCap = { supported: false, reason: 'probe-failed', error: errText(e) };
+    })
+    .finally(() => {
+      S.agentCapLoading = false;
+      if (S.a.token === token) renderWorkspace();
+    });
+}
+
 /** 运行中每 2 秒续拉；终态停止。缓存 1.5s，避免 renderWorkspace 的其它刷新打爆接口。 */
 function ensureAgentRun(inc, force) {
   if (!inc || !S.a.token) return;
@@ -3585,8 +3636,19 @@ async function startAgentRun(btn) {
   if (!S.a.token) { openPop('acctpop'); return; }
   if (btn) { btn.disabled = true; btn.textContent = '启动中…'; }
   try {
-    await incidentApi('POST', '/api/v1/copilot/incidents/' + encodeURIComponent(inc.id)
+    const run = await incidentApi('POST', '/api/v1/copilot/incidents/' + encodeURIComponent(inc.id)
       + '/agent-runs', {});
+    // 201 也可能是「run 已落账但启动失败」：成功提示必须以后端终态为准（O6 / AC3）。
+    if (!run || run.status !== 'running') {
+      const steps = run && Array.isArray(run.steps) ? run.steps : [];
+      const last = steps.length ? steps[steps.length - 1] : null;
+      const reason = (last && last.detail) ? last.detail
+        : '后端返回运行状态 ' + ((run && run.status) || '未知');
+      toast('启动失败：' + reason, 'err');
+      await ensureAgentRun(inc, true);
+      if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '启动有界排障'; }
+      return;
+    }
     toast('已启动有界排障', 'ok');
     await ensureAgentRun(inc, true);
   } catch (e) {
