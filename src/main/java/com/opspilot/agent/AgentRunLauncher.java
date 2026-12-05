@@ -4,10 +4,13 @@ import com.opspilot.auth.JwtService;
 import com.opspilot.auth.UserContext;
 import com.opspilot.auth.UserStore;
 import jakarta.annotation.PreDestroy;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -73,6 +76,32 @@ public class AgentRunLauncher {
         String configured = base == null ? "" : base.trim();
         this.base = configured.isEmpty() ? "http://127.0.0.1:" + port : configured;
         this.tokenTtlSeconds = tokenTtlSeconds;
+    }
+
+    /**
+     * 只读能力探测结果：{@code supported=false} 时 {@code reason} 是
+     * {@code disabled} / {@code script-missing} / {@code python-missing} 之一，可用时为空串。
+     */
+    public record Capability(boolean supported, String reason) {
+    }
+
+    /**
+     * 探测本机是否具备启动有界排障的三个条件：未被显式关闭、编排器脚本是普通文件、
+     * Python 解释器可解析。只读文件系统与 PATH，不拉进程、不写库，也不改变
+     * {@link #launch} 的既有语义（enabled=false 仍留给外部接管 running）。
+     */
+    public Capability capability() {
+        if (!enabled) {
+            return new Capability(false, "disabled");
+        }
+        Path scriptPath = Path.of(script).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(scriptPath)) {
+            return new Capability(false, "script-missing");
+        }
+        if (!pythonResolvable(resolvePython())) {
+            return new Capability(false, "python-missing");
+        }
+        return new Capability(true, "");
     }
 
     /**
@@ -144,6 +173,50 @@ public class AgentRunLauncher {
         Path unix = Path.of("offline", ".venv", "bin", "python");
         if (Files.isRegularFile(unix)) return unix.toString();
         return "python";
+    }
+
+    /**
+     * 与 {@link #resolvePython()} 同口径的解析判定：绝对/带分隔符的路径按普通文件校验；
+     * 裸命令名（如 {@code python}）在 PATH 里按同名可执行文件查找。只看文件系统，不执行。
+     */
+    private static boolean pythonResolvable(String candidate) {
+        if (candidate == null || candidate.isBlank()) return false;
+        Path path = Path.of(candidate);
+        boolean pathShaped = path.isAbsolute()
+                || candidate.indexOf('/') >= 0 || candidate.indexOf('\\') >= 0;
+        if (pathShaped) {
+            return Files.isRegularFile(path);
+        }
+        String searchPath = System.getenv("PATH");
+        if (searchPath == null || searchPath.isBlank()) return false;
+        List<String> names = executableNames(candidate);
+        for (String dir : searchPath.split(File.pathSeparator)) {
+            if (dir.isBlank()) continue;
+            for (String name : names) {
+                try {
+                    if (Files.isRegularFile(Path.of(dir, name))) return true;
+                } catch (RuntimeException ignored) {
+                    // 非法 PATH 片段（空字符等）不参与判定，也不影响其余片段。
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Windows 下 PATH 里的命令带扩展名；PATHEXT 缺失时退回常见三种。 */
+    private static List<String> executableNames(String command) {
+        List<String> names = new ArrayList<>();
+        names.add(command);
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+            String pathext = System.getenv("PATHEXT");
+            String[] exts = pathext == null || pathext.isBlank()
+                    ? new String[] {".exe", ".cmd", ".bat"}
+                    : pathext.split(";");
+            for (String ext : exts) {
+                if (!ext.isBlank()) names.add(command + ext.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        return names;
     }
 
     @PreDestroy

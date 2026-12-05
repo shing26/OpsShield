@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,9 +30,23 @@ import org.springframework.web.server.ResponseStatusException;
 public class AgentRunController {
 
     private final AgentRunService service;
+    private final AgentRunLauncher launcher;
 
-    public AgentRunController(AgentRunService service) {
+    /**
+     * Spring 注入用构造：能力探测要读启动器配置。
+     *
+     * <p>显式 {@code @Autowired}：本类另有给既有端点测试的单参便捷构造，
+     * Spring 无法自行判定该用哪个——不标注时多构造器的 bean 创建会失败。
+     */
+    @Autowired
+    public AgentRunController(AgentRunService service, AgentRunLauncher launcher) {
         this.service = service;
+        this.launcher = launcher;
+    }
+
+    /** 单测便捷构造：既有端点测试只验证读写路径与身份闸，不探测能力。 */
+    public AgentRunController(AgentRunService service) {
+        this(service, null);
     }
 
     @PostMapping("/incidents/{id}/agent-runs")
@@ -42,6 +57,16 @@ public class AgentRunController {
             HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(service.create(user(http), id, req, traceId));
+    }
+
+    /** 只读能力探测：界面据此决定是否露出「启动有界排障」，不拉进程、不写库。 */
+    @GetMapping("/agent-runs/capability")
+    public AgentRunLauncher.Capability capability(HttpServletRequest http) {
+        user(http);
+        if (launcher == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "能力探测未装配");
+        }
+        return launcher.capability();
     }
 
     @GetMapping("/incidents/{id}/agent-runs")
