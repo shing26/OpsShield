@@ -219,6 +219,10 @@ def test_right_rail_facts_do_not_inherit_panel_flex_layout() -> None:
     assert re.search(r"\.facts\{display:flex", html) is None, \
         "禁止用 .facts 选择器做 flex 行布局（会污染右栏本单事实）"
     assert "#degfacts{display:flex" in html, "降级状态机的行内事实应挂在 #degfacts 上"
+    # O4/O5：抽屉里的事实自成一类，不得再借用右栏 `.facts` 的面板样式。
+    assert ".drawer-facts{" in html, "抽屉事实需要独立规则 .drawer-facts{}，不能继承 .facts 面板样式"
+    assert 'class="facts"' not in _function_block(html, "function renderDrawer"), \
+        "renderDrawer 不得再输出通用 .facts（会继承右栏面板样式），请用 drawer-facts"
 
 
 def test_narrow_layout_can_grow_past_viewport() -> None:
