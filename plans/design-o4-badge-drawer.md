@@ -45,7 +45,7 @@ python offline/doc_numbers.py --show
 
 ## 实施记录（实现方填写）
 
-分支 `feat/design-o4-badge-drawer`，base = 本 worktree 的 `origin/main`（`d005369`，O3/B4 已合并；远端 `6b0da82` 在本机不可达，按当前 main 落地，契约事实行号逐条复核一致）。
+分支 `feat/design-o4-badge-drawer`。首版基于 `d005369`（B4 合并），未含 O3；收口时 `git fetch origin` 后以 **merge** 同步 `origin/main`（`6b0da82`，含 O3 PR #149），合并提交 `e779599`，无冲突，O3 的 `#degfacts`/焦点环/reduced-motion 与 O4 改动同时保留。以下验证结果以同步后的 HEAD 为准。
 
 ### 改动面
 - `index.html`
@@ -75,7 +75,7 @@ FAILED · 22 通过 / 2 失败
 
 改后同一命令：`OK · 24 通过 / 0 失败`。
 
-### 验证结果（实现方亲跑）
+### 验证结果（实现方亲跑，merge `origin/main` 后重跑）
 | 命令 | 结果 |
 | --- | --- |
 | `node scripts/static-ui-check.mjs` | OK · 24 通过 / 0 失败 |
