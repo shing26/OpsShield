@@ -103,6 +103,20 @@ check('AC4 尊重 prefers-reduced-motion',
 check('AC5 未引入新版本接口', !html.includes('/api/v2/'));
 check('AC5 未加假数据标记', !html.includes('data-mock'));
 
+// ---- O4：抽屉去 .facts / 徽标对比度走 token（只追加，不改上面的检查） ----
+const drawerFacts = fnBody(html, 'renderDrawer');
+check('O4 renderDrawer 不再复用右栏 .facts',
+  !!drawerFacts && !drawerFacts.includes('class="facts"'),
+  '抽屉内容必须用专用类（如 drawer-facts），不得复用右栏 .facts 的背景/边框/padding');
+
+const badgeRule = (html.match(/\.notifbadge\{[^}]*\}/) || [''])[0];
+check('O4 通知徽标文字与底色走 token',
+  !!badgeRule
+    && !/color:\s*#fff\b/i.test(badgeRule)
+    && /background:var\(--[\w-]+\)/.test(badgeRule)
+    && /color:var\(--[\w-]+\)/.test(badgeRule),
+  '.notifbadge 不得固定 color:#fff；前景与底色都要用 :root 的语义 token');
+
 // ---- 输出 ----
 for (const name of pass) console.log(`PASS ${name}`);
 for (const name of failures) console.log(`FAIL ${name}`);

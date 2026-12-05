@@ -44,4 +44,44 @@ python offline/doc_numbers.py --show
 8. 不引入新依赖、不改设计语言、不做契约外的顺手重构。
 
 ## 实施记录（实现方填写）
-（待实现完成后填写。）
+
+分支 `feat/design-o4-badge-drawer`，base = 本 worktree 的 `origin/main`（`d005369`，O3/B4 已合并；远端 `6b0da82` 在本机不可达，按当前 main 落地，契约事实行号逐条复核一致）。
+
+### 改动面
+- `index.html`
+  - `:root` 新增 `--notif-bg:#b3352b; --notif-fg:#fff;`（仍走 token，规则内无裸 hex）。
+  - `.notifbadge` 的 `background:var(--err)` / `color:#fff` 改为 `var(--notif-bg)` / `var(--notif-fg)`。
+  - 新增 `.drawer-facts` 规则（flex + wrap + gap，与 `#degfacts` 同口径），不复用 `.facts` 的背景/左边框/padding/overflow。
+  - `renderDrawer()` 中降级事实容器 `class="facts"` → `class="drawer-facts"`。
+  - `.facts` 主规则与 `<aside class="facts" id="facts">` 原样保留；未改 JS 行为、接口、三态分支。
+- `scripts/static-ui-check.mjs`：仅在输出段前追加两条 O4 检查（既有检查一行未改）。
+
+### 对比度实算（WCAG 2.x 相对亮度）
+线性化 `c/255<=0.04045 ? c/3294.6 : ((c/255+0.055)/1.055)^2.4`，`L=0.2126R+0.7152G+0.0722B`，`ratio=(L_hi+0.05)/(L_lo+0.05)`。
+
+- 旧：`#fff` on `#e07a6f` → L(bg)=0.309141，L(fg)=1.000000，**2.9236:1**（FAIL AA 4.5）。
+- 新：`#fff` on `#b3352b` → L(bg)=0.123043，L(fg)=1.000000，**6.0678:1**（PASS AA）。
+
+### 旧实现在新检查下的 FAIL 证据
+先只加检查、不改页面，`node scripts/static-ui-check.mjs` 输出：
+
+```
+PASS ...（既有 22 条）
+FAIL O4 renderDrawer 不再复用右栏 .facts：抽屉内容必须用专用类（如 drawer-facts），不得复用右栏 .facts 的背景/边框/padding
+FAIL O4 通知徽标文字与底色走 token：.notifbadge 不得固定 color:#fff；前景与底色都要用 :root 的语义 token
+
+FAILED · 22 通过 / 2 失败
+```
+
+改后同一命令：`OK · 24 通过 / 0 失败`。
+
+### 验证结果（实现方亲跑）
+| 命令 | 结果 |
+| --- | --- |
+| `node scripts/static-ui-check.mjs` | OK · 24 通过 / 0 失败 |
+| `mvn -q -DskipTests package` | 退出码 0 |
+| `mvn -q test -Dtest=StaticUiContractTest` | 退出码 0 |
+| `python offline/doc_numbers.py --show` | 退出码 0，全部 `ok` |
+
+`doc_numbers` 的输入（README/OPS/docs/offline/tests/@Test 声明）均未改动，真值不变；未新增 Java @Test。
+
