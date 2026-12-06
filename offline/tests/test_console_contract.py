@@ -162,11 +162,38 @@ def test_clarify_card_hides_retrieval_metrics() -> None:
 
 
 def test_dialogs_are_keyboard_dismissible() -> None:
-    """#30：弹层/抽屉/遮罩要能 Esc 关闭、Tab 不逃逸、有 dialog 语义。"""
+    """#30：弹层/抽屉/遮罩要能 Esc 关闭、Tab 不逃逸、有 dialog 语义。
+
+    O7：新建事故单的同一次填单只能有一个 clientId——键在「打开对话框」时生成一次，
+    提交重试复用，成功/取消后丢弃；提交路径必须有点击与回车共用的在途守卫。
+    """
     html = _html()
     assert "addEventListener('keydown'" in html and "Escape" in html, "缺 Esc 关闭（#30）"
     assert "trapTab" in html, "缺 Tab 焦点陷阱（浮层内循环）"
     assert 'aria-modal="true"' in html, "抽屉/遮罩需要 aria-modal 语义"
+
+    # O7 / AC1：clientId 的生成位置在打开路径，不在 createIncident 内每次重造。
+    create_block = _function_block(html, "async function createIncident(")
+    assert "randomUUID" not in create_block and "newIncidentClientId" not in create_block, \
+        "clientId 不得在 createIncident 内每次生成（重试换键会让服务端去重失效）"
+    open_block = _function_block(html, "function openIncidentDialog(")
+    assert "S.incidentDialogClientId = inc ? null : newIncidentClientId()" in open_block, \
+        "新建模式必须在打开对话框时生成一次 clientId，编辑模式置空（不挡合法二次修改）"
+    assert "S.incidentDialogClientId = null" in html, "关闭后必须丢弃本次填单的幂等键"
+
+    # O7 / AC2：点击与回车共用一个在途守卫；守卫与按钮禁用都在第一个 await 之前生效。
+    submit_block = _function_block(html, "async function submitIncident(")
+    assert "if (S.incidentSubmitting) return;" in submit_block, \
+        "提交路径必须有点击与回车共用的在途守卫"
+    assert "S.incidentSubmitting = true;" in submit_block \
+        and submit_block.index("S.incidentSubmitting = true;") \
+        < submit_block.index("await createIncident("), \
+        "守卫必须在第一个 await 之前同步置位，否则两次事件都会发出 POST"
+    assert "createIncident(data, S.incidentDialogClientId)" in submit_block, \
+        "提交（含失败重试）必须复用打开时生成的同一个 clientId"
+    assert "b.disabled = busy" in html and "setIncidentSubmitBusy(true)" in submit_block \
+        and "setIncidentSubmitBusy(false)" in submit_block, \
+        "提交中两个按钮都必须禁用，且失败/结束后恢复可提交"
 
 
 def test_answer_region_announces_updates() -> None:

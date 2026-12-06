@@ -1140,7 +1140,10 @@ const S = {
   quick: '', drawerOpen: false, mfactsOpen: false,
   cases: { q: '', rows: [] }, similar: {}, agent: {},
   // 有界排障能力：会话内只探测一次；null=尚未探测，失败按不可用缓存（O6 / AC2）。
-  agentCap: null, agentCapLoading: false
+  agentCap: null, agentCapLoading: false,
+  // O7：新建弹窗一次填单一个幂等键（打开时生成、重试复用、关闭丢弃）；
+  // incidentSubmitting 是点击与回车共用的一条在途守卫，防双击造出两张单。
+  incidentDialogClientId: null, incidentSubmitting: false
 };
 
 try {
@@ -1780,15 +1783,22 @@ function addTimeline(inc, kind, text, meta) {
   if (inc.timeline.length > 80) inc.timeline = inc.timeline.slice(-80);
 }
 
-async function createIncident(data) {
+/**
+ * 生成一次填单的幂等键。调用点在「打开新建弹窗」，不在 createIncident 内：
+ * 同一次填单的重试必须复用同一个键，服务端按 (tenant, client_id) 去重（O7）。
+ */
+function newIncidentClientId() {
+  return (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : 'c-' + Date.now() + '-' + Math.random().toString(16).slice(2, 10);
+}
+
+async function createIncident(data, clientId) {
   if (!S.a.token) {
     toast('先接入身份：事故单保存到服务端，换设备也能看到', 'warn');
     openPop('acctpop');
     return null;
   }
-  const clientId = (window.crypto && crypto.randomUUID)
-    ? crypto.randomUUID()
-    : 'c-' + Date.now() + '-' + Math.random().toString(16).slice(2, 10);
   let inc;
   try {
     inc = await incidentApi('POST', '/api/v1/copilot/incidents', Object.assign({}, data, { clientId }));
@@ -4005,10 +4015,26 @@ function openIncidentDialog(opts) {
   $('niGo').textContent = inc ? '保存' : '创建并诊断';
   if (d.open) d.close();
   d.showModal();
+  // 一次填单一个幂等键：打开新建时生成一次，提交（含失败重试）复用同一个；
+  // 编辑走 PATCH 按 id 定位，不需要键，置空以免旧键挡住合法的二次修改。
+  S.incidentDialogClientId = inc ? null : newIncidentClientId();
   setTimeout(() => { const t = $('ni-title'); if (t) t.focus(); }, 0);
 }
 
+/** 提交在途的统一 UI：两个提交按钮一起禁用，弹窗标 aria-busy。 */
+function setIncidentSubmitBusy(busy) {
+  const d = $('incDialog');
+  if (d) d.setAttribute('aria-busy', busy ? 'true' : 'false');
+  ['niGo', 'niOnly'].forEach(k => {
+    const b = $(k);
+    if (b) b.disabled = busy;
+  });
+}
+
 async function submitIncident(autoDiag) {
+  // 点击与回车（表单 submit）都进这个函数：在第一条 await 之前同步置位，
+  // 第二次事件到达时直接返回，双击不会再发第二个 POST（O7 / AC2）。
+  if (S.incidentSubmitting) return;
   const d = $('incDialog');
   const mode = d.dataset.mode;
   const id = d.dataset.id;
@@ -4031,29 +4057,40 @@ async function submitIncident(autoDiag) {
     source: $('ni-source').value,
     priority: $('ni-priority').value
   };
-  if (mode === 'edit') {
-    const inc = findIncident(id);
-    if (!inc) { d.close(); return; }
-    const oldQ = inc.query;
-    const fields = {
-      title, query,
-      service: data.service, errorCode: data.errorCode, env: data.env,
-      alertId: data.alertId, priority: data.priority
-    };
-    const ok = await patchIncident(inc, fields, oldQ !== query ? 'updated' : null,
-      '更新排障输入', query.slice(0, 120));
-    if (!ok) { msg.textContent = '保存失败：事故单未写入服务端'; return; }
-    d.close();
-    renderAll();
-    if (autoDiag) await ask(inc);
-    return;
+  S.incidentSubmitting = true;
+  setIncidentSubmitBusy(true);
+  let target = null;
+  try {
+    if (mode === 'edit') {
+      const inc = findIncident(id);
+      if (!inc) { d.close(); return; }
+      const oldQ = inc.query;
+      const fields = {
+        title, query,
+        service: data.service, errorCode: data.errorCode, env: data.env,
+        alertId: data.alertId, priority: data.priority
+      };
+      const ok = await patchIncident(inc, fields, oldQ !== query ? 'updated' : null,
+        '更新排障输入', query.slice(0, 120));
+      if (!ok) { msg.textContent = '保存失败：事故单未写入服务端'; return; }
+      d.close();
+      renderAll();
+      target = inc;
+    } else {
+      // 重试复用打开弹窗时生成的那个键；成功关闭后由 close 监听丢弃（AC1）。
+      const inc = await createIncident(data, S.incidentDialogClientId);
+      if (!inc) return;
+      d.close();
+      cleanAlertParams();
+      renderAll();
+      target = inc;
+    }
+  } finally {
+    // 失败分支必须恢复可提交：守卫与按钮都在 finally 里复位。
+    S.incidentSubmitting = false;
+    setIncidentSubmitBusy(false);
   }
-  const inc = await createIncident(data);
-  if (!inc) return;
-  d.close();
-  cleanAlertParams();
-  renderAll();
-  if (autoDiag) await ask(inc);
+  if (autoDiag && target) await ask(target);
 }
 
 /* ==================== 结单对话框 ==================== */
@@ -4870,7 +4907,8 @@ document.addEventListener('click', async e => {
     if (act === 'quickask') {
       const q = S.quick.trim();
       if (!q) { toast('先输入一条报错或现象', 'warn'); const el = $('quickq'); if (el) el.focus(); return; }
-      const inc = await createIncident({ title: titleFromQuery(q), query: q, source: 'manual' });
+      const inc = await createIncident({ title: titleFromQuery(q), query: q, source: 'manual' },
+        newIncidentClientId());
       if (!inc) return;
       S.quick = '';
       await ask(inc);
@@ -4938,7 +4976,8 @@ document.addEventListener('click', async e => {
         '切换到预设：' + preset.label, preset.q);
       if (!ok) return;
     } else {
-      inc = await createIncident({ title: preset.label, query: preset.q, source: 'manual' });
+      inc = await createIncident({ title: preset.label, query: preset.q, source: 'manual' },
+        newIncidentClientId());
       if (!inc) return;
     }
     await ask(inc);
@@ -4954,7 +4993,8 @@ document.addEventListener('click', async e => {
       const ok = await patchIncident(inc, { query: cfg.q }, 'updated', '切换到对照用例', cfg.label);
       if (!ok) return;
     } else {
-      inc = await createIncident({ title: cfg.label, query: cfg.q, source: 'manual' });
+      inc = await createIncident({ title: cfg.label, query: cfg.q, source: 'manual' },
+        newIncidentClientId());
       if (!inc) return;
     }
     S.compare = true;
@@ -4978,6 +5018,11 @@ $('incForm').addEventListener('submit', async e => {
   await submitIncident(true);
 });
 $('niOnly').addEventListener('click', async () => { await submitIncident(false); });
+// 成功或取消关闭后丢弃本次填单的幂等键，下次打开重新生成（O7 / AC1）。
+// 重开弹窗时 close 事件是异步派发的，此刻已再次 showModal：只有真的关着才清。
+$('incDialog').addEventListener('close', () => {
+  if (!$('incDialog').open) S.incidentDialogClientId = null;
+});
 $('closeForm').addEventListener('submit', async e => {
   e.preventDefault();
   await submitClose();
