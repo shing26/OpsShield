@@ -220,6 +220,22 @@ def test_verdict_card_precedes_evidence_and_derives_from_answer() -> None:
     assert html.index("verdict(r, k, inc)", sections_start) < html.index("只读命令清单", sections_start), \
         "结论卡必须排在证据链（命令清单）之前"
 
+    # O8：对比模式两栏各带 data-k；反馈处理函数必须按触发按钮取列，不能锁死 A 栏。
+    assert r'''data-act="reportdown" data-k="' + k + '"''' in html, \
+        "「结论不可用」按钮必须携带本列 k"
+    assert r'''data-act="reportgap" data-k="' + k + '"''' in html, \
+        "「上报覆盖缺口」按钮必须携带本列 k"
+    fb = _function_block(html, "async function reportFeedback(")
+    assert "(btn && btn.dataset.k) || 'a'" in fb, \
+        "reportFeedback 必须从触发按钮读 data-k（缺省 a），否则 B 栏会上报 A 栏指纹"
+    assert "S.a" not in fb, "reportFeedback 不得再固定 S.a"
+    gap = _function_block(html, "async function reportGap(")
+    assert "(btn && btn.dataset.k) || 'a'" in gap, \
+        "reportGap 必须从触发按钮读 data-k（缺省 a），否则 B 栏会上报 A 栏指纹"
+    assert "S.a" not in gap, "reportGap 不得再固定 S.a"
+    assert "|| (r && r.q) || ''), btn);" in gap, \
+        "reportGap 必须把触发按钮传给 reportFeedback，两处读同一列"
+
 
 def test_mobile_font_floor_for_small_labels() -> None:
     """可读性（#36）：≤600px 时图例/脚注/页脚不得低于 12px（此前 10px）。"""

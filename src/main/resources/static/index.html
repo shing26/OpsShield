@@ -2372,7 +2372,7 @@ function nearMissBlock(r, k, closed) {
 }
 
 async function reportFeedback(verdictV, note, btn) {
-  const s = S.a, r = s.r;
+  const s = S[(btn && btn.dataset.k) || 'a'], r = s.r;
   if (!r || !r.meta || !r.meta.fingerprint) { toast('本轮没有可上报的去重键', 'warn'); return false; }
   const label = btn && btn.textContent;
   if (btn) { btn.disabled = true; btn.textContent = '上报中…'; }
@@ -2397,8 +2397,8 @@ async function reportFeedback(verdictV, note, btn) {
 
 async function reportGap(btn) {
   const inc = activeIncident();
-  const r = S.a.r;
-  const ok = await reportFeedback('down', '覆盖缺口：' + ((inc && inc.query) || (r && r.q) || ''));
+  const r = S[(btn && btn.dataset.k) || 'a'].r;
+  const ok = await reportFeedback('down', '覆盖缺口：' + ((inc && inc.query) || (r && r.q) || ''), btn);
   if (inc) {
     inc.updatedAt = new Date().toISOString();
     addTimeline(inc, 'feedback', ok ? '上报覆盖缺口' : '上报覆盖缺口失败（未送达）',
