@@ -1138,7 +1138,7 @@ const S = {
   alertHistoryLoaded: false, alertLoadingMore: false,
   notifications: [], notifyUnread: 0, notifyHidden: false,
   quick: '', drawerOpen: false, mfactsOpen: false,
-  cases: { q: '', rows: [] }, similar: {}, agent: {},
+  cases: { q: '', service: '', errorCode: '', rows: [] }, similar: {}, agent: {},
   // 有界排障能力：会话内只探测一次；null=尚未探测，失败按不可用缓存（O6 / AC2）。
   agentCap: null, agentCapLoading: false,
   // O7：新建弹窗一次填单一个幂等键（打开时生成、重试复用、关闭丢弃）；
@@ -3342,33 +3342,51 @@ function caseItem(c) {
     + '</button>';
 }
 
+/** 案例库三个筛选输入当前值；输入框不在场时回落空串。 */
+function caseFilterValues() {
+  const pick = id => { const el = $(id); return el ? el.value : ''; };
+  return { q: pick('caseQ'), service: pick('caseService'), errorCode: pick('caseErrorCode') };
+}
+
 async function openCaseLibrary(q) {
-  S.cases.q = typeof q === 'string' ? q : (S.cases.q || '');
+  if (typeof q === 'string') S.cases.q = q;
   $('caseTitle').textContent = '案例库';
   $('caseFoot').innerHTML = '<span class="note" style="margin-right:auto">租户内可检索；结单后归档的复盘才会出现在这里。</span>'
     + '<button type="button" class="btn gho" data-close="caseDialog">关闭</button>';
   $('caseBody').innerHTML = '<div class="case-search">'
     + '<input id="caseQ" type="search" maxlength="200" placeholder="搜索标题 / 症状" aria-label="搜索案例" value="' + esc(S.cases.q) + '">'
+    + '<input id="caseService" type="text" maxlength="128" placeholder="按服务筛选" aria-label="按服务筛选案例" value="' + esc(S.cases.service) + '">'
+    + '<input id="caseErrorCode" type="text" maxlength="64" placeholder="按错误码筛选" aria-label="按错误码筛选案例" value="' + esc(S.cases.errorCode) + '">'
     + '<button type="button" class="btn gho" data-act="casesearch">搜索</button></div>'
     + '<div id="caseList" class="case-list"><div class="note">加载中…</div></div>';
   const d = $('caseDialog');
   if (d.open) d.close();
   d.showModal();
-  const qi = $('caseQ');
-  if (qi) qi.addEventListener('keydown', ev => {
-    if (ev.key === 'Enter') { ev.preventDefault(); loadCases(qi.value); }
+  const onEnter = ev => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    const f = caseFilterValues();
+    loadCases(f.q, f.service, f.errorCode);
+  };
+  ['caseQ', 'caseService', 'caseErrorCode'].forEach(id => {
+    const el = $(id);
+    if (el) el.addEventListener('keydown', onEnter);
   });
-  await loadCases(S.cases.q);
+  await loadCases(S.cases.q, S.cases.service, S.cases.errorCode);
   setTimeout(() => { const el = $('caseQ'); if (el) el.focus(); }, 0);
 }
 
-async function loadCases(q) {
+async function loadCases(q, service, errorCode) {
   S.cases.q = q == null ? '' : q;
+  S.cases.service = service == null ? '' : service;
+  S.cases.errorCode = errorCode == null ? '' : errorCode;
   const box = $('caseList');
   if (box) box.innerHTML = '<div class="note">加载中…</div>';
   try {
     const data = await api('/api/v1/copilot/cases?limit=20'
-      + (S.cases.q ? '&q=' + encodeURIComponent(S.cases.q) : ''));
+      + (S.cases.q ? '&q=' + encodeURIComponent(S.cases.q) : '')
+      + (S.cases.service ? '&service=' + encodeURIComponent(S.cases.service) : '')
+      + (S.cases.errorCode ? '&errorCode=' + encodeURIComponent(S.cases.errorCode) : ''));
     S.cases.rows = data.cases || [];
     renderCaseList();
   } catch (e) {
@@ -4862,8 +4880,8 @@ document.addEventListener('click', async e => {
     if (act === 'openacct') { openPop('acctpop'); return; }
     if (act === 'covtoggle') { S.covOpen = !S.covOpen; renderRail(); return; }
     if (act === 'newinc') { openIncidentDialog({ mode: 'create' }); return; }
-    if (act === 'opencases') { await openCaseLibrary(t.dataset.q || ''); return; }
-    if (act === 'casesearch') { await loadCases($('caseQ') ? $('caseQ').value : ''); return; }
+    if (act === 'opencases') { await openCaseLibrary(t.dataset.q); return; }
+    if (act === 'casesearch') { const f = caseFilterValues(); await loadCases(f.q, f.service, f.errorCode); return; }
     if (act === 'caseback') { await openCaseLibrary(S.cases.q); return; }
     if (act === 'previewreport') { await openReportPreview(); return; }
     if (act === 'archivecase') { await archivePreviewedReport(t); return; }
