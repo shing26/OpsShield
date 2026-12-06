@@ -12,7 +12,10 @@ label 仍必须关联控件、结论卡仍必须有可访问名称且排在命�
 """
 from __future__ import annotations
 
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +31,86 @@ def _function_block(html: str, header: str) -> str:
     start = html.index(header)
     end = html.index("function ", start + len(header))
     return html[start:end]
+
+
+# O5：管理动作集合。判定唯一来源是 canArchive（与后端同口径）。
+_MANAGE_TOKENS = (
+    'data-act="assign"',
+    'data-act="editinc"',
+    'data-act="transfer"',
+    'data-act="closeinc"',
+    'data-act="reopen"',
+    '<select id="incPriority"',
+)
+
+
+def _js_render_probe(html: str) -> dict[str, str] | None:
+    """在 node 里执行被抽出的渲染函数，按身份拿真实输出。
+
+    静态断言看的是「这段源码写了什么」；本探针看的是「这次渲染输出了什么」——
+    只有后者能证明非管理者页面上真的没有管理控件。node 缺失时返回 None，
+    调用方退化为源码结构断言（仍然红在旧实现）。
+    """
+    node = shutil.which("node")
+    if not node:
+        return None
+    parts = [
+        "const S = { a: { token: 'tok', tokenUser: 'collab', user: null },"
+        " platform: false, view: 'incidents' };",
+        "function esc(x) { return String(x == null ? '' : x); }",
+        "function fmtDT(x) { return String(x); }",
+        "function incidentStatus() { return { label: '进行中', cls: 'prog' }; }",
+        "function agentStartControl() { return '<button data-act=\"agentstart\">启动</button>'; }",
+        "let bar = { hidden: false, innerHTML: '' };",
+        "function $(id) { return bar; }",
+        "const document = { body: { classList: { toggle() {} } } };",
+        _function_block(html, "function canArchive("),
+        _function_block(html, "function prioritySelect("),
+        _function_block(html, "function incidentHeader("),
+        _function_block(html, "function mobileBar("),
+        _function_block(html, "function emptyDiagnosis("),
+        "function mk(over) { return Object.assign({ id: 'I-1', title: 't', status: 'open',"
+        " priority: 'P2', createdBy: 'creator', owner: 'owner', source: 'manual',"
+        " query: 'q', createdAt: '2026-01-01T00:00:00Z', diagnosis: null, timeline: [] }, over); }",
+        "function barFor(inc) { bar = { hidden: false, innerHTML: '' }; mobileBar(inc);"
+        " return { hidden: bar.hidden, html: bar.innerHTML }; }",
+        "const out = {};",
+        "const other = mk({});",
+        "S.a.tokenUser = 'collab';",
+        "out.collabHeader = incidentHeader(other);",
+        "out.collabClosedHeader = incidentHeader(mk({ status: 'closed' }));",
+        "out.collabBar = barFor(other);",
+        "out.collabClosedBar = barFor(mk({ status: 'closed' }));",
+        "out.collabEmpty = emptyDiagnosis(other);",
+        "S.a.tokenUser = 'creator';",
+        "out.creatorHeader = incidentHeader(other);",
+        "S.a.tokenUser = 'owner';",
+        "out.ownerHeader = incidentHeader(other);",
+        "S.a.tokenUser = 'collab'; S.platform = true;",
+        "out.platformHeader = incidentHeader(other);",
+        "out.platformClosedHeader = incidentHeader(mk({ status: 'closed' }));",
+        "out.platformBar = barFor(other);",
+        "out.platformClosedBar = barFor(mk({ status: 'closed' }));",
+        "out.platformEmpty = emptyDiagnosis(other);",
+        "process.stdout.write(JSON.stringify(out));",
+    ]
+    proc = subprocess.run([node, "-"], input="\n".join(parts), capture_output=True,
+                          text=True, encoding="utf-8", timeout=30, check=False)
+    if proc.returncode != 0:
+        raise AssertionError("node 渲染探针执行失败：" + (proc.stderr or "")[:1200])
+    return json.loads(proc.stdout)
+
+
+def _assert_manage_gated(block: str, tokens: tuple[str, ...]) -> None:
+    """每个管理控件都必须出现在 canArchive 派生的 manage 判定附近。"""
+    lines = block.splitlines()
+    for i, line in enumerate(lines):
+        if not any(tok in line for tok in tokens):
+            continue
+        window = " ".join(lines[max(0, i - 4):i + 1])
+        assert "manage" in window or "canArchive(inc)" in window, \
+            f"管理控件未受 canArchive 判定保护：{line.strip()}"
+
 
 
 def test_bar_segments_have_a_background() -> None:
@@ -236,6 +319,21 @@ def test_verdict_card_precedes_evidence_and_derives_from_answer() -> None:
     assert "|| (r && r.q) || ''), btn);" in gap, \
         "reportGap 必须把触发按钮传给 reportFeedback，两处读同一列"
 
+    # O5 / AC3：结单路径必须先 PATCH 成功、后上报「结论有效」反馈；
+    # PATCH 失败要就地显示原因并直接返回，不能把反馈计入一次没结成的单。
+    close = _function_block(html, "async function submitClose(")
+    patch_at = close.index("await patchIncident(")
+    feedback_at = close.index("/api/v1/copilot/feedback")
+    fail_at = close.index("if (!saved)")
+    assert patch_at < feedback_at, \
+        "反馈 POST 必须排在结单 PATCH 成功之后（旧实现先反馈后结单，PATCH 失败也会计入）"
+    assert fail_at < feedback_at, \
+        "结单失败必须先返回并显示原因，反馈只能写在成功分支里"
+    assert "if (wantFb) {" in close and close.index("if (wantFb) {") < feedback_at, \
+        "反馈上报必须受用户勾选（wantFb）控制"
+    assert "结单失败：" in close and "lastIncidentError" in close, \
+        "结单失败必须向用户显示可读原因"
+
 
 def test_mobile_font_floor_for_small_labels() -> None:
     """可读性（#36）：≤600px 时图例/脚注/页脚不得低于 12px（此前 10px）。"""
@@ -288,7 +386,10 @@ def test_right_rail_survives_tablet_width() -> None:
 
 
 def test_mobile_facts_and_action_bar_exist() -> None:
-    """≤900px 隐藏右栏后，事实与结单入口不能一起消失。"""
+    """≤900px 隐藏右栏后，事实与结单入口不能一起消失。
+
+    O5：窄屏底栏与桌面页头同口径——结单/重开只对有权限者渲染，诊断入口保留。
+    """
     html = _html()
     assert 'id="mfacts"' in html and "function mobileFacts" in html, \
         "缺窄屏「本单事实」折叠块"
@@ -296,6 +397,26 @@ def test_mobile_facts_and_action_bar_exist() -> None:
         "缺窄屏底部结单操作条"
     assert "body.has-mbar{padding-bottom:60px}" in html, \
         "底部操作条必须给 body 留出安全区，避免遮住最后一行内容"
+
+    bar = _function_block(html, "function mobileBar(")
+    assert "canArchive(inc)" in bar, "窄屏底栏必须复用 canArchive，不得另造身份判断"
+    _assert_manage_gated(bar, ('data-act="closeinc"', 'data-act="reopen"'))
+
+    probe = _js_render_probe(html)
+    if probe is not None:
+        collab_open = probe["collabBar"]
+        assert 'data-act="closeinc"' not in collab_open["html"], \
+            "协作者的窄屏底栏不应渲染结单"
+        assert 'data-act="diag"' in collab_open["html"], \
+            "协作者的窄屏底栏必须保留重新诊断（AC2）"
+        assert collab_open["hidden"] is False, "有诊断入口时底栏仍需显示"
+        assert probe["collabClosedBar"]["hidden"] is True, \
+            "协作者看已结单事故时没有任何管理动作，底栏应整体隐藏"
+        assert 'data-act="closeinc"' in probe["platformBar"]["html"], \
+            "有权者的窄屏底栏必须保留结单"
+        assert 'data-act="reopen"' in probe["platformClosedBar"]["html"], \
+            "有权者看已结单事故时底栏必须有重新打开"
+
 
 
 def test_my_filter_is_server_side_and_drops_local_backfill() -> None:
@@ -309,7 +430,11 @@ def test_my_filter_is_server_side_and_drops_local_backfill() -> None:
 
 
 def test_transfer_entry_popover_and_failure_toast() -> None:
-    """ADR-0033：页头转交入口、弹层（负责人/理由/最近 3 条）、失败必须 toast。"""
+    """ADR-0033：页头转交入口、弹层（负责人/理由/最近 3 条）、失败必须 toast。
+
+    O5：转交与其余责任动作（优先级/编辑/分配/结单/重开）沿用同一条 canArchive 判定。
+    这里按身份执行渲染函数，断言协作者输出里没有管理控件、有权者仍然齐全。
+    """
     html = _html()
     assert 'data-act="transfer"' in html, "页头操作区缺「转交」按钮"
     assert 'id="transferpop"' in html, "缺转交弹层容器"
@@ -319,6 +444,43 @@ def test_transfer_entry_popover_and_failure_toast() -> None:
     assert "最近 3 条转交" in html, "弹层必须列出最近 3 条转交历史"
     assert "转交失败：" in html, "转交失败必须 toast 明示，不得静默"
     assert "xferReason" in html and "maxlength=\"200\"" in html, "理由输入必须限制 200 字"
+
+    # O5 / AC1：判定单一事实源 + 源码结构受保护。
+    hdr = _function_block(html, "function incidentHeader(")
+    assert "const manage = canArchive(inc);" in hdr, \
+        "页头必须只从 canArchive 派生 manage，不得另造第二套身份判断"
+    assert "prioritySelect(inc, manage)" in hdr, "可编辑优先级必须传入同一个判定"
+    ps = _function_block(html, "function prioritySelect(")
+    assert "|| !manage" in ps, "prioritySelect 必须对非管理者退化为只读标签"
+    _assert_manage_gated(hdr, _MANAGE_TOKENS)
+
+    # O5 / AC1+AC2：真实渲染结果——协作者无管理入口，但诊断入口仍在。
+    probe = _js_render_probe(html)
+    if probe is not None:
+        collab = probe["collabHeader"]
+        for tok in _MANAGE_TOKENS:
+            assert tok not in collab, f"协作者页头不应渲染管理控件：{tok}"
+        assert 'data-act="diag"' in collab, "协作者仍必须有诊断入口（不得连带隐藏）"
+        assert "负责 owner" in collab, "负责人对协作者必须是只读事实"
+        for who in ("creatorHeader", "ownerHeader", "platformHeader"):
+            rendered = probe[who]
+            for tok in ('data-act="assign"', 'data-act="editinc"', 'data-act="transfer"',
+                        'data-act="closeinc"', '<select id="incPriority"'):
+                assert tok in rendered, f"{who} 缺少管理控件：{tok}（假阴性）"
+        closed = probe["platformClosedHeader"]
+        assert 'data-act="reopen"' in closed, "有权者结单后仍必须能重新打开"
+        assert '<select id="incPriority"' not in closed, "已结单的优先级始终只读"
+        assert 'data-act="reopen"' not in probe["collabClosedHeader"], \
+            "协作者结单后不应渲染重新打开"
+
+        # AC2：协作者的空诊断页仍能发起诊断，只收起「编辑输入」这个管理动作。
+        assert 'data-act="editinc"' not in probe["collabEmpty"], \
+            "协作者的空诊断页不应渲染编辑输入"
+        assert 'data-act="diag"' in probe["collabEmpty"], \
+            "协作者的空诊断页必须保留开始诊断"
+        assert 'data-act="editinc"' in probe["platformEmpty"], \
+            "有权者的空诊断页仍需编辑入口"
+
 
 
 def test_sla_fact_and_semantic_colors() -> None:

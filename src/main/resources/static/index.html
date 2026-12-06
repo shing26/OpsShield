@@ -2341,7 +2341,7 @@ function verdict(r, k, inc) {
     + '</div>'
     + xdetails
     + (refused ? nearMissBlock(r, k, closed) : '')
-    + (!closed && clarify ? '<div style="margin-top:12px"><button type="button" class="btn gho" data-act="editinc">补充标识符后重试</button></div>' : '')
+    + (!closed && clarify && canArchive(inc) ? '<div style="margin-top:12px"><button type="button" class="btn gho" data-act="editinc">补充标识符后重试</button></div>' : '')
     + (!closed && err && !streaming ? '<div style="margin-top:12px"><button type="button" class="btn pri" data-act="diag">↻ 重试诊断</button></div>' : '')
     + (!closed && !streaming && !err && !refused ? '<div style="margin-top:10px"><button type="button" class="linkbtn" data-act="reportdown" data-k="' + k + '">结论不可用？上报</button></div>' : '')
     + '</div></section>';
@@ -2634,13 +2634,16 @@ function mobileBar(inc) {
   const bar = $('mbar');
   if (!bar) return;
   const show = !!inc && S.view !== 'panel';
-  document.body.classList.toggle('has-mbar', show);
-  if (!show) { bar.hidden = true; bar.innerHTML = ''; return; }
-  bar.hidden = false;
-  bar.innerHTML = inc.status === 'closed'
-    ? '<button type="button" class="btn pri" data-act="reopen">重新打开</button>'
-    : '<button type="button" class="btn gho" data-act="diag">重新诊断</button>'
-      + '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>';
+  // 窄屏底栏与桌面页头同口径：结单/重开只对管理者渲染（canArchive）。
+  const manage = show && canArchive(inc);
+  const html = !show ? ''
+    : inc.status === 'closed'
+      ? (manage ? '<button type="button" class="btn pri" data-act="reopen">重新打开</button>' : '')
+      : '<button type="button" class="btn gho" data-act="diag">重新诊断</button>'
+        + (manage ? '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>' : '');
+  document.body.classList.toggle('has-mbar', show && !!html);
+  bar.hidden = !html;
+  bar.innerHTML = html;
 }
 
 function nearMs(x, y) {
@@ -2921,8 +2924,9 @@ function renderRail() {
 }
 
 /* ==================== 工作区渲染 ==================== */
-function prioritySelect(inc) {
-  if (inc.status === 'closed') {
+function prioritySelect(inc, manage) {
+  // 非管理者只读展示：可编辑优先级与结单/重开同属责任动作，服务端会 403，前端先不给入口。
+  if (inc.status === 'closed' || !manage) {
     return '<span class="tag">' + esc(inc.priority || '未定') + '</span>';
   }
   return '<select id="incPriority" class="sel" aria-label="优先级">'
@@ -2935,6 +2939,9 @@ function prioritySelect(inc) {
 function incidentHeader(inc) {
   const st = incidentStatus(inc);
   const closed = inc.status === 'closed';
+  // 管理动作（优先级/编辑/分配/转交/结单/重开）与 canArchive 同口径：
+  // 协作者只看到诊断与协作入口，不在提交后才吃 403。
+  const manage = canArchive(inc);
   const stale = inc.diagnosis && inc.diagnosis.q && inc.diagnosis.q !== inc.query;
   return '<div class="wk-head"><div class="wk-main">'
     + '<div class="crumb">事故单 / <b>' + esc(inc.id) + '</b> / 诊断与处置</div>'
@@ -2942,32 +2949,32 @@ function incidentHeader(inc) {
     + '<span class="pill ' + (st.cls === 'done' ? 'ok' : st.cls === 'err' ? 'err' : st.cls === 'prog' ? 'acc' : 'warn') + '">'
     + st.label + '</span></div>'
     + '<div class="wk-sub">'
-    + '<span>优先级 ' + prioritySelect(inc) + '</span>'
+    + '<span>优先级 ' + prioritySelect(inc, manage) + '</span>'
     + '<span class="tag">来源 ' + esc(inc.source) + '</span>'
     + (inc.service ? '<span class="tag">' + esc(inc.service) + '</span>' : '')
     + (inc.errorCode ? '<span class="tag">' + esc(inc.errorCode) + '</span>' : '')
     + (inc.env ? '<span class="tag">' + esc(inc.env) + '</span>' : '')
     + (inc.alertId ? '<span class="tag">告警 ' + esc(inc.alertId) + '</span>' : '')
     + '<span class="muted">创建 ' + esc(fmtDT(inc.createdAt)) + '</span>'
-    + (closed
+    + (closed || !manage
         ? '<span class="tag">负责 ' + esc(inc.owner || '未分配') + '</span>'
-        : (inc.owner
+        : (manage && inc.owner
           ? '<button type="button" class="tag" data-act="assign" title="点击分配负责人">负责 ' + esc(inc.owner) + '</button>'
           : '<button type="button" class="tag" data-act="assign" title="点击分配负责人">分配负责人</button>'))
     + '</div>'
     + '<div class="queryline"><span class="lbl">排障输入</span>'
     + '<code title="' + esc(inc.query) + '">' + esc(inc.query) + '</code>'
-    + (closed ? '' : '<button type="button" class="copy" data-act="editinc">编辑</button>') + '</div>'
+    + (closed || !manage ? '' : '<button type="button" class="copy" data-act="editinc">编辑</button>') + '</div>'
     + (stale ? '<div class="warnline">当前输入已修改；下方结论仍对应旧输入，重新诊断后才会更新。</div>' : '')
     + '</div><div class="wk-actions">'
-    + (inc.status === 'closed'
+    + (closed
         ? '<button type="button" class="btn pri" data-act="previewreport">生成复盘报告</button>'
-          + '<button type="button" class="btn gho" data-act="reopen">重新打开</button>'
-        : (canArchive(inc) ? agentStartControl() : '')
-          + '<button type="button" class="btn gho" data-act="transfer">转交</button>'
+          + (manage ? '<button type="button" class="btn gho" data-act="reopen">重新打开</button>' : '')
+        : (manage ? agentStartControl() : '')
           + '<button type="button" class="btn gho" data-act="diag">' + (S.a.token ? '↻ 重新诊断' : '接入并诊断') + '</button>'
-          + '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>'
-          + '<span class="note" data-testid="report-gate-note">未结单：结单后才能生成复盘报告并归档为案例。</span>')
+          + (manage ? '<button type="button" class="btn gho" data-act="transfer">转交</button>' : '')
+          + (manage ? '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>' : '')
+          + (manage ? '<span class="note" data-testid="report-gate-note">未结单：结单后才能生成复盘报告并归档为案例。</span>' : ''))
     + '</div></div>';
 }
 
@@ -3023,7 +3030,7 @@ function emptyDiagnosis(inc) {
       ? '<div class="note">事故单已结单；需要补充诊断时先重新打开。</div>'
       : '<div class="actions"><button type="button" class="btn pri" data-act="diag">'
         + (S.a.token ? '▶ 开始诊断' : '接入并诊断') + '</button>'
-        + '<button type="button" class="btn gho" data-act="editinc">编辑输入</button></div>')
+        + (canArchive(inc) ? '<button type="button" class="btn gho" data-act="editinc">编辑输入</button>' : '') + '</div>')
     + '</div></section>';
 }
 
@@ -4122,25 +4129,25 @@ async function submitClose() {
   if (!note) { $('closeMsg').textContent = '请填写处置结论'; $('closeNote').focus(); return; }
   const r = inc.diagnosis;
   const fp = r && r.meta && r.meta.fingerprint;
-  let fb = '未上报反馈';
-  if ($('closeFeedback').checked && fp) {
+  const wantFb = $('closeFeedback').checked && !!fp;
+  // 先结单、后上报反馈：结单失败时不得把「结论有效」计入反馈（AC3）。
+  // 反馈结果只用于本次 toast/弹窗文案，不改写已落库的结单事实。
+  $('closeMsg').textContent = '正在结单…';
+  const saved = await patchIncident(inc, { status: 'closed', closeNote: note }, 'closed', '结单：' + note, '结单');
+  if (!saved) {
+    $('closeMsg').textContent = '结单失败：' + (lastIncidentError || '事故单未保存到服务端，请重试');
+    return;
+  }
+  if (wantFb) {
     $('closeMsg').textContent = '正在上报反馈…';
-    let ok = false;
     try {
       const resp = await fetch('/api/v1/copilot/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.a.token },
         body: JSON.stringify({ fingerprint: fp, verdict: 'up', note: ('结单处置：' + note).slice(0, 200) }),
       });
-      ok = resp.ok;
-      fb = ok ? 'feedback=up 已上报' : 'feedback=up 上报失败（HTTP ' + resp.status + '）';
-    } catch (e) { fb = 'feedback=up 上报失败（网关不可达）'; }
-    if (!ok) toast('反馈上报失败，事故单仍会结单并在处置记录中标注', 'warn');
-  }
-  const saved = await patchIncident(inc, { status: 'closed', closeNote: note }, 'closed', '结单：' + note, fb);
-  if (!saved) {
-    $('closeMsg').textContent = '结单失败：' + (lastIncidentError || '事故单未保存到服务端，请重试');
-    return;
+      if (!resp.ok) toast('事故单已结单，但反馈上报失败（HTTP ' + resp.status + '）', 'warn');
+    } catch (e) { toast('事故单已结单，但反馈上报失败（网关不可达）', 'warn'); }
   }
   $('closeDialog').close();
   toast('事故单已结单', 'ok');
