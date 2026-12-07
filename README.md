@@ -54,7 +54,7 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
   <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-7-DC382D?style=flat&logo=redis&logoColor=white" alt="Redis 7"/></a>
   <a href="https://qdrant.tech/"><img src="https://img.shields.io/badge/Qdrant-1.12-24386C?style=flat&logo=qdrant&logoColor=white" alt="Qdrant 1.12"/></a>
   <a href="https://www.elastic.co/elasticsearch"><img src="https://img.shields.io/badge/Elasticsearch-8.14-005571?style=flat&logo=elasticsearch&logoColor=white" alt="Elasticsearch 8.14"/></a>
-  <a href="https://jwt.io/"><img src="https://img.shields.io/badge/JWT-jjwt_0.12-000000?style=flat&logo=json-web-tokens&logoColor=white" alt="JWT jjwt 0.12"/></a>
+  <a href="https://jwt.io/"><img src="https://img.shields.io/badge/JWT-jjwt_0.13-000000?style=flat&logo=json-web-tokens&logoColor=white" alt="JWT jjwt 0.13"/></a>
   <a href="https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events"><img src="https://img.shields.io/badge/Stream-SSE-009688?style=flat" alt="SSE"/></a>
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Deploy-Docker-2496ED?style=flat&logo=docker&logoColor=white" alt="Docker"/></a>
 </p>
