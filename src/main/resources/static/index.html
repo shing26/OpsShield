@@ -1266,6 +1266,8 @@ async function copyText(text) {
 let lastIncidentError = '';
 // 列表请求的并发合并闩：保存当前在途请求的收尾 Promise，切换身份时可以等它落定（B8-C / AC6）。
 let incidentFetchDone = null, incidentFetchResolve = null;
+// 在途请求所属的视图；筛选/身份在请求期间变了就记一次待办，落定后按最新视图补拉，避免切换筛选丢失刷新。
+let incidentFetchFilter = null, incidentFetchToken = null, incidentRefreshQueued = false;
 
 function waitText(sec) {
   const s = Math.max(0, Math.round(sec));
@@ -1339,9 +1341,15 @@ async function refreshIncidents(opts) {
     return false;
   }
   // 同一时刻最多一个在途列表请求（B8-C / AC6）：自动刷新、聚焦刷新与手动重试撞车时不再并发第二个。
-  if (S.incidentFetching) return incidentFetchDone ? incidentFetchDone.then(() => false) : false;
+  if (S.incidentFetching) {
+    // 筛选或身份已经变了：本次调用代表的新视图不能被丢弃，等旧请求落定后补拉一次。
+    if (S.a.token !== incidentFetchToken || S.filter !== incidentFetchFilter) incidentRefreshQueued = true;
+    return incidentFetchDone ? incidentFetchDone.then(() => false) : false;
+  }
   S.incidentFetching = true;
   incidentFetchDone = new Promise(res => { incidentFetchResolve = res; });
+  incidentFetchFilter = S.filter;
+  incidentFetchToken = S.a.token;
   S.incidentCursor = null;
   S.incidentHasMore = false;
   const requestSeq = ++S.incidentRequestSeq;
@@ -1381,7 +1389,15 @@ async function refreshIncidents(opts) {
       if (serverIds.has(id)) { S.localIncidents.delete(id); return; }
       if (S.filter !== 'mine' && incidentMatchesFilter(row)) localOnly.push(row);
     });
-    S.incidents = localOnly.concat(merged).slice(0, 1000);
+    // 自动刷新只对齐第一页：用户已经翻出来的后续页保持在原位，避免每 30s 把分页打回第一页（B8-C / AC2）。
+    if (background) {
+      const firstIds = new Set(merged.map(x => x.id));
+      const rest = S.incidents.filter(x => x && !firstIds.has(x.id)
+        && !S.localIncidents.has(x.id) && incidentMatchesFilter(x));
+      S.incidents = localOnly.concat(merged, rest).slice(0, 1000);
+    } else {
+      S.incidents = localOnly.concat(merged).slice(0, 1000);
+    }
     S.incidentCursor = data.nextCursor || null;
     S.incidentHasMore = !!data.hasMore;
     S.incidentOpenCount = Number(data.openCount) || 0;
@@ -1415,8 +1431,14 @@ async function refreshIncidents(opts) {
     return false;
   } finally {
     S.incidentFetching = false;
+    incidentFetchFilter = null; incidentFetchToken = null;
     if (incidentFetchResolve) { incidentFetchResolve(); incidentFetchResolve = null; incidentFetchDone = null; }
     if (view) restoreLiveView(view);
+    // 请求期间切过筛选/身份：按最新视图补拉一次，保证切换筛选不会因为撞上自动刷新而停在旧列表。
+    if (incidentRefreshQueued) {
+      incidentRefreshQueued = false;
+      if (S.a.token) refreshIncidents({ background: true });
+    }
   }
 }
 
