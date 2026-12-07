@@ -36,10 +36,10 @@
 </div>
 
 <p align="center">
-  <img src="docs/assets/readme-workbench.gif" alt="OpsShield 统一工作台 18 秒动线：空态三步引导 → 账号接入 → 预设一键排障 → 结论卡与只读命令清单 → 运行面板成果视图（完成排障 / 命中依据 / 可执行动作 / 结论耗时 + 逐条成果流）" width="920">
+  <img src="docs/assets/readme-workbench.gif" alt="OpsShield 值班排障工作台 18 秒动线：空态三步引导 → 新建事故单 → 诊断与结论 → 引用正文抽屉 → 结单并反馈 → 复盘报告归档 → 案例库 → 维护者面板" width="920">
 </p>
 
-<p align="center"><sub>18 秒动线（memory + mock 零依赖试跑；画面上的数字用于说明视图结构，不用于复述 live 指标）：空态三步引导 → 预设一键排障 → 结论卡 + 只读命令清单 → 运行面板「成果视图」（成果 KPI / 逐条成果流 / 处理轨迹 / 系统健康）｜静态图：<a href="docs/assets/panel-preview.png">panel-preview.png</a></sub></p>
+<p align="center"><sub>18 秒动线（memory + mock 零依赖试跑；画面上的数字用于说明视图结构，不用于复述 live 指标）：空态三步引导 → 新建事故单 → 诊断与结论 → 引用正文抽屉 → 结单并反馈 → 复盘报告归档 → 案例库 → 维护者面板（成果视图）｜静态图：<a href="docs/assets/panel-preview.png">panel-preview.png</a></sub></p>
 
 > [!TIP]
 > **零依赖试跑**：只需 JDK 21 + Maven，三条命令起完整链路（memory + mock，不需要 Docker / Redis / Elasticsearch / Qdrant / API Key）。命令见 [快速开始](#-快速开始) 的「零依赖试跑」。
@@ -71,30 +71,42 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 
 ### 界面一览
 
-<p align="center"><sub>同一份页面、两个视图：排障台负责「给结论 + 给依据 + 给只读动作」，运行面板负责「看见系统此刻怎么运转」。点击图片查看原图。</sub></p>
+<p align="center"><sub>同一份页面、两个页签：<b>排障台</b>是事故单工作区——左栏本租户事故单列表，中栏诊断与证据，右栏本单事实与能力边界；<b>维护者面板</b>是只读审计视角——排障成果流、告警入口、运行状态与降级状态机、到达率、审计事件流。页头常显运行态条（L0/L1/L2 与依据、最近变更、手动锁定、依赖），案例库以浮层打开。点击图片查看原图。</sub></p>
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/assets/console-empty-hero.png"><img src="docs/assets/console-empty-hero.png" alt="OpsShield 空态：三步引导、预设问题与身份接入" width="100%"></a>
-      <br><sub><b>空态 · 三步引导</b>：贴报错 → 看结论 → 拿动作；未接入身份时先引导接入。</sub>
+      <a href="docs/assets/console-empty-hero.png"><img src="docs/assets/console-empty-hero.png" alt="OpsShield 空态：事故单工作区空态与三步引导" width="100%"></a>
+      <br><sub><b>空态 · 三步引导</b>：事故单工作区空态；01 贴报错 → 02 看结论 → 03 拿动作。</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="docs/assets/console-verdict.png"><img src="docs/assets/console-verdict.png" alt="OpsShield 排障结论卡：问题定位、参考来源与只读命令清单" width="100%"></a>
-      <br><sub><b>结论卡 · 只读命令清单</b>：定位、依据、耗时同屏；命令逐字抽取、可溯源，网关只读不执行。</sub>
+      <a href="docs/assets/console-verdict.png"><img src="docs/assets/console-verdict.png" alt="OpsShield 诊断结论卡：问题定位、引用与只读命令清单" width="100%"></a>
+      <br><sub><b>诊断结论 · 只读命令</b>：问题定位 + 可核对引用 + 只读命令清单；命令逐字抽取、可溯源，网关只读不执行。</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/assets/panel-preview.png"><img src="docs/assets/panel-preview.png" alt="OpsShield 运行面板成果视图：成果 KPI、逐条成果流、处理轨迹与系统健康" width="100%"></a>
-      <br><sub><b>运行面板 · 成果视图</b>：完成排障 / 命中依据 / 可执行动作 / 结论耗时，逐条成果流与系统健康。</sub>
+      <a href="docs/assets/console-citation-drawer.png"><img src="docs/assets/console-citation-drawer.png" alt="OpsShield 引用正文右侧抽屉：引用原文、文档版本与状态" width="100%"></a>
+      <br><sub><b>引用正文 · 右侧抽屉</b>：点引用行打开原文（含加载 / 成功 / 失败三态）；404 显示「引用失效」。</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="docs/assets/panel-outcome-mobile.png"><img src="docs/assets/panel-outcome-mobile.png" alt="OpsShield 移动端成果流：窄屏下逐条成果以卡片呈现" width="100%"></a>
-      <br><sub><b>移动端 · 成果流</b>：窄屏下退化为卡片，状态、依据数与耗时仍可读。</sub>
+      <a href="docs/assets/console-case-library.png"><img src="docs/assets/console-case-library.png" alt="OpsShield 案例库浮层：标题搜索、按服务与错误码筛选" width="100%"></a>
+      <br><sub><b>案例库 · 三筛选</b>：标题 / 症状搜索，按服务、按错误码筛选；仅本租户，只含已结单后归档的复盘。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/panel-preview.png"><img src="docs/assets/panel-preview.png" alt="OpsShield 维护者面板成果视图：排障成果流、告警入口、运行状态与降级状态机、到达率、审计事件流" width="100%"></a>
+      <br><sub><b>维护者面板 · 成果视图</b>：排障成果流、告警入口、运行状态 / 降级状态机、到达率；审计事件流位于同页下方。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/panel-outcome-mobile.png"><img src="docs/assets/panel-outcome-mobile.png" alt="OpsShield 移动端窄屏：事故单与成果卡片以单列卡片呈现" width="100%"></a>
+      <br><sub><b>移动端 · 窄屏</b>：事故单与成果卡片退化为单列卡片，状态、依据数与耗时仍可读。</sub>
     </td>
   </tr>
 </table>
+
+<p align="center"><sub>无障碍与状态色：语义色 token、焦点环、<code>prefers-reduced-motion</code>、徽标对比度。</sub></p>
 
 更多录屏与复现步骤见 [docs/DEMO.md](docs/DEMO.md)。
 
@@ -160,7 +172,7 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 | 三级降级状态机：切档落审计事件、冷却到期半开自愈 | [ADR-0012](docs/adr/0012-degradation-cost-semantics.md)；审计 `ev="degrade_transition"` |
 | 指标单一事实源 → Prometheus 抓取面 | [ADR-0016](docs/adr/0016-prometheus-metrics-exposure.md)；`/actuator/prometheus` |
 | 零依赖试跑：空机器也能起一次完整链路 | [ADR-0022](docs/adr/0022-standalone-storage-mode.md) |
-| 统一工作台 + 按身份分级的只读运行面板（成果视图） | [ADR-0021](docs/adr/0021-unified-workbench-single-shell.md) · [ADR-0009](docs/adr/0009-readonly-observability-console.md) |
+| 统一工作台 + 按身份分级的只读维护者面板（成果视图） | [ADR-0021](docs/adr/0021-unified-workbench-single-shell.md) · [ADR-0009](docs/adr/0009-readonly-observability-console.md) |
 | 三道文档门闩：数字、对外用词、报告同代 | `offline/doc_numbers.py`、`scripts/check_public_copy.py`、`offline/provenance.py`（均进 CI） |
 
 ### 尚未做到（如实登记，不附时间承诺）
@@ -232,7 +244,7 @@ flowchart TD
     subgraph ENTRY[三个入口 · 同一编排]
         SSE[SRE 排障客户端<br/>POST /api/v1/copilot/chat/stream · SSE]
         OAI[任意 OpenAI 客户端<br/>POST /v1/chat/completions]
-        PANEL[统一工作台 · 运行面板视图<br/>只读 · /admin/state + 审计流]
+        PANEL[统一工作台 · 维护者面板视图<br/>只读 · /admin/state + 审计流]
     end
     SSE -->|JWT| AUTH
     OAI -->|JWT 即 API Key| AUTH
@@ -291,7 +303,7 @@ bash scripts/demo.sh         # 预检全 PASS = 机制全链路就绪
 mvn -q package -DskipTests
 DEMO_PASSWORD=<自定口令> bash scripts/seed_demo_users.sh
 STORAGE_MODE=memory DASHSCOPE_MODE=mock bash scripts/start_gateway.sh
-# → 打开 http://localhost:8081/ ，右上角账号胶囊填 sre-full + 上面那个口令，默认视图就是排障台
+# → 打开 http://localhost:8081/ ，右上角账号胶囊填 sre-full + 上面那个口令，默认视图就是排障台（事故单工作区）
 ```
 
 `opspilot.storage.mode=memory` 把 ES / Qdrant / Redis 三者**全部**换成进程内实现
@@ -363,14 +375,18 @@ OpsShield 把"系统活着"做成了结构化的入口矩阵（默认端口 `808
 
 | 访问入口 | 协议 / 方式 | 功能描述 |
 | --- | --- | --- |
-| **SRE 统一工作台** | `GET /` | 一份页面、两个视图。默认是**排障台**：输入报警 → 只读命令清单置顶 + SSE 流式诊断 + 带序号溯源；右上角切**运行面板（成果视图）**：完成排障数、命中可核对依据、可执行只读动作、结论耗时，逐条排障成果流 + 网关运行态/降级档位/多租户配额。同一份页面状态，排障一次就能看见右上角运行态数字变化（[ADR-0021](docs/adr/0021-unified-workbench-single-shell.md)） |
+| **SRE 统一工作台** | `GET /` | 一份页面、两个页签。默认**排障台 = 事故单工作区**：左栏服务端事故单列表（我的 / 进行中 / 已结单 / 全部 + 按标题 / 服务 / 错误码搜索 + 新建 + 加载更多），中栏 SSE 诊断、结论卡与只读命令清单（引用可点开右侧「引用正文」抽屉），右栏本单事实与能力边界；新建事故单一次填单一个幂等键。页头常显运行态条（L0/L1/L2 + 依据 / 最近变更 / 手动锁定 / 依赖），另有案例库与默认折叠的维护工具入口。**维护者面板**（页签，仅平台身份）：成果流、告警入口、运行态 / 降级、到达率、审计事件流（[ADR-0021](docs/adr/0021-unified-workbench-single-shell.md)） |
 | **排障台旧地址** | `GET /troubleshoot.html` | 薄壳跳转到 `/`——旧链接、书签与文档里的地址继续可用，页面本体只有一份（[ADR-0021](docs/adr/0021-unified-workbench-single-shell.md)、[ADR-0020](docs/adr/0020-troubleshoot-console-operator-surface.md)） |
 | **Prometheus 抓取面** | `GET /actuator/prometheus` | 导出 `aiops_*` 监控度量矩阵（不带凭证，由抓取侧网络策略兜住） |
 | **OpenAI 兼容接口** | `POST /v1/chat/completions` | JWT 即 API Key；外部运维工具链、Dify、NextChat 或任意标准客户端填 Base URL 即可直连 |
 | **SSE 排障流** | `POST /api/v1/copilot/chat/stream` | `meta/delta/done` 三帧；`done` 帧恒带引用来源与只读命令清单 |
 | **覆盖范围** | `GET /api/v1/copilot/coverage` | 提问前可见的知识库边界：按调用者身份现算的**服务数 / 错误码数 / 语义块数 + 最近重建时间**，外加可点的服务名与错误码清单（点一下填进输入框）。拒答时同源给出"最接近的标识符"，让答不出来读成**边界**而非故障（[ADR-0023](docs/adr/0023-public-surface-terminology.md)） |
-| **管理快照 / 审计流** | `GET /api/v1/admin/state` · `/api/v1/admin/audit/recent` | 运行面板视图与右上角健康抽屉的数据源；`role=platform ∧ auth_level≥3` 门禁，非平台身份渲染锁定态 |
+| **管理快照 / 审计流** | `GET /api/v1/admin/state` · `/api/v1/admin/audit/recent` | 维护者面板与运行态详情抽屉的数据源；页头运行态条同源。`role=platform ∧ auth_level≥3` 门禁，非平台身份渲染锁定态 |
 | **事故单记录** | `GET/POST /api/v1/copilot/incidents` · `/assignees` · `GET/PATCH /{id}` · `POST /{id}/transfer` · `GET /{id}/assignments` · `GET/POST /{id}/comments` · `?mine=true&status=` | 服务端持久化（ADR-0032，Flyway V5）；转交是 append-only 事实、与 `owner` 同事务，`PATCH owner` 走同一路径（ADR-0033，V6）；评论也是 append-only（ADR-0034，V7），`GET /{id}/comments?since=<commentId>` 按水位增量读，服务端解析正文里的 `@`；`?mine=true` 在服务端按调用者筛选；`due_at` / SLA 状态由配置派生，60s 扫描幂等跃迁；登录锁 429 响应带 `Retry-After` |
+| **引用正文** | `GET /api/v1/copilot/evidence?chunk_id=` | 按身份读取单条引用全文（含归档），三种 404 同形防枚举；成功读取落 `evidence_read` 审计 |
+| **反馈** | `POST /api/v1/copilot/feedback` | `verdict=up/down`；结单弹窗「将本轮结论标记为有效（feedback=up）」，覆盖缺口上报 `down`；对比模式按列取身份 |
+| **复盘与案例库** | `GET /api/v1/copilot/incidents/{id}/report` · `POST /incidents/{id}/case` · `GET /cases?q=&service=&errorCode=` · `GET /cases/{caseId}` · `GET /incidents/{id}/similar-cases` | 仅「已结单 + 非拒答/澄清 + 有结论 + 有引用」的事故单可生成复盘报告并归档为案例（ADR-0050）；案例库按标题 / 症状、服务、错误码三筛选，租户内检索 |
+| **有界排障** | `POST /api/v1/copilot/incidents/{id}/agent-runs` · `GET /incidents/{id}/agent-runs` · `GET /agent-runs/{runId}` · `GET /agent-runs/capability` | 能力为 `disabled / script-missing / python-missing` 时前端不渲染按钮并说明原因，不假报「已启动」；运行账本按事故单隔离，终态与步骤可回放 |
 | **站内通知 / IM 外发** | `GET /api/v1/copilot/notifications` · `POST /{id}/read` · `POST /read-all`；管理面 `GET /api/v1/admin/notifications/deliveries` · `POST /{id}/retry` | 通知与事故单变更同事务（ADR-0037，Flyway V10）：指派/转交、SLA 临期/超时、重开按收件人落库；tenant/recipient 只来自 JWT，非本人 404；90 天留存。外发走 V12 `incident_push_outbox`（ADR-0045）：同事务入队、多通道按优先级/kinds/静默期路由、单线程重试与死信、90 天留存；平台管理员可查 dead 并手动重试 |
 
 #### 核心指标定义（`aiops.*` 层级名，Prometheus 侧点号转下划线）
