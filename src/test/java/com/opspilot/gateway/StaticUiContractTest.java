@@ -28,11 +28,13 @@ class StaticUiContractTest {
         return Files.readString(INDEX);
     }
 
-    /** 取出一个函数体（从 {@code function name(} 到下一个顶格 {@code function } / 顶层注释）。 */
+    /** 取出一个函数体（从 {@code function name(} 到下一个顶格 {@code function } / {@code async function }）。 */
     private static String functionBody(String src, String name) {
         int start = src.indexOf("function " + name + "(");
         assertTrue(start >= 0, "页面里找不到函数 " + name);
-        int end = src.indexOf("\nfunction ", start + 1);
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\\n(?:async\\s+)?function\\s").matcher(src);
+        int end = m.find(start + 1) ? m.start() : src.length();
         assertTrue(end > start, "无法确定函数 " + name + " 的边界");
         return src.substring(start, end);
     }
@@ -71,6 +73,17 @@ class StaticUiContractTest {
                 "AC2：catch 分支必须收敛到 error，而不是把列表清空");
         assertTrue(refresh.contains("S.incidentLoad = 'ready'"),
                 "AC2：只有成功响应才允许置 ready（空态的前置条件）");
+
+        // B8-C AC2/AC6：后台自动刷新不闪加载态、失败保留旧列表并提示；评论合并保留本地更晚的行；
+        // 同一时刻最多一个在途列表请求，重绘后原位恢复滚动与焦点。
+        assertTrue(refresh.contains("S.incidentFetching"),
+                "B8-C AC6：同一时刻最多一个在途列表请求");
+        assertTrue(refresh.contains("background && S.incidentLoad === 'ready'"),
+                "B8-C AC6：后台刷新失败必须保留旧列表并提示，不得降级成错误态/空态");
+        assertTrue(refresh.contains("snapshotLiveView()") && refresh.contains("restoreLiveView(view)"),
+                "B8-C AC2：后台刷新后要原位恢复滚动与焦点");
+        assertTrue(functionBody(src, "loadComments").contains("localLater"),
+                "B8-C AC2：自动刷新不得把刚发出的本地评论刷掉");
 
         String list = functionBody(src, "renderIncidentList");
         assertTrue(list.contains("data-act=\"retryinc\""),
@@ -157,5 +170,62 @@ class StaticUiContractTest {
                 "AC2/AC4：service 必须仅在非空时经 encodeURIComponent 拼接");
         assertTrue(caseLoad.contains("S.cases.errorCode ? '&errorCode=' + encodeURIComponent(S.cases.errorCode)"),
                 "AC2/AC4：errorCode 必须仅在非空时经 encodeURIComponent 拼接");
+
+        // B8-C：全角色自动刷新只走 copilot 读取入口——非平台 SRE 没有 /admin/* 权限，
+        // 新增的定时器与聚焦刷新一旦触达 /admin/*，就等于让每条页面都多打一次 403。
+        String liveTick = functionBody(src, "liveRefreshTick");
+        assertTrue(liveTick.contains("refreshIncidents({ background: true })"),
+                "B8-C AC1：定时器必须复用 refreshIncidents 的后台刷新入口");
+        assertFalse(liveTick.contains("/api/v1/admin/") || liveTick.contains("poll("),
+                "B8-C AC1：定时刷新不得请求 /admin/*");
+
+        String liveNow = functionBody(src, "liveRefreshNow");
+        assertTrue(liveNow.contains("refreshIncidents({ background: true })")
+                        && liveNow.contains("loadComments(")
+                        && liveNow.contains("refreshNotifications()"),
+                "B8-C AC4：聚焦/可见性恢复必须刷新列表、当前单评论与通知");
+        assertFalse(liveNow.contains("/api/v1/admin/") || liveNow.contains("poll("),
+                "B8-C AC1：聚焦刷新同样不得请求 /admin/*");
+
+        String liveStart = functionBody(src, "startLiveRefresh");
+        assertTrue(liveStart.contains("stopLiveRefresh()"),
+                "B8-C AC4/AC6：启动前必须先停止，定时器与监听不得叠加");
+        assertTrue(liveStart.contains("addEventListener('visibilitychange', onLiveVisibility)")
+                        && liveStart.contains("addEventListener('focus', onLiveFocus)"),
+                "B8-C AC4：visibilitychange 与 focus 都要接到刷新入口");
+
+        String liveStop = functionBody(src, "stopLiveRefresh");
+        assertTrue(liveStop.contains("clearInterval(liveTimer)") && liveStop.contains("clearInterval(slaTimer)")
+                        && liveStop.contains("removeEventListener('visibilitychange', onLiveVisibility)")
+                        && liveStop.contains("removeEventListener('focus', onLiveFocus)"),
+                "B8-C AC6：登出/切换身份必须清理定时器与监听");
+
+        java.util.regex.Matcher listMs = java.util.regex.Pattern
+                .compile("const LIVE_LIST_MS = (\\d+);").matcher(src);
+        assertTrue(listMs.find(), "B8-C AC1：缺少列表自动刷新间隔常量");
+        int listInterval = Integer.parseInt(listMs.group(1));
+        assertTrue(listInterval >= 30000 && listInterval <= 60000,
+                "B8-C AC1：列表刷新间隔必须落在 30–60s，实际 " + listInterval);
+
+        String slaTick = functionBody(src, "slaTick");
+        assertTrue(slaTick.contains("slaFact(") && slaTick.contains("[data-sla-fact]"),
+                "B8-C AC3：SLA「剩余 X」必须由定时器对 [data-sla-fact] 重算");
+        java.util.regex.Matcher slaMs = java.util.regex.Pattern
+                .compile("const SLA_REDRAW_MS = (\\d+);").matcher(src);
+        assertTrue(slaMs.find() && Integer.parseInt(slaMs.group(1)) <= 30000,
+                "B8-C AC3：SLA 重绘间隔必须 ≤ 30s");
+        assertTrue(functionBody(src, "factsPanel").contains("data-sla-fact")
+                        && functionBody(src, "mobileFacts").contains("data-sla-fact"),
+                "B8-C AC3：桌面与窄屏的时限单元格都要带 data-sla-fact 锚点");
+
+        String focus = functionBody(src, "focusIncidentById");
+        int localBranch = focus.indexOf("if (inc) {");
+        assertTrue(localBranch >= 0 && focus.indexOf("incidentApi('GET'", localBranch) > localBranch,
+                "B8-C AC5：命中本地行也要回填最新单条，不得展示旧状态");
+
+        assertTrue(functionBody(src, "dropToken").contains("stopLiveRefresh()"),
+                "B8-C AC6：登出必须清理自动刷新");
+        assertTrue(functionBody(src, "login").contains("startLiveRefresh()"),
+                "B8-C AC6：登录/切换身份成功后要启动自动刷新");
     }
 }

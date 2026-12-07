@@ -1132,7 +1132,8 @@ const S = {
   // 空态只允许在 ready 且列表为空时出现，见 renderIncidentList。
   incidentLoad: 'idle', incidentErr: null,
   incidentCursor: null, incidentHasMore: false, incidentOpenCount: 0,
-  incidentLoadingMore: false, incidentRequestSeq: 0, localIncidents: new Map(),
+  incidentLoadingMore: false, incidentRequestSeq: 0, incidentFetching: false,
+  localIncidents: new Map(),
   comments: [], commentsFor: null, commentDraft: {}, commentBusy: false, assignees: null,
   alerts: [], alertMeta: null, alertNextCursor: null, alertHasMore: false,
   alertHistoryLoaded: false, alertLoadingMore: false,
@@ -1263,6 +1264,8 @@ async function copyText(text) {
 
 /* ==================== 事故单存储（服务端） ==================== */
 let lastIncidentError = '';
+// 列表请求的并发合并闩：保存当前在途请求的收尾 Promise，切换身份时可以等它落定（B8-C / AC6）。
+let incidentFetchDone = null, incidentFetchResolve = null;
 
 function waitText(sec) {
   const s = Math.max(0, Math.round(sec));
@@ -1325,23 +1328,35 @@ function incidentMatchesFilter(inc) {
   return true;
 }
 
-/** 登录后从服务端拉第一页；这是唯一的读取入口，浏览器不再保存业务数据。 */
-async function refreshIncidents() {
-  S.incidentCursor = null;
-  S.incidentHasMore = false;
-  const requestSeq = ++S.incidentRequestSeq;
+/** 登录后从服务端拉第一页；这是唯一的读取入口，浏览器不再保存业务数据。
+ *  background=true 供 30–60s 自动刷新与聚焦刷新复用：不摆加载态、失败保留旧列表并提示（B8-C）。 */
+async function refreshIncidents(opts) {
+  const background = !!(opts && opts.background);
   if (!S.a.token) {
+    S.incidentCursor = null; S.incidentHasMore = false;
     S.incidents = []; S.incidentOpenCount = 0;
     S.incidentLoad = 'ready'; S.incidentErr = null;
     return false;
   }
+  // 同一时刻最多一个在途列表请求（B8-C / AC6）：自动刷新、聚焦刷新与手动重试撞车时不再并发第二个。
+  if (S.incidentFetching) return incidentFetchDone ? incidentFetchDone.then(() => false) : false;
+  S.incidentFetching = true;
+  incidentFetchDone = new Promise(res => { incidentFetchResolve = res; });
+  S.incidentCursor = null;
+  S.incidentHasMore = false;
+  const requestSeq = ++S.incidentRequestSeq;
   const token = S.a.token;
   const requestFilter = S.filter;
+  // 后台刷新先把滚动/焦点位置记下来：重绘评论与列表后原位恢复，用户看不出被刷过（B8-C / AC2）。
+  const view = background ? snapshotLiveView() : null;
   // 加载态必须在 await 之前落到 DOM：启动路径里 renderAll() 先于本函数执行，
   // 有 token 时左栏不能先摆出「本租户还没有事故单」（O2 / AC1）。
-  S.incidentLoad = 'loading';
-  S.incidentErr = null;
-  renderIncidentList();
+  // 后台刷新不摆加载态：旧列表继续可见，避免每 30s 闪一次占位（B8-C / AC2）。
+  if (!background) {
+    S.incidentLoad = 'loading';
+    S.incidentErr = null;
+    renderIncidentList();
+  }
   try {
     const qs = incidentFilterQuery(requestFilter, null);
     const data = await incidentApi('GET', '/api/v1/copilot/incidents' + (qs ? '?' + qs : ''));
@@ -1377,18 +1392,31 @@ async function refreshIncidents() {
     S.activeId = inc ? inc.id : null;
     S.a.r = inc ? (inc.diagnosis || null) : null;
     if (inc) { try { localStorage.setItem(ACTIVE_KEY, inc.id); } catch (e) { /* 非致命 */ } }
+    if (background) renderIncidentList();
     // 评论与事故单列表分开拉取：列表只带 lastCommentId 水位，正文只在当前单上读。
-    if (inc) loadComments(inc, false);
+    // 后台刷新要等它落定再复原滚动位置，所以这里 await（B8-C / AC2）。
+    if (inc) await loadComments(inc, false, { preserveView: background });
+    if (background) renderWorkspace();
     return true;
   } catch (e) {
-    // 失败收敛到 error 三态：左栏给错误态 + 重试入口，绝不以空列表冒充「本租户没有事故单」。
+    const msg = e && e.message ? e.message : String(e);
     if (S.a.token === token && S.filter === requestFilter && requestSeq === S.incidentRequestSeq) {
-      S.incidentLoad = 'error';
-      S.incidentErr = e && e.message ? e.message : String(e);
-      renderIncidentList();
+      if (background && S.incidentLoad === 'ready') {
+        // 后台刷新失败：保留旧列表并提示，不把已有事实改写成错误态或空态（B8-C / AC6）。
+        toast('事故单自动刷新失败：' + msg, 'warn');
+      } else {
+        // 失败收敛到 error 三态：左栏给错误态 + 重试入口，绝不以空列表冒充「本租户没有事故单」。
+        S.incidentLoad = 'error';
+        S.incidentErr = msg;
+        renderIncidentList();
+        toast('事故单列表加载失败：' + msg, 'err');
+      }
     }
-    toast('事故单列表加载失败：' + (e && e.message ? e.message : e), 'err');
     return false;
+  } finally {
+    S.incidentFetching = false;
+    if (incidentFetchResolve) { incidentFetchResolve(); incidentFetchResolve = null; incidentFetchDone = null; }
+    if (view) restoreLiveView(view);
   }
 }
 
@@ -1428,6 +1456,106 @@ async function loadMoreIncidents() {
     S.incidentLoadingMore = false;
     renderIncidentMore();
   }
+}
+
+/* ==================== 页面实时刷新（B8-C） ==================== */
+// 所有已登录角色（含非平台 SRE）共用下面这条列表刷新入口：它只走 /api/v1/copilot/*，
+// 平台身份原有的 /admin/* 轮询保持不变，非平台身份不会因为自动刷新多发一次 /admin/* 请求。
+const LIVE_LIST_MS = 30000;   // 事故单列表：30–60s 一次
+const SLA_REDRAW_MS = 20000;  // SLA「剩余 X」：至少每 30s 重算一次（留出定时器漂移余量）
+let liveTimer = null, slaTimer = null;
+
+/** 记录会因重绘而丢失的滚动/焦点：后台刷新后原位恢复，不打断正在写的评论（AC2）。 */
+function snapshotLiveView() {
+  const el = sel => document.querySelector(sel);
+  const rail = el('.rail'), ws = el('.workspace'), facts = el('.facts');
+  const box = $('commentBox');
+  const editing = !!box && document.activeElement === box;
+  return {
+    rail: rail ? rail.scrollTop : 0,
+    ws: ws ? ws.scrollTop : 0,
+    facts: facts ? facts.scrollTop : 0,
+    boxScroll: box ? box.scrollTop : 0,
+    editing,
+    caret: editing ? box.selectionStart : null,
+    caretEnd: editing ? box.selectionEnd : null
+  };
+}
+function restoreLiveView(v) {
+  if (!v) return;
+  const el = sel => document.querySelector(sel);
+  const rail = el('.rail'), ws = el('.workspace'), facts = el('.facts');
+  if (rail) rail.scrollTop = v.rail;
+  if (ws) ws.scrollTop = v.ws;
+  if (facts) facts.scrollTop = v.facts;
+  if (!v.editing) return;
+  const box = $('commentBox');
+  if (!box) return;
+  if (document.activeElement !== box) {
+    try { box.focus({ preventScroll: true }); } catch (e) { box.focus(); }
+  }
+  try {
+    box.setSelectionRange(v.caret, v.caretEnd);
+    box.scrollTop = v.boxScroll;
+  } catch (e) { /* 非致命 */ }
+}
+
+/** SLA「剩余 X」只看 Date.now()，必须定时重算；只改时限单元格，不整页重绘（AC3）。 */
+function slaTick() {
+  const els = document.querySelectorAll('[data-sla-fact]');
+  if (!els.length) return;
+  const inc = activeIncident();
+  const text = slaFact(inc);
+  const tone = slaTone(inc);
+  els.forEach(el => {
+    el.textContent = text;
+    el.className = 'mono' + (tone ? ' ' + tone : '');
+  });
+}
+
+/** 定时器主体：只刷新事故单列表与 SLA，绝不触碰 /admin/*（AC1 / AC3）。 */
+function liveRefreshTick() {
+  if (!S.a.token) return;
+  refreshIncidents({ background: true });
+  slaTick();
+}
+
+/** 窗口重新可见/聚焦：列表、当前单评论、通知一起跟到最新（AC4）。 */
+async function liveRefreshNow() {
+  if (!S.a.token) return;
+  refreshNotifications();
+  slaTick();
+  const ok = await refreshIncidents({ background: true });
+  // 列表请求在途或失败时，当前单评论仍要单独刷新，聚焦后不展示旧讨论（AC4）。
+  if (!ok) {
+    const inc = activeIncident();
+    if (inc) await loadComments(inc, false, { preserveView: true });
+  }
+}
+
+function onLiveVisibility() {
+  if (document.visibilityState === 'visible') liveRefreshNow();
+}
+function onLiveFocus() { liveRefreshNow(); }
+
+/** 启动即先停再建：重复调用不会叠加定时器与监听（AC4 / AC6）。 */
+function startLiveRefresh() {
+  stopLiveRefresh();
+  if (!S.a.token) return;
+  document.addEventListener('visibilitychange', onLiveVisibility);
+  window.addEventListener('focus', onLiveFocus);
+  liveTimer = setInterval(liveRefreshTick, LIVE_LIST_MS);
+  slaTimer = setInterval(slaTick, SLA_REDRAW_MS);
+}
+
+/** 登出/切换身份时连同定时器与监听一起清掉（AC6）。 */
+function stopLiveRefresh() {
+  if (liveTimer) clearInterval(liveTimer);
+  liveTimer = null;
+  if (slaTimer) clearInterval(slaTimer);
+  slaTimer = null;
+  document.removeEventListener('visibilitychange', onLiveVisibility);
+  window.removeEventListener('focus', onLiveFocus);
 }
 
 /* ==================== 事故单通知（ADR-0037） ==================== */
@@ -1488,13 +1616,8 @@ function stopNotifyPoll() {
   notifyTimer = null;
 }
 
-// 30s 轮询之外，窗口重新聚焦时立即刷新：切回来看到的是当前未读，不是上次的角标。
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && S.a.token) refreshNotifications();
-});
-window.addEventListener('focus', () => {
-  if (S.a.token) refreshNotifications();
-});
+// 窗口重新聚焦时通知立即刷新：切回来看到的是当前未读，不是上次的角标。
+// 监听统一由 startLiveRefresh()/stopLiveRefresh() 管理（B8-C / AC4 / AC6），不在这里静态注册。
 
 function notifyKindLabel(kind) {
   if (kind === 'assigned') return '指派';
@@ -1561,7 +1684,20 @@ async function openNotification(id, incidentId) {
 
 async function focusIncidentById(id) {
   let inc = findIncident(id);
-  if (!inc) {
+  if (inc) {
+    // 命中本地行也要回填最新单条：通知/深链展示的不能是上次刷新时的旧状态（B8-C / AC5）。
+    try {
+      const latest = await incidentApi('GET', '/api/v1/copilot/incidents/' + encodeURIComponent(id));
+      latest.diagnosis = latest.diagnosis || null;
+      latest.timeline = Array.isArray(latest.timeline) ? latest.timeline : [];
+      S.incidents = S.incidents.map(x => (x && x.id === id) ? latest : x);
+      inc = latest;
+    } catch (e) {
+      if (e && e.status === 404) return 'not_found';
+      // 单条回填失败不阻塞定位：仍按本地行展示并提示，下一轮列表刷新会对齐。
+      toast('事故单最新状态读取失败：' + e.message, 'warn');
+    }
+  } else {
     try {
       inc = await incidentApi('GET', '/api/v1/copilot/incidents/' + encodeURIComponent(id));
       inc.diagnosis = inc.diagnosis || null;
@@ -1600,10 +1736,12 @@ function commentUnread(inc) {
  * 按 commentId 水位增量读取；单次上限 100，最多翻 3 页（服务端单张事故单上限 200）。
  * markSeen=true 只在用户显式打开事故单时使用——登录后的自动选中不算「已读」，
  * 否则左栏角标会在用户还没看到之前就消失。
+ * opts.preserveView=true 供后台刷新使用：重绘后原位恢复滚动与评论焦点（B8-C / AC2）。
  */
-async function loadComments(inc, markSeen) {
+async function loadComments(inc, markSeen, opts) {
   if (!inc || !S.a.token) { S.comments = []; S.commentsFor = inc ? inc.id : null; return; }
   const token = S.a.token, id = inc.id;
+  const view = opts && opts.preserveView ? snapshotLiveView() : null;
   let since = 0, all = [];
   try {
     for (let guard = 0; guard < 3; guard++) {
@@ -1621,13 +1759,20 @@ async function loadComments(inc, markSeen) {
     return;
   }
   if (S.a.token !== token || S.activeId !== id) return;
-  S.comments = all;
+  // 保留本地已有的、服务端本轮未返回的行：刚发出的评论可能晚于本轮 GET 落库，
+  // 不能因为一次自动刷新把用户刚写的内容刷掉（B8-C / AC2）。评论 append-only，按 id 合并安全。
+  const prev = S.commentsFor === id ? (S.comments || []) : [];
+  const seen = new Set(all.map(c => Number(c.commentId) || 0));
+  const localLater = prev.filter(c => !seen.has(Number(c.commentId) || 0));
+  S.comments = all.concat(localLater)
+    .sort((a, b) => (Number(a.commentId) || 0) - (Number(b.commentId) || 0));
   S.commentsFor = id;
-  const maxId = all.reduce((m, c) => Math.max(m, Number(c.commentId) || 0), 0);
+  const maxId = S.comments.reduce((m, c) => Math.max(m, Number(c.commentId) || 0), 0);
   if (maxId > 0) inc.lastCommentId = Math.max(Number(inc.lastCommentId) || 0, maxId);
   if (markSeen) markCommentsSeen(inc, inc.lastCommentId);
   renderWorkspace();
   renderIncidentList();
+  if (view) restoreLiveView(view);
 }
 
 /** 客户端解析只用于给服务端一个提示数组；授权依据始终是正文，服务端会重新解析。 */
@@ -1885,6 +2030,9 @@ async function login(k) {
       try { sessionStorage.setItem(SS(k), s.token); } catch (e) { /* 非致命 */ }
       try { localStorage.setItem('opspilot.user' + k.toUpperCase(), s.user.trim()); } catch (e) { /* 非致命 */ }
       if (k === 'a') {
+        // 切换身份：先停掉上一会话的自动刷新定时器与监听，旧在途列表请求落定后再拉新身份（B8-C / AC6）。
+        stopLiveRefresh();
+        if (S.incidentFetching && incidentFetchDone) await incidentFetchDone;
         S.platform = null; S.platformErr = null;
         // 能力随身份会话重新探测：不同环境/网关的组合可能不同。
         S.agentCap = null; S.agentCapLoading = false;
@@ -1899,6 +2047,7 @@ async function login(k) {
         await refreshIncidents();
         startPoll();
         startNotifyPoll();
+        startLiveRefresh();
         loadCoverage();
         closePops();
       }
@@ -2089,6 +2238,8 @@ function dropToken(k, msg) {
     try { localStorage.removeItem(ACTIVE_KEY); } catch (e) { /* 非致命 */ }
     stopPoll();
     stopNotifyPoll();
+    // 登出：自动刷新定时器与 visibilitychange/focus 监听一并清掉（B8-C / AC6）。
+    stopLiveRefresh();
     renderHeader(); renderRail(); renderWorkspace();
   }
 }
@@ -2555,7 +2706,7 @@ function factsPanel(inc) {
   const rows = factRows(inc);
   box.innerHTML = '<h2>本单事实</h2><dl style="margin:0">'
     + rows.map(([k, v]) => '<div class="fact"><dt>' + esc(k) + '</dt><dd'
-      + factClass(inc, k) + '>' + esc(v) + '</dd></div>').join('')
+      + factClass(inc, k) + (k === '时限' ? ' data-sla-fact' : '') + '>' + esc(v) + '</dd></div>').join('')
     + '</dl>'
     + '<h3>处置记录</h3>'
     + ((inc.timeline || []).length
@@ -2625,7 +2776,7 @@ function mobileFacts(inc) {
     + '<summary>本单事实<span class="right">' + rows.length + ' 项</span></summary>'
     + '<div class="in"><dl style="margin:0">'
     + rows.map(([k, v]) => '<div class="fact"><dt>' + esc(k) + '</dt><dd'
-      + factClass(inc, k) + '>' + esc(v) + '</dd></div>').join('')
+      + factClass(inc, k) + (k === '时限' ? ' data-sla-fact' : '') + '>' + esc(v) + '</dd></div>').join('')
     + '</dl></div></details>';
   box.querySelector('details').addEventListener('toggle', e => { S.mfactsOpen = e.target.open; });
 }
@@ -5193,6 +5344,7 @@ if (window.ResizeObserver) new ResizeObserver(syncTopbarHeight).observe(document
 if (S.a.token) {
   startPoll();
   startNotifyPoll();
+  startLiveRefresh();
   loadCoverage();
   refreshIncidents().then(() => renderAll());
 }
