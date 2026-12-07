@@ -29,12 +29,14 @@ if (!existsSync(INDEX)) {
 }
 const html = readFileSync(INDEX, 'utf8');
 
-/** 取函数体：从 `function name(` 到下一个顶格 `function `。 */
+/** 取函数体：从 `function name(` 到下一个顶格 `function `/`async function `。 */
 function fnBody(src, name) {
   const start = src.indexOf(`function ${name}(`);
   if (start < 0) return null;
-  const end = src.indexOf('\nfunction ', start + 1);
-  return src.slice(start, end > start ? end : src.length);
+  const re = /\n(?:async\s+)?function\s/g;
+  re.lastIndex = start + 1;
+  const m = re.exec(src);
+  return src.slice(start, m ? m.index : src.length);
 }
 
 // ---- AC1：有 token 的首次加载先渲染加载态，且带 aria-busy ----
@@ -180,6 +182,83 @@ check('B7-OS 调度器处理 simrefresh',
     && html.slice(simActAt, simActAt + 300).includes('activeIncident()')
     && html.slice(simActAt, simActAt + 300).includes('ensureSimilar(inc, true)'),
   '点击调度器必须对 activeIncident() 调 ensureSimilar(inc, true) 强制刷新');
+
+
+// ---- B8-OS：全角色页面自动刷新（只追加，不改上面的检查） ----
+// 非平台身份（SRE）没有 /admin/* 权限，自动刷新只能走 copilot 读取入口；
+// 这条入口必须真的接到定时器、聚焦/可见性回焦与 SLA 重绘上。
+const liveTick = fnBody(html, 'liveRefreshTick');
+check('B8-OS 定时刷新入口存在', !!liveTick);
+if (liveTick) {
+  check('B8-OS 定时器复用 refreshIncidents 后台刷新',
+    liveTick.includes('refreshIncidents({ background: true })'),
+    '自动刷新必须走 refreshIncidents({ background: true })');
+  check('B8-OS 定时刷新不触达 /admin/*',
+    !liveTick.includes('/api/v1/admin/') && !liveTick.includes('poll('),
+    '非平台身份也走这条入口，不得请求 /admin/*');
+}
+const liveNow = fnBody(html, 'liveRefreshNow');
+check('B8-OS 聚焦刷新入口存在', !!liveNow);
+if (liveNow) {
+  check('B8-OS 聚焦刷新事故列表',
+    liveNow.includes('refreshIncidents({ background: true })'));
+  check('B8-OS 聚焦刷新当前单评论', liveNow.includes('loadComments('));
+  check('B8-OS 聚焦刷新通知', liveNow.includes('refreshNotifications()'));
+  check('B8-OS 聚焦刷新不触达 /admin/*',
+    !liveNow.includes('/api/v1/admin/') && !liveNow.includes('poll('),
+    '聚焦刷新同样不得请求 /admin/*');
+}
+const liveStart = fnBody(html, 'startLiveRefresh');
+check('B8-OS 启动刷新入口存在', !!liveStart);
+if (liveStart) {
+  check('B8-OS 先清理再启动，定时器不叠加', liveStart.includes('stopLiveRefresh()'),
+    'startLiveRefresh 必须先 stopLiveRefresh，否则回焦/登录会叠加定时器');
+  check('B8-OS 绑定 visibilitychange',
+    liveStart.includes("addEventListener('visibilitychange', onLiveVisibility)"));
+  check('B8-OS 绑定 focus',
+    liveStart.includes("addEventListener('focus', onLiveFocus)"));
+  check('B8-OS 列表刷新间隔 30–60s', /const LIVE_LIST_MS = (3\d|4\d|5\d|60)000;/.test(html),
+    'LIVE_LIST_MS 必须落在 30000–60000ms');
+}
+const liveStop = fnBody(html, 'stopLiveRefresh');
+check('B8-OS 停止时清理定时器与监听', !!liveStop
+  && liveStop.includes('clearInterval(liveTimer)')
+  && liveStop.includes('clearInterval(slaTimer)')
+  && liveStop.includes("removeEventListener('visibilitychange', onLiveVisibility)")
+  && liveStop.includes("removeEventListener('focus', onLiveFocus)"));
+const slaTickBody = fnBody(html, 'slaTick');
+check('B8-OS SLA 定时重绘', !!slaTickBody
+  && slaTickBody.includes('slaFact(')
+  && slaTickBody.includes('[data-sla-fact]'),
+  'SLA「剩余 X」必须由定时器对 [data-sla-fact] 重算');
+check('B8-OS SLA 重绘间隔不超过 30s',
+  /const SLA_REDRAW_MS = \d+;/.test(html)
+  && Number((html.match(/const SLA_REDRAW_MS = (\d+);/) || [])[1]) <= 30000,
+  'SLA_REDRAW_MS 必须 ≤ 30000ms');
+const factsBody = fnBody(html, 'factsPanel');
+check('B8-OS 时限单元格带 SLA 重绘锚点',
+  !!factsBody && factsBody.includes('data-sla-fact'),
+  'factsPanel 的时限单元格必须带 data-sla-fact');
+const refreshBody = fnBody(html, 'refreshIncidents');
+check('B8-OS 列表请求单飞', !!refreshBody && refreshBody.includes('S.incidentFetching'),
+  '同一时刻最多一个在途列表请求');
+check('B8-OS 后台刷新失败保留旧列表',
+  !!refreshBody && refreshBody.includes("background && S.incidentLoad === 'ready'"),
+  '后台刷新失败必须保留旧列表并提示，不得改写成错误态/空态');
+const commentsBody = fnBody(html, 'loadComments');
+check('B8-OS 评论刷新保留本地更晚的行',
+  !!commentsBody && commentsBody.includes('localLater'),
+  '自动刷新不得把刚发出的本地评论刷掉');
+const focusBody = fnBody(html, 'focusIncidentById');
+check('B8-OS 通知定位命中本地也回填最新', !!focusBody
+  && focusBody.includes('if (inc) {')
+  && focusBody.indexOf("incidentApi('GET'") >= 0
+  && focusBody.indexOf("incidentApi('GET'") > focusBody.indexOf('if (inc) {'),
+  '命中本地行也要请求最新单条，不得只展示旧对象');
+const dropBody = fnBody(html, 'dropToken');
+check('B8-OS 登出清理自动刷新', !!dropBody && dropBody.includes('stopLiveRefresh()'));
+const loginBody = fnBody(html, 'login');
+check('B8-OS 登录启动自动刷新', !!loginBody && loginBody.includes('startLiveRefresh()'));
 
 
 // ---- 输出 ----
