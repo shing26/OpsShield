@@ -114,5 +114,27 @@ class StaticUiContractTest {
         // 三态 CSS 必须是内联 style（Allowed paths 只允许 index.html 的内联 style/script）。
         assertTrue(src.contains(".state-block.loading") && src.contains(".state-block.error"),
                 "AC4：三态样式必须内联在 index.html 里");
+
+        // B6-OS：案例库在 q 之外提供 service / errorCode 入口，参数只在非空时经编码拼接。
+        String caseOpen = functionBody(src, "openCaseLibrary");
+        assertTrue(caseOpen.contains("id=\"caseService\"") && caseOpen.contains("id=\"caseErrorCode\""),
+                "AC1：案例库必须提供 service / errorCode 两个筛选输入");
+        assertTrue(caseOpen.contains("aria-label=") && caseOpen.contains("maxlength="),
+                "AC1：两个输入必须带 aria-label 与 maxlength");
+        assertTrue(caseOpen.contains("esc(S.cases.service)") && caseOpen.contains("esc(S.cases.errorCode)"),
+                "AC1：打开弹窗必须回填 service / errorCode 当前筛选值");
+        assertTrue(caseOpen.contains("'caseQ', 'caseService', 'caseErrorCode'")
+                        && caseOpen.contains("caseFilterValues()"),
+                "AC3：任一输入回车都必须按当前三个筛选值查询");
+
+        String caseLoad = functionBody(src, "loadCases");
+        assertTrue(caseLoad.contains("/api/v1/copilot/cases?limit=20"),
+                "AC2：案例库请求必须始终带 limit=20");
+        assertTrue(caseLoad.contains("S.cases.q ? '&q=' + encodeURIComponent(S.cases.q)"),
+                "AC2/AC4：q 必须仅在非空时经 encodeURIComponent 拼接");
+        assertTrue(caseLoad.contains("S.cases.service ? '&service=' + encodeURIComponent(S.cases.service)"),
+                "AC2/AC4：service 必须仅在非空时经 encodeURIComponent 拼接");
+        assertTrue(caseLoad.contains("S.cases.errorCode ? '&errorCode=' + encodeURIComponent(S.cases.errorCode)"),
+                "AC2/AC4：errorCode 必须仅在非空时经 encodeURIComponent 拼接");
     }
 }

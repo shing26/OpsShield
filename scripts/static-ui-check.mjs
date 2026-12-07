@@ -117,6 +117,40 @@ check('O4 通知徽标文字与底色走 token',
     && /color:var\(--[\w-]+\)/.test(badgeRule),
   '.notifbadge 不得固定 color:#fff；前景与底色都要用 :root 的语义 token');
 
+// ---- B6-OS：案例库按 service / errorCode 筛选（只追加，不改上面的检查） ----
+const caseOpen = fnBody(html, 'openCaseLibrary');
+check('B6-OS openCaseLibrary 存在', !!caseOpen);
+if (caseOpen) {
+  check('B6-OS 案例库有 service 输入',
+    /<input id="caseService"[^>]*maxlength="128"[^>]*placeholder="[^"]+"[^>]*aria-label="[^"]+"/.test(caseOpen),
+    'caseService 输入必须带 id / maxlength / 占位文案 / aria-label');
+  check('B6-OS 案例库有 errorCode 输入',
+    /<input id="caseErrorCode"[^>]*maxlength="64"[^>]*placeholder="[^"]+"[^>]*aria-label="[^"]+"/.test(caseOpen),
+    'caseErrorCode 输入必须带 id / maxlength / 占位文案 / aria-label');
+  check('B6-OS 打开弹窗回填当前筛选',
+    caseOpen.includes('esc(S.cases.service)') && caseOpen.includes('esc(S.cases.errorCode)'),
+    '打开弹窗必须回填 service / errorCode 当前值');
+  check('B6-OS 任一输入回车都按当前三值查询',
+    caseOpen.includes("'caseQ', 'caseService', 'caseErrorCode'")
+      && caseOpen.includes('caseFilterValues()'),
+    'Enter 必须同时提交 caseQ / caseService / caseErrorCode');
+}
+
+const caseLoad = fnBody(html, 'loadCases');
+check('B6-OS loadCases 存在', !!caseLoad);
+if (caseLoad) {
+  check('B6-OS loadCases 始终带 limit=20',
+    caseLoad.includes('/api/v1/copilot/cases?limit=20'));
+  check('B6-OS loadCases 仅非空时拼 q',
+    caseLoad.includes("S.cases.q ? '&q=' + encodeURIComponent(S.cases.q)"));
+  check('B6-OS loadCases 仅非空时拼 service=',
+    caseLoad.includes("S.cases.service ? '&service=' + encodeURIComponent(S.cases.service)"));
+  check('B6-OS loadCases 仅非空时拼 errorCode=',
+    caseLoad.includes("S.cases.errorCode ? '&errorCode=' + encodeURIComponent(S.cases.errorCode)"));
+}
+check('B6-OS 案例库仍未引入假数据/新版本接口',
+  !html.includes('data-mock') && !html.includes('/api/v2/'));
+
 // ---- 输出 ----
 for (const name of pass) console.log(`PASS ${name}`);
 for (const name of failures) console.log(`FAIL ${name}`);
