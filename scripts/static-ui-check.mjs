@@ -151,6 +151,37 @@ if (caseLoad) {
 check('B6-OS 案例库仍未引入假数据/新版本接口',
   !html.includes('data-mock') && !html.includes('/api/v2/'));
 
+// ---- B7-OS：相似案例加载失败必须显式报错并可重试（只追加，不改上面的检查） ----
+const similar = fnBody(html, 'similarCasesCard');
+check('B7-OS similarCasesCard 存在', !!similar);
+if (similar) {
+  const simErrorAt = similar.indexOf('c.error)');
+  const simEmptyAt = simErrorAt >= 0 ? similar.indexOf('!c.rows.length', simErrorAt) : -1;
+  check('B7-OS 失败分支有可见文案',
+    similar.includes('相似案例加载失败'),
+    '错误态必须给出失败文案，不能静默或复用空态');
+  check('B7-OS 失败分支带 simrefresh 重试入口',
+    similar.includes('data-act="simrefresh"') && similar.includes('data-id="'),
+    '重试按钮必须带 data-act="simrefresh" 与 data-id');
+  check('B7-OS error 分支先于 empty 分支',
+    simErrorAt >= 0 && simEmptyAt > simErrorAt,
+    '失败不得降级成空态：c.error 必须在 rows.length === 0 之前判定');
+  check('B7-OS 错误分支不输出空态文案',
+    simErrorAt >= 0 && simEmptyAt > simErrorAt
+      && !similar.slice(simErrorAt, simEmptyAt).includes('还没有同类案例'),
+    '错误分支里不能出现「还没有同类案例」');
+  check('B7-OS 加载中仍显示检索文案',
+    similar.includes('检索同类案例'),
+    '加载分支必须保留「检索同类案例…」');
+}
+const simActAt = html.indexOf("act === 'simrefresh'");
+check('B7-OS 调度器处理 simrefresh',
+  simActAt >= 0
+    && html.slice(simActAt, simActAt + 300).includes('activeIncident()')
+    && html.slice(simActAt, simActAt + 300).includes('ensureSimilar(inc, true)'),
+  '点击调度器必须对 activeIncident() 调 ensureSimilar(inc, true) 强制刷新');
+
+
 // ---- 输出 ----
 for (const name of pass) console.log(`PASS ${name}`);
 for (const name of failures) console.log(`FAIL ${name}`);
