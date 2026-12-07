@@ -79,6 +79,27 @@ class StaticUiContractTest {
         int emptyAt = list.indexOf("data-state=\"empty\"");
         assertTrue(errorAt >= 0 && emptyAt > errorAt,
                 "AC2：error 分支必须独立于 empty 分支且先被判定，失败不得降级成空态");
+
+        // B7-OS：相似案例卡片的失败态同样不得冒充空态，且必须可重试。
+        String similar = functionBody(src, "similarCasesCard");
+        assertTrue(similar.contains("相似案例加载失败"),
+                "B7-OS AC1：相似案例失败必须有可见文案");
+        assertTrue(similar.contains("data-act=\"simrefresh\"") && similar.contains("data-id="),
+                "B7-OS AC1：失败态必须带 data-act=\"simrefresh\" 与 data-id 的重试入口");
+        int simErrorAt = similar.indexOf("c.error)");
+        int simEmptyAt = simErrorAt >= 0 ? similar.indexOf("!c.rows.length", simErrorAt) : -1;
+        assertTrue(simErrorAt >= 0 && simEmptyAt > simErrorAt,
+                "B7-OS AC1/AC2：c.error 必须在 rows.length === 0 之前判定，失败不得落成空态");
+        assertFalse(similar.substring(simErrorAt, simEmptyAt).contains("还没有同类案例"),
+                "B7-OS AC1：错误分支不得输出「还没有同类案例」");
+        assertTrue(similar.contains("检索同类案例"),
+                "B7-OS AC2：加载中仍要显示「检索同类案例…」");
+
+        int simActAt = src.indexOf("act === 'simrefresh'");
+        assertTrue(simActAt >= 0, "B7-OS AC3：点击调度器必须处理 simrefresh");
+        String simAct = src.substring(simActAt, Math.min(src.length(), simActAt + 300));
+        assertTrue(simAct.contains("activeIncident()") && simAct.contains("ensureSimilar(inc, true)"),
+                "B7-OS AC3：simrefresh 必须对 activeIncident() 调 ensureSimilar(inc, true) 强制刷新");
     }
 
     @Test

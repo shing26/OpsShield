@@ -3513,6 +3513,11 @@ function similarCasesCard(inc) {
   let body;
   if (!c || (c.loading && !c.rows.length)) {
     body = '<div class="empty">检索同类案例…</div>';
+  } else if (c.error) {
+    // 失败 ≠ 没有案例：5xx/断网时绝不能落到空态文案，否则会把「归档复盘」当成解决方案。
+    body = '<div class="empty">相似案例加载失败，请稍后重试</div>'
+      + '<div><button type="button" class="btn gho" data-act="simrefresh" data-id="'
+      + esc(inc.id) + '">重试</button></div>';
   } else if (!c.rows.length) {
     body = '<div class="empty">还没有同类案例。结单后归档本次复盘，下一次就能在这里看到。</div>';
   } else {
@@ -4888,6 +4893,14 @@ document.addEventListener('click', async e => {
     if (act === 'agentstart') { await startAgentRun(t); return; }
     if (act === 'agenthandoff') { await handoffAgentRun(t); return; }
     if (act === 'agentrefresh') { await ensureAgentRun(activeIncident(), true); return; }
+    if (act === 'simrefresh') {
+      // 相似案例失败后的重试：强制绕过 30s 缓存，只重发这一次请求。
+      const inc = activeIncident();
+      if (!inc) return;
+      ensureSimilar(inc, true);
+      renderWorkspace();
+      return;
+    }
     if (act === 'loadmore') { await loadMoreIncidents(); return; }
     // 错误态的重试入口（O2 / AC2、AC3）：只重发那一次请求，不动其它区域。
     if (act === 'retryinc') { await refreshIncidents(); renderAll(); return; }
