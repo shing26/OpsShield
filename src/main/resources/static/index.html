@@ -2355,6 +2355,39 @@ function refs(r) {
 /* ==================== 证据正文下钻（点击引用行） ==================== */
 const EVIDENCE_API = '/api/v1/copilot/evidence';
 let evReturn = null;
+let evInerted = [];
+
+/* 打开引用正文时，把抽屉之外的区域隔离为 inert；#auth 例外（凭证失效弹窗仍须可用）。
+   祖先节点（#v-trouble、body）不隔离，只隔离它们的兄弟与兄弟子树。 */
+function evInertTargets() {
+  const box = $('evdrawer');
+  if (!box || !box.parentElement) return [];
+  const auth = $('auth');
+  const out = [];
+  const add = el => {
+    if (!el || el === box || el.contains(box)) return;
+    if (el === auth || el.contains(auth)) return;
+    if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE') return;
+    out.push(el);
+  };
+  [...document.body.children].forEach(add);
+  [...box.parentElement.children].forEach(add);
+  return out;
+}
+
+function clearEvidenceInert() {
+  evInerted.forEach(el => { el.inert = false; });
+  evInerted = [];
+}
+
+function applyEvidenceInert() {
+  clearEvidenceInert();
+  evInertTargets().forEach(el => {
+    if (el.inert) return;
+    el.inert = true;
+    evInerted.push(el);
+  });
+}
 
 function evFact(label, value) {
   return '<div><span class="k">' + esc(label) + '</span> '
@@ -2362,6 +2395,8 @@ function evFact(label, value) {
 }
 
 function closeEvidence() {
+  // 先解除本次打开时设置的 inert，再把焦点还给触发元素。
+  clearEvidenceInert();
   $('evdrawer').hidden = true;
   const back = evReturn;
   evReturn = null;
@@ -2406,6 +2441,7 @@ async function openEvidence(chunkId, trigger) {
   if (!chunkId) return;
   evReturn = trigger || document.activeElement;
   $('evdrawer').hidden = false;
+  applyEvidenceInert();
   $('evmode').textContent = '加载中';
   $('evbody').innerHTML = '<div class="ev-note" data-ev-state="loading">加载正文…</div>';
   $('evclose').focus();
@@ -3404,6 +3440,7 @@ function trapTab(e, box) {
 function isNarrow() { return window.matchMedia && window.matchMedia('(max-width:1180px)').matches; }
 function currentModal() {
   if ($('auth').style.display === 'grid') return $('auth');
+  if (!$('evdrawer').hidden) return $('evdrawer');
   if (!$('drawer').hidden && isNarrow()) return $('drawer');
   return document.querySelector('[data-pop]:not([hidden])');
 }
