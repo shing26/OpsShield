@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "kind": "weekly",
+  "window": {
+    "start": "2026-11-30",
+    "end": "2026-12-06",
+    "days": 7,
+    "requested_end": "2026-12-07"
+  },
+  "prometheus": {
+    "url": "http://127.0.0.1:9090",
+    "job": "opspilot"
+  },
+  "coverage": {
+    "covered": [
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06"
+    ],
+    "missing": [],
+    "notes": [
+      "末日未完结：请求末日 2026-12-07，本次只判到 2026-12-06（UTC 日须满 24h 才可判定）"
+    ],
+    "retention_days": 30.0,
+    "min_scrapes_per_day": 240,
+    "scrape_metric": "up{job=\"opspilot\"}==1"
+  },
+  "sli": {
+    "requests_total": 41.00068981761895,
+    "requests_failed": 0.0,
+    "admission_rejected": 0.0,
+    "ttft_p50": 1.349060240153846,
+    "ttft_p95": 2.863311529,
+    "ttft_p99": 3.1496426818000005,
+    "req_p95": null,
+    "req_p99": null,
+    "degradation_max": 0.0,
+    "inflight_max": 1.0
+  },
+  "samples": [],
+  "gate6": {
+    "samples": 0,
+    "passing_samples": 0,
+    "records": 0,
+    "passing_records": 0,
+    "required_records": 24,
+    "verdict": "INCOMPLETE"
+  },
+  "gate7": {
+    "days_covered": 7,
+    "days_missing": 0,
+    "required_days": 30,
+    "retention_days": 30.0,
+    "verdict": "INCOMPLETE"
+  }
+}

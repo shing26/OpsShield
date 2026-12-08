@@ -1,0 +1,111 @@
+{
+  "schema": 2,
+  "started_at": "2026-12-07T20:47:25+0800",
+  "elapsed_s": 23.38,
+  "load_user": "sre-full",
+  "load_tenant": "tenant-internal",
+  "control_user": "sre-acme",
+  "control_tenant": "tenant-acme",
+  "concurrency": 4,
+  "seconds": 10,
+  "load": {
+    "total": 4,
+    "ok": 4,
+    "rejected_429": 0,
+    "other": 0,
+    "ok_rate": 1.0,
+    "retry_after_ok": 0,
+    "retry_after_missing": 0,
+    "ttft_p50": 17.157,
+    "ttft_p95": 17.158,
+    "ttft_p99": 17.158,
+    "ttft_max": 17.158
+  },
+  "control": {
+    "total": 1,
+    "ok": 1,
+    "rejected_429": 0,
+    "other": 0,
+    "ok_rate": 1.0,
+    "retry_after_ok": 0,
+    "retry_after_missing": 0,
+    "ttft_p50": 9.877,
+    "ttft_p95": 9.877,
+    "ttft_p99": 9.877,
+    "ttft_max": 9.877
+  },
+  "metrics": {
+    "aiops_admission_rejected_total": 0.0,
+    "aiops_degradation_state": 0.0,
+    "aiops_llm_calls_total": 2.0,
+    "aiops_llm_rate_limited_total": 0.0,
+    "aiops_requests_total": 5.0,
+    "aiops_requests_failed_total": 0.0
+  },
+  "metrics_before": {
+    "aiops_admission_rejected_total": 0.0,
+    "aiops_degradation_state": 0.0,
+    "aiops_llm_calls_total": 0.0,
+    "aiops_llm_rate_limited_total": 0.0,
+    "aiops_requests_total": 0.0,
+    "aiops_requests_failed_total": 0.0
+  },
+  "metrics_delta": {
+    "aiops_requests_total": 5.0,
+    "aiops_requests_failed_total": 0.0,
+    "aiops_admission_rejected_total": 0.0,
+    "aiops_llm_calls_total": 2.0,
+    "aiops_llm_rate_limited_total": 0.0
+  },
+  "degradation": {
+    "state": 0.0,
+    "level": "L0"
+  },
+  "raw": {
+    "load": [
+      {
+        "status": 200,
+        "ttft_s": 7.298,
+        "total_s": 17.143,
+        "refs": 3,
+        "error": null,
+        "retry_after_s": null
+      },
+      {
+        "status": 200,
+        "ttft_s": 17.156,
+        "total_s": 17.162,
+        "refs": 3,
+        "error": null,
+        "retry_after_s": null
+      },
+      {
+        "status": 200,
+        "ttft_s": 17.157,
+        "total_s": 17.164,
+        "refs": 3,
+        "error": null,
+        "retry_after_s": null
+      },
+      {
+        "status": 200,
+        "ttft_s": 17.158,
+        "total_s": 17.164,
+        "refs": 3,
+        "error": null,
+        "retry_after_s": null
+      }
+    ],
+    "control": [
+      {
+        "status": 200,
+        "ttft_s": 9.877,
+        "total_s": 21.379,
+        "refs": 3,
+        "error": null,
+        "retry_after_s": null,
+        "at_s": 21.4
+      }
+    ]
+  }
+}
