@@ -1109,6 +1109,8 @@
 const $ = id => document.getElementById(id);
 const CAP = 200;
 const SS = k => 'opspilot.session.jwt.' + k;
+// 本标签页身份：与 token 同域写入 sessionStorage，刷新时优先于共享 localStorage（B10-C / AC5）。
+const SUSER = k => 'opspilot.session.user.' + k;
 const ACTIVE_KEY = 'opspilot.incidents.active';
 const SEEN_KEY = 'opspilot.comments.seen';
 // 契约路径必须是字面量：面板契约第 7 层按字面量比对 Controller 映射，禁止拼接规避。
@@ -1135,6 +1137,8 @@ const S = {
   incidentLoadingMore: false, incidentRequestSeq: 0, incidentFetching: false,
   localIncidents: new Map(),
   comments: [], commentsFor: null, commentDraft: {}, commentBusy: false, assignees: null,
+  // 讨论区渲染窗口（B10-C）：默认最近 20 条，点「查看更早」按 20 递增；只影响渲染，不动未读水位。
+  commentWindow: 20, commentWindowFor: null,
   alerts: [], alertMeta: null, alertNextCursor: null, alertHasMore: false,
   alertHistoryLoaded: false, alertLoadingMore: false,
   notifications: [], notifyUnread: 0, notifyHidden: false,
@@ -1152,7 +1156,13 @@ try {
   S.b.user = localStorage.getItem('opspilot.userB') || S.b.user;
   for (const k of ['a', 'b']) {
     const t = sessionStorage.getItem(SS(k));
-    if (t) { S[k].token = t; S[k].tokenUser = S[k].user; S[k].open = false; }
+    if (t) {
+      // 本标签页的身份以 sessionStorage 为准：另一个标签页换号只改 localStorage，
+      // 不能改写本标签页的页头 / 权限 / 「我」标记（B10-C / AC6）。无记录才回退 localStorage。
+      const u = sessionStorage.getItem(SUSER(k));
+      if (u) S[k].user = u;
+      S[k].token = t; S[k].tokenUser = S[k].user; S[k].open = false;
+    }
   }
 } catch (e) { /* 隐私模式下 storage 可能抛 */ }
 
@@ -2004,6 +2014,8 @@ function selectIncident(id) {
   // 显式打开才清未读角标；自动选中（刷新后）不算已读。
   markCommentsSeen(inc, inc.lastCommentId);
   S.comments = []; S.commentsFor = inc.id;
+  // 换单回到默认窗口：展开状态只属于用户当前正在读的这张单。
+  S.commentWindow = 20; S.commentWindowFor = inc.id;
   renderAll();
   loadComments(inc, true);
   // 窄屏下左栏在文档流上方：选中事故单后把工作区带到视口，避免用户以为"点了没反应"。
@@ -2050,6 +2062,8 @@ async function login(k) {
       s.pass = '';
       s.open = false;
       try { sessionStorage.setItem(SS(k), s.token); } catch (e) { /* 非致命 */ }
+      // 用户名与 token 同写本标签页 sessionStorage：刷新恢复时二者同源，不会被别的标签页改写（B10-C / AC5）。
+      try { sessionStorage.setItem(SUSER(k), s.user.trim()); } catch (e) { /* 非致命 */ }
       try { localStorage.setItem('opspilot.user' + k.toUpperCase(), s.user.trim()); } catch (e) { /* 非致命 */ }
       if (k === 'a') {
         // 切换身份：先停掉上一会话的自动刷新定时器与监听，旧在途列表请求落定后再拉新身份（B8-C / AC6）。
@@ -2065,6 +2079,7 @@ async function login(k) {
         resetAlerts();
         // 评论正文、已读水位与 @ 候选都带租户边界：换身份必须整块失效，防止旧租户名字漏进补全。
         S.comments = []; S.commentsFor = null; S.commentDraft = {}; S.assignees = null;
+        S.commentWindow = 20; S.commentWindowFor = null;
         try { localStorage.removeItem(ACTIVE_KEY); } catch (e) { /* 非致命 */ }
         await refreshIncidents();
         startPoll();
@@ -2249,6 +2264,7 @@ function dropToken(k, msg) {
   s.token = null; s.tokenUser = null; s.open = true; s.err = msg;
   s.r = null;
   try { sessionStorage.removeItem(SS(k)); } catch (e) { /* 非致命 */ }
+  try { sessionStorage.removeItem(SUSER(k)); } catch (e) { /* 非致命 */ }
   if (k === 'a') {
     S.platform = null; S.platformErr = null; S.coverage = null; S.covErr = null; S.asking = false;
     S.agentCap = null; S.agentCapLoading = false;
@@ -2687,11 +2703,14 @@ function timelineCard(inc) {
 /**
  * 讨论卡片（ADR-0034）：倒序显示最近 20 条，自己的评论与被 @ 到的评论各有视觉标记。
  * 评论是 append-only 的对话事实；它与「处置记录」（客户端整段覆盖的时间线快照）刻意分开。
+ * 窗口只增不减（20 → 40 → …）：展开更早只改渲染，不推进未读水位（B10-C / AC1–AC4）。
  */
 function discussionCard(inc) {
   if (!inc) return '';
   const all = S.commentsFor === inc.id ? S.comments : [];
-  const recent = all.slice(-20).reverse();
+  const win = S.commentWindowFor === inc.id ? S.commentWindow : 20;
+  const recent = all.slice(-win).reverse();
+  const earlier = Math.max(0, all.length - recent.length);
   const me = S.a.tokenUser || S.a.user;
   const draft = S.commentDraft[inc.id] || '';
   const rows = recent.map(c => {
@@ -2711,10 +2730,15 @@ function discussionCard(inc) {
   }).join('');
   return '<section class="card"><div class="card-hd"><span class="k">讨论</span>'
     + '<span class="pill">' + all.length + ' 条</span>'
-    + '<span class="spacer"></span><span class="vsub">最近 20 条 · 倒序</span></div>'
+    + '<span class="spacer"></span><span class="vsub">最近 '
+    + (all.length > 20 ? recent.length : 20) + ' 条 · 倒序</span></div>'
     + '<div class="cm-list">' + (rows
       || '<div class="empty" style="padding:14px 16px">还没有评论。输入 @ 可点名同租户同事。</div>')
     + '</div>'
+    + (earlier > 0
+      ? '<div class="cm-more" style="padding:0 16px 12px"><button type="button" class="btn gho"'
+        + ' data-act="morecomments">查看更早（还有 ' + earlier + ' 条）</button></div>'
+      : '')
     + '<div class="cm-form"><textarea id="commentBox" maxlength="2000" aria-label="写评论"'
     + ' placeholder="补充处置进展；输入 @ 可点名同租户同事">' + esc(draft) + '</textarea>'
     + '<div class="mention-pop" id="mentionPop" hidden></div>'
@@ -5125,6 +5149,16 @@ document.addEventListener('click', async e => {
     if (act === 'transfer') { await openTransferPop(); return; }
     if (act === 'dotransfer') { await submitTransfer(); return; }
     if (act === 'sendcomment') { await sendComment(); return; }
+    if (act === 'morecomments') {
+      // 只扩大渲染窗口并重绘：不重拉评论、不调用 markCommentsSeen，未读水位保持不动（B10-C / AC3）。
+      const inc = activeIncident();
+      if (!inc) return;
+      const current = S.commentWindowFor === inc.id ? S.commentWindow : 20;
+      S.commentWindow = current + 20;
+      S.commentWindowFor = inc.id;
+      renderWorkspace();
+      return;
+    }
     if (act === 'notifyreadall') { await markAllNotificationsRead(); return; }
     if (act === 'diag') { await ask(activeIncident()); return; }
     if (act === 'cmdwhy') { toast(EMPTY_CONTRACT_TIP, 'warn'); return; }
