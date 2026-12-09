@@ -70,9 +70,11 @@ class AdminControllerTest {
         // 那会让 /state 断言依赖本机是否刚跑过备份（环境相关的假红/假绿）。
         backupStatus = mock(BackupStatusService.class);
         when(backupStatus.snapshot()).thenReturn(new BackupStatusService.Status(0L, -1.0, false));
+        com.opspilot.slo.SloService slo = mock(com.opspilot.slo.SloService.class);
+        when(slo.summary()).thenReturn(Map.of("status", "no_data"));
         controller = new AdminController(metrics, degrade, l1, l2, props, ingestion, users, probe, audit,
                 new com.opspilot.storm.SingleFlightRegistry(),
-                mock(com.opspilot.resilience.QuotaService.class), backupStatus, null);
+                mock(com.opspilot.resilience.QuotaService.class), backupStatus, null, null, null, slo);
     }
 
     private static MockHttpServletRequest withUser(UserContext u) {
@@ -89,6 +91,7 @@ class AdminControllerTest {
                 "GET  /health",      r -> controller.health(r),
                 "GET  /state",       r -> controller.state(r),
                 "GET  /audit/recent", r -> controller.auditRecent(0, 50, r),
+                "GET  /slo/summary", r -> controller.sloSummary(null, r),
                 "POST /degrade",     r -> controller.degrade(Map.of("level", "auto"), r),
                 "POST /reingest",    r -> controller.reingest(r),
                 "POST /backup",      r -> controller.backup(Map.of("to", "backup/x.zip"), r));
@@ -170,6 +173,22 @@ class AdminControllerTest {
         // 复用 metrics 的装配源：backend 三元组必须在 metrics 子块内
         var mx = (Map<String, Object>) s.get("metrics");
         assertTrue(mx.containsKey("backend") && mx.containsKey("degradation_level"));
+    }
+
+    /**
+     * ADR-0055：SLO 端点只接受 30d，成功不落审计（60s 轮询不得污染证据流），响应带 no-store。
+     * 被拒（403）由 requirePlatformAdmin 留痕，已由三身份矩阵覆盖。
+     */
+    @Test
+    void sloSummaryOnlyAccepts30dAndNeverAuditsSuccess() {
+        var ok = controller.sloSummary("30d", withUser(PLATFORM));
+        assertEquals(HttpStatus.OK, ok.getStatusCode());
+        assertEquals("no-store", ok.getHeaders().getCacheControl());
+        assertDoesNotThrow(() -> controller.sloSummary(null, withUser(PLATFORM)));
+        var bad = assertThrows(ResponseStatusException.class,
+                () -> controller.sloSummary("7d", withUser(PLATFORM)));
+        assertEquals(HttpStatus.BAD_REQUEST, bad.getStatusCode());
+        verify(audit, never()).logAdmin(eq(PLATFORM), eq("slo/summary"), any(), any());
     }
 
     @Test

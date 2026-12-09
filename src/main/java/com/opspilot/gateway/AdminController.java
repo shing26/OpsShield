@@ -57,6 +57,7 @@ public class AdminController {
     private final org.springframework.boot.info.BuildProperties build; // 面板 build 指纹（build-info 缺省时为 null）
     private final AlertIntakeService alerts;          // 告警台账（ADR-0035）
     private final IncidentPushService pushes;         // 外发投递查询/重试（ADR-0045）
+    private final com.opspilot.slo.SloService slo;    // SLO 汇总（ADR-0055，只读 Prometheus）
 
     public AdminController(OpsMetrics metrics, DegradationState degrade,
                            L1CacheService l1, L2SemanticCacheService l2, OpsPilotProperties props,
@@ -67,10 +68,10 @@ public class AdminController {
                            BackupStatusService backupStatus,
                            @org.springframework.lang.Nullable org.springframework.boot.info.BuildProperties build) {
         this(metrics, degrade, l1, l2, props, ingestion, users, healthProbe, audit, singleFlight,
-                quota, backupStatus, build, null, null);
+                quota, backupStatus, build, null, null, null);
     }
 
-    /** 保留给既有单测/调用方的 14 参构造；Spring 用下面的 15 参入口。 */
+    /** 保留给既有单测/调用方的构造；Spring 用下面的 16 参入口。 */
     public AdminController(OpsMetrics metrics, DegradationState degrade,
                            L1CacheService l1, L2SemanticCacheService l2, OpsPilotProperties props,
                            com.opspilot.ingest.IngestionRunner ingestion, com.opspilot.auth.UserStore users,
@@ -81,11 +82,10 @@ public class AdminController {
                            @org.springframework.lang.Nullable org.springframework.boot.info.BuildProperties build,
                            AlertIntakeService alerts) {
         this(metrics, degrade, l1, l2, props, ingestion, users, healthProbe, audit, singleFlight,
-                quota, backupStatus, build, alerts, null);
+                quota, backupStatus, build, alerts, null, null);
     }
 
-    /** Spring 装配入口：多一个外发投递依赖；旧构造保留给既有单测。 */
-    @org.springframework.beans.factory.annotation.Autowired
+    /** 保留给外发投递单测的 15 参构造（无 SLO 依赖）。 */
     public AdminController(OpsMetrics metrics, DegradationState degrade,
                            L1CacheService l1, L2SemanticCacheService l2, OpsPilotProperties props,
                            com.opspilot.ingest.IngestionRunner ingestion, com.opspilot.auth.UserStore users,
@@ -95,6 +95,22 @@ public class AdminController {
                            BackupStatusService backupStatus,
                            @org.springframework.lang.Nullable org.springframework.boot.info.BuildProperties build,
                            AlertIntakeService alerts, IncidentPushService pushes) {
+        this(metrics, degrade, l1, l2, props, ingestion, users, healthProbe, audit, singleFlight,
+                quota, backupStatus, build, alerts, pushes, null);
+    }
+
+    /** Spring 装配入口：多一个 SLO 只读依赖；旧构造保留给既有单测。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public AdminController(OpsMetrics metrics, DegradationState degrade,
+                           L1CacheService l1, L2SemanticCacheService l2, OpsPilotProperties props,
+                           com.opspilot.ingest.IngestionRunner ingestion, com.opspilot.auth.UserStore users,
+                           com.opspilot.health.HealthProbe healthProbe, com.opspilot.metrics.AuditService audit,
+                           com.opspilot.storm.SingleFlight singleFlight,
+                           com.opspilot.resilience.QuotaService quota,
+                           BackupStatusService backupStatus,
+                           @org.springframework.lang.Nullable org.springframework.boot.info.BuildProperties build,
+                           AlertIntakeService alerts, IncidentPushService pushes,
+                           com.opspilot.slo.SloService slo) {
         this.metrics = metrics;
         this.degrade = degrade;
         this.l1 = l1;
@@ -110,6 +126,7 @@ public class AdminController {
         this.build = build;
         this.alerts = alerts;
         this.pushes = pushes;
+        this.slo = slo;
     }
 
     /** 平台门禁 + 拒绝留痕（QA P1-2：破坏性端点被拒/成功都必须可回溯）。 */
@@ -135,6 +152,31 @@ public class AdminController {
     public Map<String, Object> metrics(HttpServletRequest http) {
         requirePlatformAdmin(http, "metrics");
         return metricsView();
+    }
+
+    /**
+     * 部署级 SLO 汇总（ADR-0055）：只读消费 Prometheus，服务端计算 SLI / 错误预算 / 燃烧率 /
+     * 7d 覆盖门禁。成功**不落审计**——看板 60s 轮询不得污染证据流（与 {@code /state} 同纪律）；
+     * 被拒由 {@link #requirePlatformAdmin} 留痕。
+     *
+     * <p>只接受 {@code window=30d}（或省略），其他值 400：不做任意时间范围查询，避免把看板
+     * 变成 PromQL 代理。上游不可达由 service 收敛成 HTTP 200 + {@code status=unavailable}，
+     * 让 UI 能区分「数据源断流」与「网关自身故障」。
+     */
+    @GetMapping("/slo/summary")
+    public ResponseEntity<Map<String, Object>> sloSummary(
+            @RequestParam(name = "window", required = false) String window,
+            HttpServletRequest http) {
+        requirePlatformAdmin(http, "slo/summary");
+        if (window != null && !window.isBlank() && !"30d".equals(window)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "window 只接受 30d（省略即 30d）");
+        }
+        if (slo == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "SLO 服务未装配");
+        }
+        return ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(slo.summary());
     }
 
     /** 部署级健康明细（平台管理员）：依赖探测+live 口径+索引规模；组件聚合另见 /actuator/health。 */
