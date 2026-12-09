@@ -841,6 +841,35 @@
   .agent-step .hd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
   .agent-step .d{font-size:12px;color:var(--txt-2);line-height:1.5}
   .agent-finish{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px}
+  /* SLO 看板（ADR-0055）：只读、零图表库——燃烧率用表格，数字缺失一律 — */
+  .slo-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border:1px solid var(--line-soft);
+    border-radius:9px;background:var(--surface-2);padding:10px 12px;font-size:11.5px;color:var(--muted)}
+  .slo-bar b{color:var(--txt-2);font-family:var(--mono);font-weight:600}
+  .slo-bar .grow{flex:1}
+  .slo-bar label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+  .slo-cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+  .slo-card{border:1px solid var(--line-soft);border-radius:10px;background:var(--surface-2);padding:12px}
+  .slo-card h3{margin:0 0 4px;font-size:12px;color:var(--txt)}
+  .slo-card .tgt{font-size:10.5px;color:var(--muted);margin-bottom:8px}
+  .slo-big{font-family:var(--mono);font-size:22px;color:var(--txt);letter-spacing:-.3px}
+  .slo-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:10px}
+  .slo-kv .k{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .slo-kv .v{font-family:var(--mono);font-size:12.5px;color:var(--txt-2)}
+  .slo-card details{margin-top:10px;font-size:11px;color:var(--muted)}
+  .slo-card details summary{cursor:pointer;color:var(--txt-2)}
+  .slo-card details code{display:block;margin-top:4px;word-break:break-all;background:var(--bg);
+    padding:6px 8px;border-radius:6px;font-size:10.5px;color:var(--txt-2)}
+  .slo-table{width:100%;border-collapse:collapse;font-size:12px}
+  .slo-table th,.slo-table td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line-soft)}
+  .slo-table th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .slo-table td.num{font-family:var(--mono);text-align:right}
+  .slo-alert{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .slo-alert .chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line-soft);
+    border-radius:999px;padding:3px 10px;font-size:11px;color:var(--txt-2);background:var(--bg)}
+  .slo-alert .chip.firing{border-color:rgba(224,122,111,.5);color:var(--err-fg)}
+  .slo-alert .chip.pending{border-color:rgba(214,164,74,.5);color:var(--warn-fg)}
+  .slo-foot{display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;color:var(--muted);
+    border-top:1px solid var(--line-soft);padding-top:8px}
 </style>
 </head>
 <body>
@@ -853,6 +882,8 @@
             aria-controls="v-trouble" tabindex="0">排障台</button>
     <button id="tab-panel" data-view="panel" role="tab" aria-selected="false"
             aria-controls="v-panel" tabindex="-1">维护者面板</button>
+    <button id="tab-slo" data-view="slo" role="tab" aria-selected="false"
+            aria-controls="v-slo" tabindex="-1">SLO</button>
   </nav>
   <span class="spacer"></span>
   <button type="button" class="btn gho notifbtn" id="notifybtn" data-popbtn="notifypop"
@@ -1015,6 +1046,32 @@
   </div>
 </div>
 
+<div id="v-slo" role="tabpanel" aria-labelledby="tab-slo" hidden>
+  <div id="slo-lock" hidden></div>
+  <div class="panel-main" id="slo-main">
+    <div class="pagehead">
+      <div><h1>SLO · 可用性与首 token 延迟</h1>
+        <p>部署级只读视图 · 数据源 Prometheus · 仅平台身份可见 · 不做确认/静默/建单</p></div>
+      <span class="win">30d 滚动 · UTC</span>
+    </div>
+    <section id="slo-statusbar" class="slo-bar" data-slo-state="loading" aria-live="polite"></section>
+    <div class="slo-cards" id="slo-cards"></div>
+    <section>
+      <h2>多窗口燃烧率 <span class="tag">只读展示 · 阈值以 ops/alerting/rules/slo.yml 为准</span></h2>
+      <div id="slo-burn"></div>
+    </section>
+    <section>
+      <h2>覆盖与数据质量 <span class="tag">7d up 覆盖率门禁 · 不足时不给绿色结论</span></h2>
+      <div id="slo-coverage"></div>
+    </section>
+    <section>
+      <h2>告警联动 <span class="tag">只读 · 三条固定告警 · 不确认/不静默/不建单</span></h2>
+      <div id="slo-alerts"></div>
+    </section>
+    <footer class="slo-foot" id="slo-foot"></footer>
+  </div>
+</div>
+
 <div class="mbar" id="mbar" hidden></div>
 <footer class="statusbar">
   <span id="pollstate">等待接入</span>
@@ -1148,7 +1205,9 @@ const S = {
   agentCap: null, agentCapLoading: false,
   // O7：新建弹窗一次填单一个幂等键（打开时生成、重试复用、关闭丢弃）；
   // incidentSubmitting 是点击与回车共用的一条在途守卫，防双击造出两张单。
-  incidentDialogClientId: null, incidentSubmitting: false
+  incidentDialogClientId: null, incidentSubmitting: false,
+  // SLO 看板（ADR-0055）：state=idle/loading/ready/error；data 为 null 时绝不渲染旧读数。
+  slo: { state: 'idle', data: null, err: null, at: 0 }, sloAuto: true
 };
 
 try {
@@ -2070,6 +2129,10 @@ async function login(k) {
         stopLiveRefresh();
         if (S.incidentFetching && incidentFetchDone) await incidentFetchDone;
         S.platform = null; S.platformErr = null;
+        // 换身份即换读数：旧身份的部署级 SLO 数字与轮询一并作废。
+        stopSloRefresh();
+        S.slo = { state: 'idle', data: null, err: null, at: 0 };
+        renderSloGate();
         // 能力随身份会话重新探测：不同环境/网关的组合可能不同。
         S.agentCap = null; S.agentCapLoading = false;
         // 切换账号时先丢掉上一身份的事故单缓存（含 activeId），再由服务端按新 token 重新拉取。
@@ -2278,6 +2341,10 @@ function dropToken(k, msg) {
     stopNotifyPoll();
     // 登出：自动刷新定时器与 visibilitychange/focus 监听一并清掉（B8-C / AC6）。
     stopLiveRefresh();
+    // SLO 读数属于上一个身份：一并清掉，绝不把旧身份的部署级读数留给下一个登录者。
+    stopSloRefresh();
+    S.slo = { state: 'idle', data: null, err: null, at: 0 };
+    renderSloGate();
     renderHeader(); renderRail(); renderWorkspace();
   }
 }
@@ -4176,6 +4243,256 @@ function renderDrawer(metricsArg, prev) {
   box.innerHTML = h;
 }
 
+/* ==================== SLO 页签（ADR-0055） ====================
+ * 只读看板：不写 Prometheus、不确认/静默告警、不建单。五态可区分：
+ * loading / ok / partial / no_data / unavailable（+ 请求失败 error）。
+ * 铁律：缺失一律显示 —；partial 不给整体绿色；unavailable 不沿用上次读数；
+ * 告警面不可达时不得把 inactive 当成事实。 */
+const SLO_REFRESH_MS = 60000;
+let sloTimer = null;
+const SLO_STATUS_LABEL = { ok: '正常', partial: '部分可判定', no_data: '无数据', unavailable: '数据源不可达' };
+const SLO_STATUS_CLS = { ok: 'ok', partial: 'warn', no_data: 'warn', unavailable: 'err' };
+const SLO_ALERT_LABEL = { inactive: '未触发', pending: '待触发', firing: '触发中' };
+
+function sloIsNum(v) { return typeof v === 'number' && isFinite(v); }
+function sloNum(v, d) { return sloIsNum(v) ? v.toFixed(d == null ? 4 : d) : '—'; }
+function sloPct(v, d) { return sloIsNum(v) ? (v * 100).toFixed(d == null ? 3 : d) + '%' : '—'; }
+function sloText(v) { return (v === null || v === undefined || v === '') ? '—' : esc(String(v)); }
+function sloStatusPill(st) {
+  return '<span class="pill ' + (SLO_STATUS_CLS[st] || 'warn') + '">'
+    + esc(SLO_STATUS_LABEL[st] || String(st || '未知')) + '</span>';
+}
+function sloReasonChips(list) {
+  return (list || []).map(r => '<code style="margin-right:6px">' + esc(String(r)) + '</code>').join('');
+}
+
+function stopSloRefresh() { if (sloTimer) { clearInterval(sloTimer); sloTimer = null; } }
+
+function startSloRefresh() {
+  stopSloRefresh();
+  loadSlo();
+  sloTimer = setInterval(() => {
+    if (S.view === 'slo' && document.visibilityState === 'visible' && S.sloAuto) loadSlo();
+  }, SLO_REFRESH_MS);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && S.view === 'slo' && S.sloAuto) loadSlo();
+});
+
+async function loadSlo() {
+  if (!S.a.token || S.platform !== true) { renderSloGate(); return; }
+  if (!S.slo || !S.slo.data) S.slo = { state: 'loading', data: null, err: null, at: 0 };
+  renderSlo();
+  try {
+    const d = await api('/api/v1/admin/slo/summary');
+    S.slo = { state: 'ready', data: d, err: null, at: Date.now() };
+  } catch (e) {
+    if (e.auth === 401) { dropToken('a', '401 · token 已过期或无效，请重新接入'); return; }
+    if (e.auth === 403) { S.platform = false; stopSloRefresh(); renderSloGate(); return; }
+    // 断流：丢弃旧 data，绝不把上一次读数当成当前值。
+    S.slo = { state: 'error', data: null, err: (e && (e.err || e.message)) || String(e), at: Date.now() };
+  }
+  renderSlo();
+}
+
+function renderSloGate() {
+  const main = $('slo-main'), lock = $('slo-lock');
+  if (!main || !lock) return;
+  const locked = !S.a.token || S.platform !== true;
+  main.hidden = locked;
+  lock.hidden = !locked;
+  if (!locked) { renderSlo(); return; }
+  const body = !S.a.token
+    ? '<div class="locked"><b>未接入</b><br>先在右上角身份胶囊里接入平台身份，再回到 SLO 页签。</div>'
+    : S.platform === null
+      ? (S.platformErr
+        ? '<div class="state-block error" role="alert" data-state="error"><b>运行态读取失败</b>'
+          + '已接入 <code>' + esc(S.a.tokenUser || S.a.user) + '</code>，但 '
+          + '<code>/api/v1/admin/state</code> 没有返回。<br>原因：<code>' + esc(S.platformErr) + '</code>'
+          + '<br><button type="button" class="btn gho" data-act="retryplatform">重试</button></div>'
+        : '<div class="state-block loading" role="status" data-state="loading">'
+          + '<span class="spinner" aria-hidden="true"></span><span>正在读取运行态…</span></div>')
+      : '<div class="locked"><b>需要平台凭证</b><br>SLO 汇总是部署级只读数据，端点要求 '
+        + '<code>role=platform</code> 且 <code>auth_level&gt;=3</code>（ADR-0008）。'
+        + '当前身份返回 403，所以这里是锁定态，且不会向端点发请求。用 <code>sre-full</code> 接入即可。</div>';
+  lock.innerHTML = '<div class="panel-main">' + body
+    + '<div class="note" style="margin-top:12px;font-size:10.5px;color:var(--muted);line-height:1.6">'
+    + '锁定态不轮询、不发请求：避免把 403 噪声写进审计，也避免把「无权限」误读成「无数据」。</div></div>';
+}
+
+function renderSlo() {
+  if (!S.a.token || S.platform !== true) { renderSloGate(); return; }
+  const bar = $('slo-statusbar'), cards = $('slo-cards'), burn = $('slo-burn'),
+        cov = $('slo-coverage'), alerts = $('slo-alerts'), foot = $('slo-foot');
+  if (!bar || !cards) return;
+  const st = S.slo || { state: 'idle' };
+  if (st.state === 'error') {
+    bar.dataset.sloState = 'error';
+    bar.innerHTML = '<span class="pill err">断流</span>'
+      + '<span>读取失败：<code>' + esc(st.err) + '</code></span><span class="grow"></span>'
+      + '<button type="button" class="btn gho" data-act="slorefresh">重试</button>';
+    cards.innerHTML = '<div class="state-block error" role="alert" data-state="error" style="grid-column:1/-1">'
+      + '<b>数据源断流，本页不显示旧读数</b>上一次成功读取的数字已丢弃；恢复后自动刷新会重新填充。</div>';
+    burn.innerHTML = ''; cov.innerHTML = ''; alerts.innerHTML = ''; foot.innerHTML = '';
+    return;
+  }
+  if (st.state !== 'ready' || !st.data) {
+    bar.dataset.sloState = 'loading';
+    bar.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>正在读取 SLO 汇总…</span>';
+    cards.innerHTML = '<div class="state-block loading" role="status" data-state="loading" style="grid-column:1/-1">加载中…</div>';
+    burn.innerHTML = ''; cov.innerHTML = ''; alerts.innerHTML = ''; foot.innerHTML = '';
+    return;
+  }
+  const d = st.data;
+  const blind = d.status === 'no_data' || d.status === 'unavailable';
+  const src = d.source || {}, win = d.window || {};
+  bar.dataset.sloState = d.status;
+  bar.innerHTML =
+    '<span>范围 <b>' + esc(d.scope || '—') + '</b></span>'
+    + '<span>窗口 <b>' + esc(win.duration || '—') + ' · ' + esc(win.timezone || '—') + '</b></span>'
+    + '<span>覆盖 <b>' + esc((d.coverage && d.coverage.window) || '—') + '</b></span>'
+    + '<span>求值 <b>' + esc(d.evaluated_at || '—') + '</b></span>'
+    + '<span>数据源 <b>' + esc(src.url || '—') + '</b>（' + sloNum(src.query_count, 0) + ' 次查询 · '
+    + sloNum(src.query_latency_ms, 0) + ' ms）</span>'
+    + sloStatusPill(d.status) + '<span class="grow"></span>'
+    + '<button type="button" class="btn gho" data-act="slorefresh">刷新</button>'
+    + '<label><input type="checkbox" id="slo-auto"' + (S.sloAuto ? ' checked' : '') + '> 60s 自动刷新</label>';
+  cards.innerHTML = (d.slos || []).map(s => sloCard(s, blind)).join('')
+    + (blind ? '<div class="state-block ' + (d.status === 'unavailable' ? 'error' : '')
+      + '" data-state="' + esc(d.status) + '" style="grid-column:1/-1"><b>'
+      + (d.status === 'unavailable' ? 'Prometheus 不可达' : 'Prometheus 没有样本')
+      + '</b>数字一律显示为 —，不填 0、不沿用上次读数。'
+      + (d.status === 'unavailable'
+        ? '检查 SLO_PROMETHEUS_URL 与 Prometheus 进程。'
+        : '确认网关已被抓取且指标已暴露。')
+      + '</div>' : '');
+  burn.innerHTML = sloBurn(d, blind);
+  cov.innerHTML = sloCoverage(d);
+  alerts.innerHTML = sloAlerts(d);
+  foot.innerHTML = '<span>只读：本页不写 Prometheus、不确认/静默告警、不建单</span>'
+    + '<span>运行手册 <code>' + esc((d.links && d.links.runbook) || 'docs/ops/slo-dashboard.md') + '</code></span>'
+    + '<span>证据 <code>python offline/slo_dashboard_probe.py --live --scenarios</code></span>'
+    + '<span>时区 UTC · 评估口径见 ADR-0055</span>';
+}
+
+function sloCard(s, blind) {
+  const id = s.id || '';
+  const tgt = id === 'latency_ttft'
+    ? '目标：≥' + sloPct(s.target, 1) + ' 的首 token 观测 ≤ ' + sloNum(s.threshold_seconds, 1) + 's'
+    : '目标：' + sloPct(s.target, 1);
+  const met = blind ? null : s.slo_met;
+  const metTxt = blind ? '—' : (met === true ? '达标' : met === false ? '未达标' : '暂不可判定');
+  const metCls = blind ? 'warn' : (met === true ? 'ok' : 'warn');
+  const eb = s.error_budget || {};
+  const remaining = blind ? null : eb.remaining;
+  const remTxt = sloIsNum(remaining)
+    ? (remaining < 0 ? '超支 ' + sloPct(-remaining) : sloPct(remaining)) : '—';
+  const conf = blind ? '—'
+    : s.confidence === 'low' ? '低（样本不足）' : (s.confidence === 'high' ? '高' : sloText(s.confidence));
+  const statusNote = (!blind && s.status && s.status !== 'ok')
+    ? '<span class="pill warn">' + esc(s.status === 'unsupported'
+      ? '不支持：' + sloText(s.reason) : s.status) + '</span>'
+    : '';
+  const num = s.numerator || {}, den = s.denominator || {}, samples = s.samples || {};
+  return '<div class="slo-card" data-slo-id="' + esc(id) + '">'
+    + '<h3>' + esc(s.title || id) + '</h3>'
+    + '<div class="tgt">' + esc(tgt) + ' · 30d 滚动</div>'
+    + '<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">'
+    + '<span class="slo-big">' + (blind ? '—' : sloPct(s.sli, 3)) + '</span>'
+    + '<span class="pill ' + metCls + '">' + esc(metTxt) + '</span>' + statusNote + '</div>'
+    + '<div class="slo-kv">'
+    + '<div><div class="k">错误预算总额</div><div class="v">' + sloPct(eb.total, 3) + '</div></div>'
+    + '<div><div class="k">已消耗</div><div class="v">' + (blind ? '—' : sloPct(eb.consumed, 3)) + '</div></div>'
+    + '<div><div class="k">剩余</div><div class="v">' + remTxt + '</div></div>'
+    + '<div><div class="k">样本</div><div class="v">' + (blind ? '—' : sloNum(samples.total, 0)) + '</div></div>'
+    + '<div><div class="k">置信</div><div class="v">' + esc(conf) + '</div></div>'
+    + '</div>'
+    + '<details><summary>口径（分子 / 分母 / 缺失语义）</summary>'
+    + '<div>公式 <code>' + esc(s.formula || '—') + '</code></div>'
+    + '<div>分子 ' + esc(num.name || '—') + ' = <code>' + (blind ? '—' : sloNum(num.value, 0)) + '</code>'
+    + '<code>' + esc(num.query || '—') + '</code></div>'
+    + '<div>分母 ' + esc(den.name || '—') + ' = <code>' + (blind ? '—' : sloNum(den.value, 0)) + '</code>'
+    + '<code>' + esc(den.query || '—') + '</code></div>'
+    + '<div>缺失语义：空向量 = 无数据（—），不填 0；分子 &gt; 分母 = 口径错误（—）；'
+    + '桶缺失 = unsupported，不回退旧直方图。</div>'
+    + '</details></div>';
+}
+
+function sloBurn(d, blind) {
+  const rows = ['5m', '1h', '6h', '30d'];
+  const byId = {};
+  (d.slos || []).forEach(s => { byId[s.id] = s; });
+  let h = '<table class="slo-table"><thead><tr><th>窗口</th>'
+    + '<th style="text-align:right">可用性燃烧率</th>'
+    + '<th style="text-align:right">延迟燃烧率</th></tr></thead><tbody>';
+  for (const w of rows) {
+    const a = (byId.availability && byId.availability.burn) ? byId.availability.burn[w] : null;
+    const l = (byId.latency_ttft && byId.latency_ttft.burn) ? byId.latency_ttft.burn[w] : null;
+    h += '<tr><td><code>' + w + '</code></td><td class="num">' + (blind ? '—' : sloNum(a, 2))
+      + '</td><td class="num">' + (blind ? '—' : sloNum(l, 2)) + '</td></tr>';
+  }
+  h += '</tbody></table>'
+    + '<div class="sub" style="margin-top:8px">燃烧率 = (1 − 窗口 SLI) / (1 − 目标)；'
+    + '&gt;1 表示按当前速度会在 30d 内耗尽预算。本页只展示数值，不判定告警——'
+    + '阈值与抑制以 <code>ops/alerting/rules/slo.yml</code> 为准。</div>';
+  return h;
+}
+
+function sloCoverage(d) {
+  const c = d.coverage || {};
+  const badge = c.passed === true ? '<span class="pill ok">通过</span>'
+    : c.passed === false ? '<span class="pill err">未通过</span>'
+      : '<span class="pill warn">不可判定</span>';
+  const diag = d.diagnostics || {};
+  let h = '<div class="slo-kv">'
+    + '<div><div class="k">7d 抓取覆盖率</div><div class="v">' + sloPct(c.scrape_ratio, 3) + '</div></div>'
+    + '<div><div class="k">up 样本 / 应到样本</div><div class="v">'
+    + sloNum(c.up_samples, 0) + ' / ' + sloNum(c.total_samples, 0) + '</div></div>'
+    + '<div><div class="k">门禁</div><div class="v">' + sloPct(c.gate, 1) + '</div></div>'
+    + '<div><div class="k">最近抓取</div><div class="v">' + sloText(c.last_scrape_at) + '</div></div>'
+    + '<div><div class="k">HTTP 5xx 占比（旁证）</div><div class="v">'
+    + sloPct(diag.http_5xx_ratio, 3) + '</div></div>'
+    + '<div><div class="k">结论</div><div class="v">' + badge + '</div></div>'
+    + '</div>';
+  if ((d.reasons || []).length) {
+    h += '<div class="sub" style="margin-top:8px">原因：' + sloReasonChips(d.reasons) + '</div>';
+  }
+  h += '<div class="sub" style="margin-top:8px">覆盖率低于门禁时，两条 SLO 的 '
+    + '<code>slo_met</code> 一律为 null（—）：数据面不够完整时不给绿色结论。'
+    + '旁证 5xx 来自 <code>' + esc(diag.query || 'http_server_requests_seconds_count') + '</code>。</div>';
+  return h;
+}
+
+function sloAlerts(d) {
+  const href = esc((d.links && d.links.prometheus_alerts) || '#');
+  if (d.alerts_status !== 'ok') {
+    return '<div class="state-block error" role="alert" data-state="error"><b>告警状态不可达</b>'
+      + 'Prometheus <code>/api/v1/alerts</code> 读取失败；三条告警此刻的 inactive 不是事实，'
+      + '请直接看 <a href="' + href + '" target="_blank" rel="noopener">Prometheus 告警页</a>。</div>';
+  }
+  let h = '<div class="slo-alert">' + (d.alerts || []).map(a => {
+    const st = a.state || 'inactive';
+    const cls = st === 'firing' ? 'chip firing' : st === 'pending' ? 'chip pending' : 'chip';
+    return '<span class="' + cls + '"><b>' + esc(a.name || '—') + '</b>'
+      + '<span>' + esc(SLO_ALERT_LABEL[st] || st) + '</span>'
+      + (a.active_at ? '<span class="num">' + esc(a.active_at) + '</span>' : '')
+      + '<span class="muted">' + esc(a.severity || '') + '</span></span>';
+  }).join('') + '</div>';
+  h += '<div class="sub" style="margin-top:8px">三条固定告警：<code>OpsPilotDown</code> / '
+    + '<code>OpsPilotSloFastBurn</code> / <code>OpsPilotSloSlowBurn</code>。只读展示；'
+    + '本页不确认、不静默、不建单。'
+    + '<a href="' + href + '" target="_blank" rel="noopener">打开 Prometheus 告警页</a></div>';
+  return h;
+}
+
+document.addEventListener('change', e => {
+  if (e.target && e.target.id === 'slo-auto') {
+    S.sloAuto = !!e.target.checked;
+    if (S.sloAuto && S.view === 'slo') loadSlo();
+  }
+});
+
 /* ==================== 视图装配 ==================== */
 function setView(v, opts) {
   S.view = v;
@@ -4188,14 +4505,19 @@ function setView(v, opts) {
   });
   $('v-trouble').hidden = v !== 'trouble';
   $('v-panel').hidden = v !== 'panel';
-  $('livebar').hidden = v === 'panel';
-  $('healthbtn').hidden = v === 'panel';
-  $('mbar').hidden = v === 'panel' || !activeIncident();
-  document.body.classList.toggle('has-mbar', v !== 'panel' && !!activeIncident());
-  if (v === 'panel') closeDrawer();
+  $('v-slo').hidden = v !== 'slo';
+  const maintainerView = v === 'panel' || v === 'slo';
+  $('livebar').hidden = maintainerView;
+  $('healthbtn').hidden = maintainerView;
+  $('mbar').hidden = maintainerView || !activeIncident();
+  document.body.classList.toggle('has-mbar', !maintainerView && !!activeIncident());
+  if (maintainerView) closeDrawer();
   const maint = $('maint');
   if (maint) maint.open = false;
   renderPanelGate();
+  renderSloGate();
+  if (v === 'slo' && S.a.token && S.platform === true) startSloRefresh();
+  else stopSloRefresh();
   closePops();
 }
 
@@ -4464,9 +4786,10 @@ async function poll() {
       }
       if (e.auth === 403) {
         S.platform = false; S.platformErr = null; alive = false; stopPoll();
+        stopSloRefresh(); S.slo = { state: 'idle', data: null, err: null, at: 0 };
         $('pollstate').textContent = '非平台身份 · 运行态锁定（排障台可用）';
         $('pollstate').style.color = 'var(--warn)';
-        renderHeader(); renderDrawer(); renderPanelGate(); return;
+        renderHeader(); renderDrawer(); renderPanelGate(); renderSloGate(); return;
       }
       lastPollFailed = true;
       // 运行态读取失败要能落到 UI 三态里（O2 / AC3）：否则抽屉与面板会一直停在「读取中」。
@@ -4480,6 +4803,8 @@ async function poll() {
     if (lastPollFailed) { lastPollFailed = false; resyncInterval(); }
     alive = true; S.platform = true; S.platformErr = null;
     renderHeader(); renderPanelGate();
+    // 身份从「未判定/被拒」转为平台：若正停在 SLO 页签，立即补一次读取并挂上 60s 刷新。
+    if (S.view === 'slo') { renderSloGate(); if (!sloTimer) startSloRefresh(); }
     $('pollstate').textContent = '已连接 · 自动刷新'; $('pollstate').style.color = '';
     renderState(s); if (a) renderEvents(a);
     loadAlerts();
@@ -5143,6 +5468,7 @@ document.addEventListener('click', async e => {
       if (S.a.token) { S.platform = null; lastPollFailed = false; renderAll(); startPoll(); }
       return;
     }
+    if (act === 'slorefresh') { await loadSlo(); return; }
     if (act === 'alertmore') { await loadAlertHistory(false); return; }
     if (act === 'editinc') { openIncidentDialog({ mode: 'edit', inc: activeIncident() }); return; }
     if (act === 'assign') { await openAssignPop(); return; }
@@ -5423,11 +5749,13 @@ if (S.a.token) S.incidentLoad = 'loading';
 renderAll();
 initStageLegend();
 renderTracks();
-setView(location.hash === '#panel' ? 'panel' : 'trouble');
+const viewFromHash = () => location.hash === '#panel' ? 'panel'
+  : location.hash === '#slo' ? 'slo' : 'trouble';
+setView(viewFromHash());
 handleDeepLink();
 syncTopbarHeight();
 window.addEventListener('hashchange', () => {
-  setView(location.hash === '#panel' ? 'panel' : 'trouble', { silent: true });
+  setView(viewFromHash(), { silent: true });
 });
 window.addEventListener('resize', () => {
   syncTopbarHeight();
