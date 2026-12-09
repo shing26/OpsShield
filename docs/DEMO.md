@@ -247,3 +247,11 @@ bash scripts/demo_self_alert.sh --quick  # 只演到"告警 + 收敛"，跳过�
 - 重录方式：起 memory/mock 实例（`SERVER_PORT=18087`，账号库用演示库）→ 用 Playwright 以 1440×900 录屏
   （空态 → 接入 → 预设排障 → 结论卡/命令清单 → 运行面板成果视图）→ `ffmpeg` 转 GIF（palette 160 色）与 VP9 webm；
 - 画面口径：面板展示的完成排障/命中依据/可执行动作/结论耗时来自当次真实 SSE 帧与审计行，数字随运行变化，不用于对外引用。
+
+## 7. SLO 看板（独立 5 分钟支线，不计入上面八幕）
+
+起 Prometheus 后点顶栏「SLO」页签：可用性/首 token 延迟两张卡、错误预算、多窗口燃烧率、
+7d 覆盖门禁与既有三条告警状态同屏；覆盖不足时显示 `partial` 与 `—`，不画假绿。
+完整脚本（命令 → 看什么 → 解说）、真实读数（`status=partial`、覆盖 `0.51297`、113/113）
+与三张真实截图见 **[docs/ops/slo-dashboard-demo.md](ops/slo-dashboard-demo.md)**；
+口径与处置见 [docs/ops/slo-dashboard.md](ops/slo-dashboard.md)。
