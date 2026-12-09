@@ -205,6 +205,19 @@ opspilot:
     inflight-threshold: 40
     llm-failure-threshold: 3
     llm-open-seconds: 60
+  # SLO 看板（ADR-0055）：只读消费**环回** Prometheus。默认值即承诺；window=30d 与
+  # threshold=3.0s 刻意不做配置（改它们等于改产品承诺，另立契约）。
+  # URL 必须是 http + 环回（解析后所有 IP 仍环回）、无 userinfo、不跟随重定向；非法即启动失败。
+  # 默认用 127.0.0.1 而不是 localhost：后者可能先解析到 ::1，而 compose 只发布 IPv4 环回。
+  slo:
+    prometheus-url: ${SLO_PROMETHEUS_URL:http://127.0.0.1:9090}
+    connect-timeout-ms: ${SLO_CONNECT_TIMEOUT_MS:1000}
+    read-timeout-ms: ${SLO_READ_TIMEOUT_MS:2500}
+    total-timeout-ms: ${SLO_TOTAL_TIMEOUT_MS:5000}
+    coverage-gate: ${SLO_COVERAGE_GATE:0.995}
+    availability-target: ${SLO_AVAILABILITY_TARGET:0.995}
+    latency-target: ${SLO_LATENCY_TARGET:0.95}
+    min-samples-for-confidence: ${SLO_MIN_SAMPLES_FOR_CONFIDENCE:1000}
 
 logging:
   level:
