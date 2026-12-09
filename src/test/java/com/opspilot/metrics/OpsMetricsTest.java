@@ -262,6 +262,45 @@ class OpsMetricsTest {
         }
     }
 
+    /**
+     * ADR-0055：TTFT 双写——旧 Timer 继续供 P50/P95/P99，新 Timer 只带精确 3.0s SLO 桶。
+     *
+     * <p>锁三件事：① 两个 Timer 都记录同一个值；② 新直方图真的导出 {@code le="3.0"}（不是
+     * {@code le="3"} 或最近的 2.863s）；③ 旧直方图的桶集不变——把 3.0s 加进旧桶会让 30d
+     * 分子只覆盖加桶后的观测、分母仍含加桶前观测，SLI 系统性偏低。
+     */
+    @Test
+    void ttftWritesBothTimersAndSloBucketIsExactlyThreeSeconds() {
+        var prom = new io.micrometer.prometheusmetrics.PrometheusMeterRegistry(
+                io.micrometer.prometheusmetrics.PrometheusConfig.DEFAULT);
+        OpsMetrics m = new OpsMetrics(prom);
+        m.ttft(120);
+        m.ttft(4000);
+
+        assertEquals(2, prom.get("aiops.ttft.seconds").timer().count(),
+                "旧 TTFT Timer 必须继续收到同一个值（P50/P95/P99 与周报依赖它）");
+        assertEquals(2, prom.get("aiops.ttft.slo.seconds").timer().count(),
+                "新 SLO Timer 必须与旧 Timer 双写");
+
+        String text = prom.scrape();
+        assertTrue(text.contains("aiops_ttft_slo_seconds_bucket{le=\"3.0\""),
+                "SLO 直方图必须导出精确 le=\"3.0\" 桶（否则看板只能退化到 2.863s 近似）");
+        assertTrue(text.contains("aiops_ttft_slo_seconds_count"), "SLO 直方图必须带 _count");
+        assertFalse(text.contains("aiops_ttft_seconds_bucket{le=\"3.0\""),
+                "旧直方图桶集不得被改动：3.0s 桶只属于独立 SLO 直方图");
+
+        var oldBuckets = prom.get("aiops.ttft.seconds").timer().takeSnapshot().histogramCounts();
+        assertTrue(oldBuckets.length > 5, "旧直方图仍应是默认桶集");
+        for (var c : oldBuckets) {
+            assertNotEquals(3.0, c.bucket(java.util.concurrent.TimeUnit.SECONDS), 1e-12,
+                    "旧直方图不应包含 3.0s 桶");
+        }
+        var sloBuckets = prom.get("aiops.ttft.slo.seconds").timer().takeSnapshot().histogramCounts();
+        assertTrue(java.util.Arrays.stream(sloBuckets)
+                        .anyMatch(c -> Math.abs(c.bucket(java.util.concurrent.TimeUnit.SECONDS) - 3.0) < 1e-12),
+                "SLO 直方图的桶边界必须恰好是 3.0s");
+    }
+
     @Test
     void degradedRequestsCountAsTotalButNeverAsHit() {
         for (int i = 0; i < 4; i++) {
