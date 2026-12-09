@@ -1,0 +1,2569 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-09T10:51:18Z",
+  "git": {
+    "head": "fd53d6b0f2297cd3676398cfbf66a3e82e3215c2",
+    "status_short": "M README.md\n M docs/CONTEXT.md\n M docs/repo-map.md\n M e2e/conftest.py\n M scripts/check_panel_contract.sh\n?? docs/adr/0055-slo-dashboard-readonly-prometheus.md\n?? docs/ops/slo-dashboard.md\n?? e2e/test_slo_dashboard.py\n?? offline/slo_dashboard_probe.py\n?? offline/tests/test_slo_dashboard_probe.py"
+  },
+  "environment": {
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "gateway": "http://127.0.0.1:8081",
+    "prometheus": "http://127.0.0.1:9090"
+  },
+  "live": {
+    "label": "live",
+    "source": "real gateway + real prometheus",
+    "gateway": "http://127.0.0.1:8081",
+    "prometheus": "http://127.0.0.1:9090",
+    "checks": [
+      {
+        "id": "prometheus_ready",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "no_token_401",
+        "ok": true,
+        "detail": "HTTP 401"
+      },
+      {
+        "id": "login",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "prometheus_queried_by_gateway",
+        "ok": true,
+        "detail": "delta=14.0"
+      },
+      {
+        "id": "http_200",
+        "ok": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "id": "json_body",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "schema",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "scope_deployment",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "tenant_null",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "status_enum",
+        "ok": true,
+        "detail": "partial"
+      },
+      {
+        "id": "two_slos",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "coverage_window_7d",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "slo_window_30d",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "alerts_three",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "no_nan_infinity",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "coverage_failed_nulls_both",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "live_not_unavailable",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "id": "availability.sli_recompute",
+        "ok": true,
+        "detail": "api=1.0 prom=1.0"
+      },
+      {
+        "id": "availability.numerator_recompute",
+        "ok": true,
+        "detail": "api=0.0 prom=0.0"
+      },
+      {
+        "id": "availability.denominator_recompute",
+        "ok": true,
+        "detail": "api=122.00089143491795 prom=122.00089143491795"
+      },
+      {
+        "id": "availability.burn_5m_recompute",
+        "ok": true,
+        "detail": "api=None prom=None"
+      },
+      {
+        "id": "availability.burn_1h_recompute",
+        "ok": true,
+        "detail": "api=None prom=None"
+      },
+      {
+        "id": "availability.burn_6h_recompute",
+        "ok": true,
+        "detail": "api=None prom=None"
+      },
+      {
+        "id": "latency_ttft.sli_recompute",
+        "ok": true,
+        "detail": "api=None prom=None"
+      },
+      {
+        "id": "latency_ttft.numerator_recompute",
+        "ok": true,
+        "detail": "api=0.0 prom=0.0"
+      },
+      {
+        "id": "latency_ttft.denominator_recompute",
+        "ok": true,
+        "detail": "api=0.0 prom=0.0"
+      },
+      {
+        "id": "latency_ttft.burn_5m_recompute",
+        "ok": true,
+        "detail": "api=None prom=None"
+      },
+      {
+        "id": "latency_ttft.burn_1h_recompute",
+        "ok": true,
+        "detail": "api=None prom=None"
+      },
+      {
+        "id": "latency_ttft.burn_6h_recompute",
+        "ok": true,
+        "detail": "api=None prom=None"
+      },
+      {
+        "id": "coverage.recompute",
+        "ok": true,
+        "detail": "api=0.5154538441758807 prom=0.5154538441758807"
+      },
+      {
+        "id": "no_secret_leak",
+        "ok": true,
+        "detail": ""
+      }
+    ],
+    "http_status": 200,
+    "document": {
+      "schema": 1,
+      "scope": "deployment",
+      "tenant": null,
+      "window": {
+        "start": "2026-11-09T10:51:02.591Z",
+        "end": "2026-12-09T10:51:02.591Z",
+        "duration": "30d",
+        "timezone": "UTC"
+      },
+      "evaluated_at": "2026-12-09T10:51:02.591Z",
+      "source": {
+        "kind": "prometheus",
+        "url": "http://127.0.0.1:9090",
+        "job": "opspilot",
+        "query_count": 14,
+        "query_latency_ms": 130
+      },
+      "status": "partial",
+      "reasons": [
+        "zero_denominator",
+        "coverage_below_gate"
+      ],
+      "coverage": {
+        "window": "7d",
+        "scrape_ratio": 0.5154538441758807,
+        "up_samples": 20046,
+        "total_samples": 38890,
+        "last_scrape_at": "2026-12-09T10:50:45.258Z",
+        "gate": 0.995,
+        "passed": false,
+        "queries": {
+          "up": "sum(sum_over_time(up{job=\"opspilot\"}[7d]))",
+          "total": "sum(count_over_time(up{job=\"opspilot\"}[7d]))",
+          "last_scrape": "max(timestamp(up{job=\"opspilot\"}))"
+        }
+      },
+      "slos": [
+        {
+          "id": "availability",
+          "title": "可用性",
+          "target": 0.995,
+          "window": "30d",
+          "sli": 1.0,
+          "sli_unit": "ratio",
+          "formula": "1 - failed / total",
+          "numerator": {
+            "name": "failed_requests",
+            "value": 0.0,
+            "query": "sum(increase(aiops_requests_failed_total[30d]))"
+          },
+          "denominator": {
+            "name": "total_requests",
+            "value": 122.00089143491795,
+            "query": "sum(increase(aiops_requests_total[30d]))"
+          },
+          "error_budget": {
+            "total": 0.0050000000000000044,
+            "consumed": 0.0,
+            "remaining": 0.0050000000000000044,
+            "remaining_ratio": 1.0
+          },
+          "burn": {
+            "5m": null,
+            "1h": null,
+            "6h": null,
+            "30d": 0.0
+          },
+          "samples": {
+            "total": 122.00089143491795
+          },
+          "confidence": "low",
+          "slo_met": null,
+          "status": "partial",
+          "reason": null,
+          "queries": {
+            "5m": "1 - sum(increase(aiops_requests_failed_total[5m])) / sum(increase(aiops_requests_total[5m]))",
+            "1h": "1 - sum(increase(aiops_requests_failed_total[1h])) / sum(increase(aiops_requests_total[1h]))",
+            "6h": "1 - sum(increase(aiops_requests_failed_total[6h])) / sum(increase(aiops_requests_total[6h]))",
+            "30d": "1 - sum(increase(aiops_requests_failed_total[30d])) / sum(increase(aiops_requests_total[30d]))"
+          }
+        },
+        {
+          "id": "latency_ttft",
+          "title": "首 token 延迟",
+          "target": 0.95,
+          "threshold_seconds": 3.0,
+          "window": "30d",
+          "sli": null,
+          "sli_unit": "ratio",
+          "formula": "share of TTFT observations <= 3.0s",
+          "numerator": {
+            "name": "ttft_within_3s",
+            "value": 0.0,
+            "query": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d]))"
+          },
+          "denominator": {
+            "name": "ttft_count",
+            "value": 0.0,
+            "query": "sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+          },
+          "error_budget": {
+            "total": 0.050000000000000044,
+            "consumed": null,
+            "remaining": null,
+            "remaining_ratio": null
+          },
+          "burn": {
+            "5m": null,
+            "1h": null,
+            "6h": null,
+            "30d": null
+          },
+          "samples": {
+            "total": 0.0
+          },
+          "confidence": "low",
+          "slo_met": null,
+          "status": "partial",
+          "reason": "zero_denominator",
+          "queries": {
+            "5m": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[5m])) / sum(increase(aiops_ttft_slo_seconds_count[5m]))",
+            "1h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[1h])) / sum(increase(aiops_ttft_slo_seconds_count[1h]))",
+            "6h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[6h])) / sum(increase(aiops_ttft_slo_seconds_count[6h]))",
+            "30d": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d])) / sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+          }
+        }
+      ],
+      "diagnostics": {
+        "http_5xx_ratio": 0.005963964105172775,
+        "query": "sum(increase(http_server_requests_seconds_count{job=\"opspilot\",status=~\"5..\",uri!~\"/actuator.*\"}[30d])) / sum(increase(http_server_requests_seconds_count{job=\"opspilot\",uri!~\"/actuator.*\"}[30d]))"
+      },
+      "alerts_status": "ok",
+      "alerts": [
+        {
+          "name": "OpsPilotSloFastBurn",
+          "state": "inactive",
+          "active_at": null,
+          "value": null,
+          "severity": "critical"
+        },
+        {
+          "name": "OpsPilotSloSlowBurn",
+          "state": "inactive",
+          "active_at": null,
+          "value": null,
+          "severity": "warning"
+        },
+        {
+          "name": "OpsPilotDown",
+          "state": "firing",
+          "active_at": "2026-12-09T10:35:36.184226653Z",
+          "value": "0e+00",
+          "severity": "critical"
+        }
+      ],
+      "links": {
+        "prometheus_alerts": "http://127.0.0.1:9090/alerts",
+        "runbook": "docs/ops/slo-dashboard.md"
+      }
+    },
+    "links": {
+      "console": "http://127.0.0.1:8081/#slo",
+      "prometheus_alerts": "http://127.0.0.1:9090/alerts"
+    },
+    "prometheus_query_count_delta": 14.0,
+    "ok": true
+  },
+  "scenarios": [
+    {
+      "name": "ok",
+      "label": "criterion-control",
+      "source": "fake prometheus",
+      "http_status": 200,
+      "document": {
+        "schema": 1,
+        "scope": "deployment",
+        "tenant": null,
+        "window": {
+          "start": "2026-11-09T10:51:16.690Z",
+          "end": "2026-12-09T10:51:16.690Z",
+          "duration": "30d",
+          "timezone": "UTC"
+        },
+        "evaluated_at": "2026-12-09T10:51:16.690Z",
+        "source": {
+          "kind": "prometheus",
+          "url": "http://127.0.0.1:59573",
+          "job": "opspilot",
+          "query_count": 14,
+          "query_latency_ms": 111
+        },
+        "status": "ok",
+        "reasons": [],
+        "coverage": {
+          "window": "7d",
+          "scrape_ratio": 1.0,
+          "up_samples": 6048,
+          "total_samples": 6048,
+          "last_scrape_at": "2026-12-09T10:51:01.790Z",
+          "gate": 0.995,
+          "passed": true,
+          "queries": {
+            "up": "sum(sum_over_time(up{job=\"opspilot\"}[7d]))",
+            "total": "sum(count_over_time(up{job=\"opspilot\"}[7d]))",
+            "last_scrape": "max(timestamp(up{job=\"opspilot\"}))"
+          }
+        },
+        "slos": [
+          {
+            "id": "availability",
+            "title": "可用性",
+            "target": 0.995,
+            "window": "30d",
+            "sli": 0.999,
+            "sli_unit": "ratio",
+            "formula": "1 - failed / total",
+            "numerator": {
+              "name": "failed_requests",
+              "value": 1.0,
+              "query": "sum(increase(aiops_requests_failed_total[30d]))"
+            },
+            "denominator": {
+              "name": "total_requests",
+              "value": 1000.0,
+              "query": "sum(increase(aiops_requests_total[30d]))"
+            },
+            "error_budget": {
+              "total": 0.0050000000000000044,
+              "consumed": 0.0010000000000000009,
+              "remaining": 0.0040000000000000036,
+              "remaining_ratio": 0.8
+            },
+            "burn": {
+              "5m": 0.2,
+              "1h": 0.2,
+              "6h": 0.2,
+              "30d": 0.2
+            },
+            "samples": {
+              "total": 1000.0
+            },
+            "confidence": "ok",
+            "slo_met": true,
+            "status": "ok",
+            "reason": null,
+            "queries": {
+              "5m": "1 - sum(increase(aiops_requests_failed_total[5m])) / sum(increase(aiops_requests_total[5m]))",
+              "1h": "1 - sum(increase(aiops_requests_failed_total[1h])) / sum(increase(aiops_requests_total[1h]))",
+              "6h": "1 - sum(increase(aiops_requests_failed_total[6h])) / sum(increase(aiops_requests_total[6h]))",
+              "30d": "1 - sum(increase(aiops_requests_failed_total[30d])) / sum(increase(aiops_requests_total[30d]))"
+            }
+          },
+          {
+            "id": "latency_ttft",
+            "title": "首 token 延迟",
+            "target": 0.95,
+            "threshold_seconds": 3.0,
+            "window": "30d",
+            "sli": 0.98,
+            "sli_unit": "ratio",
+            "formula": "share of TTFT observations <= 3.0s",
+            "numerator": {
+              "name": "ttft_within_3s",
+              "value": 980.0,
+              "query": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d]))"
+            },
+            "denominator": {
+              "name": "ttft_count",
+              "value": 1000.0,
+              "query": "sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            },
+            "error_budget": {
+              "total": 0.050000000000000044,
+              "consumed": 0.020000000000000018,
+              "remaining": 0.030000000000000027,
+              "remaining_ratio": 0.6
+            },
+            "burn": {
+              "5m": 0.4,
+              "1h": 0.4,
+              "6h": 0.4,
+              "30d": 0.4
+            },
+            "samples": {
+              "total": 1000.0
+            },
+            "confidence": "ok",
+            "slo_met": true,
+            "status": "ok",
+            "reason": null,
+            "queries": {
+              "5m": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[5m])) / sum(increase(aiops_ttft_slo_seconds_count[5m]))",
+              "1h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[1h])) / sum(increase(aiops_ttft_slo_seconds_count[1h]))",
+              "6h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[6h])) / sum(increase(aiops_ttft_slo_seconds_count[6h]))",
+              "30d": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d])) / sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            }
+          }
+        ],
+        "diagnostics": {
+          "http_5xx_ratio": 0.001,
+          "query": "sum(increase(http_server_requests_seconds_count{job=\"opspilot\",status=~\"5..\",uri!~\"/actuator.*\"}[30d])) / sum(increase(http_server_requests_seconds_count{job=\"opspilot\",uri!~\"/actuator.*\"}[30d]))"
+        },
+        "alerts_status": "ok",
+        "alerts": [
+          {
+            "name": "OpsPilotSloFastBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "critical"
+          },
+          {
+            "name": "OpsPilotSloSlowBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "warning"
+          },
+          {
+            "name": "OpsPilotDown",
+            "state": "firing",
+            "active_at": "2026-12-09T04:03:06Z",
+            "value": "0",
+            "severity": "critical"
+          }
+        ],
+        "links": {
+          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "runbook": "docs/ops/slo-dashboard.md"
+        }
+      },
+      "checks": [
+        {
+          "id": "http_200",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "id": "json_body",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "schema",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "id": "scope",
+          "ok": true,
+          "detail": "deployment/None"
+        },
+        {
+          "id": "two_slos",
+          "ok": true,
+          "detail": "['availability', 'latency_ttft']"
+        },
+        {
+          "id": "coverage_window_7d",
+          "ok": true,
+          "detail": "7d"
+        },
+        {
+          "id": "slo_window_30d",
+          "ok": true,
+          "detail": "['30d', '30d']"
+        },
+        {
+          "id": "alerts_three",
+          "ok": true,
+          "detail": "3"
+        },
+        {
+          "id": "no_nan_infinity",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "status_ok",
+          "ok": true,
+          "detail": "ok"
+        },
+        {
+          "id": "coverage_passed",
+          "ok": true,
+          "detail": "True"
+        },
+        {
+          "id": "avail_sli_0_999",
+          "ok": true,
+          "detail": "0.999"
+        },
+        {
+          "id": "lat_sli_0_98",
+          "ok": true,
+          "detail": "0.98"
+        },
+        {
+          "id": "both_met",
+          "ok": true,
+          "detail": "True/True"
+        }
+      ],
+      "ok": true
+    },
+    {
+      "name": "partial",
+      "label": "criterion-control",
+      "source": "fake prometheus",
+      "http_status": 200,
+      "document": {
+        "schema": 1,
+        "scope": "deployment",
+        "tenant": null,
+        "window": {
+          "start": "2026-11-09T10:51:16.920Z",
+          "end": "2026-12-09T10:51:16.920Z",
+          "duration": "30d",
+          "timezone": "UTC"
+        },
+        "evaluated_at": "2026-12-09T10:51:16.920Z",
+        "source": {
+          "kind": "prometheus",
+          "url": "http://127.0.0.1:59573",
+          "job": "opspilot",
+          "query_count": 14,
+          "query_latency_ms": 58
+        },
+        "status": "partial",
+        "reasons": [
+          "coverage_below_gate"
+        ],
+        "coverage": {
+          "window": "7d",
+          "scrape_ratio": 0.518,
+          "up_samples": 518,
+          "total_samples": 1000,
+          "last_scrape_at": "2026-12-09T10:51:01.970Z",
+          "gate": 0.995,
+          "passed": false,
+          "queries": {
+            "up": "sum(sum_over_time(up{job=\"opspilot\"}[7d]))",
+            "total": "sum(count_over_time(up{job=\"opspilot\"}[7d]))",
+            "last_scrape": "max(timestamp(up{job=\"opspilot\"}))"
+          }
+        },
+        "slos": [
+          {
+            "id": "availability",
+            "title": "可用性",
+            "target": 0.995,
+            "window": "30d",
+            "sli": 1.0,
+            "sli_unit": "ratio",
+            "formula": "1 - failed / total",
+            "numerator": {
+              "name": "failed_requests",
+              "value": 0.0,
+              "query": "sum(increase(aiops_requests_failed_total[30d]))"
+            },
+            "denominator": {
+              "name": "total_requests",
+              "value": 1000.0,
+              "query": "sum(increase(aiops_requests_total[30d]))"
+            },
+            "error_budget": {
+              "total": 0.0050000000000000044,
+              "consumed": 0.0,
+              "remaining": 0.0050000000000000044,
+              "remaining_ratio": 1.0
+            },
+            "burn": {
+              "5m": 0.0,
+              "1h": 0.0,
+              "6h": 0.0,
+              "30d": 0.0
+            },
+            "samples": {
+              "total": 1000.0
+            },
+            "confidence": "ok",
+            "slo_met": null,
+            "status": "partial",
+            "reason": null,
+            "queries": {
+              "5m": "1 - sum(increase(aiops_requests_failed_total[5m])) / sum(increase(aiops_requests_total[5m]))",
+              "1h": "1 - sum(increase(aiops_requests_failed_total[1h])) / sum(increase(aiops_requests_total[1h]))",
+              "6h": "1 - sum(increase(aiops_requests_failed_total[6h])) / sum(increase(aiops_requests_total[6h]))",
+              "30d": "1 - sum(increase(aiops_requests_failed_total[30d])) / sum(increase(aiops_requests_total[30d]))"
+            }
+          },
+          {
+            "id": "latency_ttft",
+            "title": "首 token 延迟",
+            "target": 0.95,
+            "threshold_seconds": 3.0,
+            "window": "30d",
+            "sli": 0.98,
+            "sli_unit": "ratio",
+            "formula": "share of TTFT observations <= 3.0s",
+            "numerator": {
+              "name": "ttft_within_3s",
+              "value": 980.0,
+              "query": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d]))"
+            },
+            "denominator": {
+              "name": "ttft_count",
+              "value": 1000.0,
+              "query": "sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            },
+            "error_budget": {
+              "total": 0.050000000000000044,
+              "consumed": 0.020000000000000018,
+              "remaining": 0.030000000000000027,
+              "remaining_ratio": 0.6
+            },
+            "burn": {
+              "5m": 0.4,
+              "1h": 0.4,
+              "6h": 0.4,
+              "30d": 0.4
+            },
+            "samples": {
+              "total": 1000.0
+            },
+            "confidence": "ok",
+            "slo_met": null,
+            "status": "partial",
+            "reason": null,
+            "queries": {
+              "5m": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[5m])) / sum(increase(aiops_ttft_slo_seconds_count[5m]))",
+              "1h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[1h])) / sum(increase(aiops_ttft_slo_seconds_count[1h]))",
+              "6h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[6h])) / sum(increase(aiops_ttft_slo_seconds_count[6h]))",
+              "30d": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d])) / sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            }
+          }
+        ],
+        "diagnostics": {
+          "http_5xx_ratio": 0.001,
+          "query": "sum(increase(http_server_requests_seconds_count{job=\"opspilot\",status=~\"5..\",uri!~\"/actuator.*\"}[30d])) / sum(increase(http_server_requests_seconds_count{job=\"opspilot\",uri!~\"/actuator.*\"}[30d]))"
+        },
+        "alerts_status": "ok",
+        "alerts": [
+          {
+            "name": "OpsPilotSloFastBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "critical"
+          },
+          {
+            "name": "OpsPilotSloSlowBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "warning"
+          },
+          {
+            "name": "OpsPilotDown",
+            "state": "firing",
+            "active_at": "2026-12-09T04:03:06Z",
+            "value": "0",
+            "severity": "critical"
+          }
+        ],
+        "links": {
+          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "runbook": "docs/ops/slo-dashboard.md"
+        }
+      },
+      "checks": [
+        {
+          "id": "http_200",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "id": "json_body",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "schema",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "id": "scope",
+          "ok": true,
+          "detail": "deployment/None"
+        },
+        {
+          "id": "two_slos",
+          "ok": true,
+          "detail": "['availability', 'latency_ttft']"
+        },
+        {
+          "id": "coverage_window_7d",
+          "ok": true,
+          "detail": "7d"
+        },
+        {
+          "id": "slo_window_30d",
+          "ok": true,
+          "detail": "['30d', '30d']"
+        },
+        {
+          "id": "alerts_three",
+          "ok": true,
+          "detail": "3"
+        },
+        {
+          "id": "no_nan_infinity",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "status_partial",
+          "ok": true,
+          "detail": "partial"
+        },
+        {
+          "id": "coverage_below_gate",
+          "ok": true,
+          "detail": "False"
+        },
+        {
+          "id": "avail_sli_still_visible",
+          "ok": true,
+          "detail": "1.0"
+        },
+        {
+          "id": "both_met_null",
+          "ok": true,
+          "detail": "None/None"
+        },
+        {
+          "id": "reason_coverage",
+          "ok": true,
+          "detail": "['coverage_below_gate']"
+        }
+      ],
+      "ok": true
+    },
+    {
+      "name": "no_data",
+      "label": "criterion-control",
+      "source": "fake prometheus",
+      "http_status": 200,
+      "document": {
+        "schema": 1,
+        "scope": "deployment",
+        "tenant": null,
+        "window": {
+          "start": "2026-11-09T10:51:17.075Z",
+          "end": "2026-12-09T10:51:17.075Z",
+          "duration": "30d",
+          "timezone": "UTC"
+        },
+        "evaluated_at": "2026-12-09T10:51:17.075Z",
+        "source": {
+          "kind": "prometheus",
+          "url": "http://127.0.0.1:59573",
+          "job": "opspilot",
+          "query_count": 14,
+          "query_latency_ms": 54
+        },
+        "status": "no_data",
+        "reasons": [
+          "no_samples",
+          "coverage_unknown"
+        ],
+        "coverage": {
+          "window": "7d",
+          "scrape_ratio": null,
+          "up_samples": null,
+          "total_samples": null,
+          "last_scrape_at": null,
+          "gate": 0.995,
+          "passed": null,
+          "queries": {
+            "up": "sum(sum_over_time(up{job=\"opspilot\"}[7d]))",
+            "total": "sum(count_over_time(up{job=\"opspilot\"}[7d]))",
+            "last_scrape": "max(timestamp(up{job=\"opspilot\"}))"
+          }
+        },
+        "slos": [
+          {
+            "id": "availability",
+            "title": "可用性",
+            "target": 0.995,
+            "window": "30d",
+            "sli": null,
+            "sli_unit": "ratio",
+            "formula": "1 - failed / total",
+            "numerator": {
+              "name": "failed_requests",
+              "value": null,
+              "query": "sum(increase(aiops_requests_failed_total[30d]))"
+            },
+            "denominator": {
+              "name": "total_requests",
+              "value": null,
+              "query": "sum(increase(aiops_requests_total[30d]))"
+            },
+            "error_budget": {
+              "total": 0.0050000000000000044,
+              "consumed": null,
+              "remaining": null,
+              "remaining_ratio": null
+            },
+            "burn": {
+              "5m": null,
+              "1h": null,
+              "6h": null,
+              "30d": null
+            },
+            "samples": {
+              "total": null
+            },
+            "confidence": "low",
+            "slo_met": null,
+            "status": "no_data",
+            "reason": "no_samples",
+            "queries": {
+              "5m": "1 - sum(increase(aiops_requests_failed_total[5m])) / sum(increase(aiops_requests_total[5m]))",
+              "1h": "1 - sum(increase(aiops_requests_failed_total[1h])) / sum(increase(aiops_requests_total[1h]))",
+              "6h": "1 - sum(increase(aiops_requests_failed_total[6h])) / sum(increase(aiops_requests_total[6h]))",
+              "30d": "1 - sum(increase(aiops_requests_failed_total[30d])) / sum(increase(aiops_requests_total[30d]))"
+            }
+          },
+          {
+            "id": "latency_ttft",
+            "title": "首 token 延迟",
+            "target": 0.95,
+            "threshold_seconds": 3.0,
+            "window": "30d",
+            "sli": null,
+            "sli_unit": "ratio",
+            "formula": "share of TTFT observations <= 3.0s",
+            "numerator": {
+              "name": "ttft_within_3s",
+              "value": null,
+              "query": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d]))"
+            },
+            "denominator": {
+              "name": "ttft_count",
+              "value": null,
+              "query": "sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            },
+            "error_budget": {
+              "total": 0.050000000000000044,
+              "consumed": null,
+              "remaining": null,
+              "remaining_ratio": null
+            },
+            "burn": {
+              "5m": null,
+              "1h": null,
+              "6h": null,
+              "30d": null
+            },
+            "samples": {
+              "total": null
+            },
+            "confidence": "low",
+            "slo_met": null,
+            "status": "no_data",
+            "reason": "no_samples",
+            "queries": {
+              "5m": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[5m])) / sum(increase(aiops_ttft_slo_seconds_count[5m]))",
+              "1h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[1h])) / sum(increase(aiops_ttft_slo_seconds_count[1h]))",
+              "6h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[6h])) / sum(increase(aiops_ttft_slo_seconds_count[6h]))",
+              "30d": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d])) / sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            }
+          }
+        ],
+        "diagnostics": {
+          "http_5xx_ratio": null,
+          "query": "sum(increase(http_server_requests_seconds_count{job=\"opspilot\",status=~\"5..\",uri!~\"/actuator.*\"}[30d])) / sum(increase(http_server_requests_seconds_count{job=\"opspilot\",uri!~\"/actuator.*\"}[30d]))"
+        },
+        "alerts_status": "ok",
+        "alerts": [
+          {
+            "name": "OpsPilotSloFastBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "critical"
+          },
+          {
+            "name": "OpsPilotSloSlowBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "warning"
+          },
+          {
+            "name": "OpsPilotDown",
+            "state": "firing",
+            "active_at": "2026-12-09T04:03:06Z",
+            "value": "0",
+            "severity": "critical"
+          }
+        ],
+        "links": {
+          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "runbook": "docs/ops/slo-dashboard.md"
+        }
+      },
+      "checks": [
+        {
+          "id": "http_200",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "id": "json_body",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "schema",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "id": "scope",
+          "ok": true,
+          "detail": "deployment/None"
+        },
+        {
+          "id": "two_slos",
+          "ok": true,
+          "detail": "['availability', 'latency_ttft']"
+        },
+        {
+          "id": "coverage_window_7d",
+          "ok": true,
+          "detail": "7d"
+        },
+        {
+          "id": "slo_window_30d",
+          "ok": true,
+          "detail": "['30d', '30d']"
+        },
+        {
+          "id": "alerts_three",
+          "ok": true,
+          "detail": "3"
+        },
+        {
+          "id": "no_nan_infinity",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "status_no_data",
+          "ok": true,
+          "detail": "no_data"
+        },
+        {
+          "id": "coverage_unknown",
+          "ok": true,
+          "detail": "None"
+        },
+        {
+          "id": "sli_null",
+          "ok": true,
+          "detail": "None/None"
+        },
+        {
+          "id": "met_null",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "ok": true
+    },
+    {
+      "name": "latency_unsupported",
+      "label": "criterion-control",
+      "source": "fake prometheus",
+      "http_status": 200,
+      "document": {
+        "schema": 1,
+        "scope": "deployment",
+        "tenant": null,
+        "window": {
+          "start": "2026-11-09T10:51:17.215Z",
+          "end": "2026-12-09T10:51:17.215Z",
+          "duration": "30d",
+          "timezone": "UTC"
+        },
+        "evaluated_at": "2026-12-09T10:51:17.215Z",
+        "source": {
+          "kind": "prometheus",
+          "url": "http://127.0.0.1:59573",
+          "job": "opspilot",
+          "query_count": 14,
+          "query_latency_ms": 48
+        },
+        "status": "partial",
+        "reasons": [
+          "latency_bucket_missing"
+        ],
+        "coverage": {
+          "window": "7d",
+          "scrape_ratio": 1.0,
+          "up_samples": 6048,
+          "total_samples": 6048,
+          "last_scrape_at": "2026-12-09T10:51:02.255Z",
+          "gate": 0.995,
+          "passed": true,
+          "queries": {
+            "up": "sum(sum_over_time(up{job=\"opspilot\"}[7d]))",
+            "total": "sum(count_over_time(up{job=\"opspilot\"}[7d]))",
+            "last_scrape": "max(timestamp(up{job=\"opspilot\"}))"
+          }
+        },
+        "slos": [
+          {
+            "id": "availability",
+            "title": "可用性",
+            "target": 0.995,
+            "window": "30d",
+            "sli": 0.999,
+            "sli_unit": "ratio",
+            "formula": "1 - failed / total",
+            "numerator": {
+              "name": "failed_requests",
+              "value": 1.0,
+              "query": "sum(increase(aiops_requests_failed_total[30d]))"
+            },
+            "denominator": {
+              "name": "total_requests",
+              "value": 1000.0,
+              "query": "sum(increase(aiops_requests_total[30d]))"
+            },
+            "error_budget": {
+              "total": 0.0050000000000000044,
+              "consumed": 0.0010000000000000009,
+              "remaining": 0.0040000000000000036,
+              "remaining_ratio": 0.8
+            },
+            "burn": {
+              "5m": 0.2,
+              "1h": 0.2,
+              "6h": 0.2,
+              "30d": 0.2
+            },
+            "samples": {
+              "total": 1000.0
+            },
+            "confidence": "ok",
+            "slo_met": true,
+            "status": "ok",
+            "reason": null,
+            "queries": {
+              "5m": "1 - sum(increase(aiops_requests_failed_total[5m])) / sum(increase(aiops_requests_total[5m]))",
+              "1h": "1 - sum(increase(aiops_requests_failed_total[1h])) / sum(increase(aiops_requests_total[1h]))",
+              "6h": "1 - sum(increase(aiops_requests_failed_total[6h])) / sum(increase(aiops_requests_total[6h]))",
+              "30d": "1 - sum(increase(aiops_requests_failed_total[30d])) / sum(increase(aiops_requests_total[30d]))"
+            }
+          },
+          {
+            "id": "latency_ttft",
+            "title": "首 token 延迟",
+            "target": 0.95,
+            "threshold_seconds": 3.0,
+            "window": "30d",
+            "sli": null,
+            "sli_unit": "ratio",
+            "formula": "share of TTFT observations <= 3.0s",
+            "numerator": {
+              "name": "ttft_within_3s",
+              "value": null,
+              "query": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d]))"
+            },
+            "denominator": {
+              "name": "ttft_count",
+              "value": 1000.0,
+              "query": "sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            },
+            "error_budget": {
+              "total": 0.050000000000000044,
+              "consumed": null,
+              "remaining": null,
+              "remaining_ratio": null
+            },
+            "burn": {
+              "5m": null,
+              "1h": null,
+              "6h": null,
+              "30d": null
+            },
+            "samples": {
+              "total": 1000.0
+            },
+            "confidence": "ok",
+            "slo_met": null,
+            "status": "unsupported",
+            "reason": "latency_bucket_missing",
+            "queries": {
+              "5m": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[5m])) / sum(increase(aiops_ttft_slo_seconds_count[5m]))",
+              "1h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[1h])) / sum(increase(aiops_ttft_slo_seconds_count[1h]))",
+              "6h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[6h])) / sum(increase(aiops_ttft_slo_seconds_count[6h]))",
+              "30d": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d])) / sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            }
+          }
+        ],
+        "diagnostics": {
+          "http_5xx_ratio": 0.001,
+          "query": "sum(increase(http_server_requests_seconds_count{job=\"opspilot\",status=~\"5..\",uri!~\"/actuator.*\"}[30d])) / sum(increase(http_server_requests_seconds_count{job=\"opspilot\",uri!~\"/actuator.*\"}[30d]))"
+        },
+        "alerts_status": "ok",
+        "alerts": [
+          {
+            "name": "OpsPilotSloFastBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "critical"
+          },
+          {
+            "name": "OpsPilotSloSlowBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "warning"
+          },
+          {
+            "name": "OpsPilotDown",
+            "state": "firing",
+            "active_at": "2026-12-09T04:03:06Z",
+            "value": "0",
+            "severity": "critical"
+          }
+        ],
+        "links": {
+          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "runbook": "docs/ops/slo-dashboard.md"
+        }
+      },
+      "checks": [
+        {
+          "id": "http_200",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "id": "json_body",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "schema",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "id": "scope",
+          "ok": true,
+          "detail": "deployment/None"
+        },
+        {
+          "id": "two_slos",
+          "ok": true,
+          "detail": "['availability', 'latency_ttft']"
+        },
+        {
+          "id": "coverage_window_7d",
+          "ok": true,
+          "detail": "7d"
+        },
+        {
+          "id": "slo_window_30d",
+          "ok": true,
+          "detail": "['30d', '30d']"
+        },
+        {
+          "id": "alerts_three",
+          "ok": true,
+          "detail": "3"
+        },
+        {
+          "id": "no_nan_infinity",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "top_partial",
+          "ok": true,
+          "detail": "partial"
+        },
+        {
+          "id": "lat_unsupported",
+          "ok": true,
+          "detail": "unsupported/None"
+        },
+        {
+          "id": "lat_reason",
+          "ok": true,
+          "detail": "latency_bucket_missing"
+        },
+        {
+          "id": "lat_met_null",
+          "ok": true,
+          "detail": "None"
+        },
+        {
+          "id": "avail_still_judged",
+          "ok": true,
+          "detail": "True"
+        }
+      ],
+      "ok": true
+    },
+    {
+      "name": "alerts_unavailable",
+      "label": "criterion-control",
+      "source": "fake prometheus",
+      "http_status": 200,
+      "document": {
+        "schema": 1,
+        "scope": "deployment",
+        "tenant": null,
+        "window": {
+          "start": "2026-11-09T10:51:17.387Z",
+          "end": "2026-12-09T10:51:17.387Z",
+          "duration": "30d",
+          "timezone": "UTC"
+        },
+        "evaluated_at": "2026-12-09T10:51:17.387Z",
+        "source": {
+          "kind": "prometheus",
+          "url": "http://127.0.0.1:59573",
+          "job": "opspilot",
+          "query_count": 14,
+          "query_latency_ms": 74
+        },
+        "status": "ok",
+        "reasons": [
+          "alerts_unavailable"
+        ],
+        "coverage": {
+          "window": "7d",
+          "scrape_ratio": 1.0,
+          "up_samples": 6048,
+          "total_samples": 6048,
+          "last_scrape_at": "2026-12-09T10:51:02.451Z",
+          "gate": 0.995,
+          "passed": true,
+          "queries": {
+            "up": "sum(sum_over_time(up{job=\"opspilot\"}[7d]))",
+            "total": "sum(count_over_time(up{job=\"opspilot\"}[7d]))",
+            "last_scrape": "max(timestamp(up{job=\"opspilot\"}))"
+          }
+        },
+        "slos": [
+          {
+            "id": "availability",
+            "title": "可用性",
+            "target": 0.995,
+            "window": "30d",
+            "sli": 0.999,
+            "sli_unit": "ratio",
+            "formula": "1 - failed / total",
+            "numerator": {
+              "name": "failed_requests",
+              "value": 1.0,
+              "query": "sum(increase(aiops_requests_failed_total[30d]))"
+            },
+            "denominator": {
+              "name": "total_requests",
+              "value": 1000.0,
+              "query": "sum(increase(aiops_requests_total[30d]))"
+            },
+            "error_budget": {
+              "total": 0.0050000000000000044,
+              "consumed": 0.0010000000000000009,
+              "remaining": 0.0040000000000000036,
+              "remaining_ratio": 0.8
+            },
+            "burn": {
+              "5m": 0.2,
+              "1h": 0.2,
+              "6h": 0.2,
+              "30d": 0.2
+            },
+            "samples": {
+              "total": 1000.0
+            },
+            "confidence": "ok",
+            "slo_met": true,
+            "status": "ok",
+            "reason": null,
+            "queries": {
+              "5m": "1 - sum(increase(aiops_requests_failed_total[5m])) / sum(increase(aiops_requests_total[5m]))",
+              "1h": "1 - sum(increase(aiops_requests_failed_total[1h])) / sum(increase(aiops_requests_total[1h]))",
+              "6h": "1 - sum(increase(aiops_requests_failed_total[6h])) / sum(increase(aiops_requests_total[6h]))",
+              "30d": "1 - sum(increase(aiops_requests_failed_total[30d])) / sum(increase(aiops_requests_total[30d]))"
+            }
+          },
+          {
+            "id": "latency_ttft",
+            "title": "首 token 延迟",
+            "target": 0.95,
+            "threshold_seconds": 3.0,
+            "window": "30d",
+            "sli": 0.98,
+            "sli_unit": "ratio",
+            "formula": "share of TTFT observations <= 3.0s",
+            "numerator": {
+              "name": "ttft_within_3s",
+              "value": 980.0,
+              "query": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d]))"
+            },
+            "denominator": {
+              "name": "ttft_count",
+              "value": 1000.0,
+              "query": "sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            },
+            "error_budget": {
+              "total": 0.050000000000000044,
+              "consumed": 0.020000000000000018,
+              "remaining": 0.030000000000000027,
+              "remaining_ratio": 0.6
+            },
+            "burn": {
+              "5m": 0.4,
+              "1h": 0.4,
+              "6h": 0.4,
+              "30d": 0.4
+            },
+            "samples": {
+              "total": 1000.0
+            },
+            "confidence": "ok",
+            "slo_met": true,
+            "status": "ok",
+            "reason": null,
+            "queries": {
+              "5m": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[5m])) / sum(increase(aiops_ttft_slo_seconds_count[5m]))",
+              "1h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[1h])) / sum(increase(aiops_ttft_slo_seconds_count[1h]))",
+              "6h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[6h])) / sum(increase(aiops_ttft_slo_seconds_count[6h]))",
+              "30d": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d])) / sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            }
+          }
+        ],
+        "diagnostics": {
+          "http_5xx_ratio": 0.001,
+          "query": "sum(increase(http_server_requests_seconds_count{job=\"opspilot\",status=~\"5..\",uri!~\"/actuator.*\"}[30d])) / sum(increase(http_server_requests_seconds_count{job=\"opspilot\",uri!~\"/actuator.*\"}[30d]))"
+        },
+        "alerts_status": "unavailable",
+        "alerts": [
+          {
+            "name": "OpsPilotSloFastBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "critical"
+          },
+          {
+            "name": "OpsPilotSloSlowBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "warning"
+          },
+          {
+            "name": "OpsPilotDown",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "critical"
+          }
+        ],
+        "links": {
+          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "runbook": "docs/ops/slo-dashboard.md"
+        }
+      },
+      "checks": [
+        {
+          "id": "http_200",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "id": "json_body",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "schema",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "id": "scope",
+          "ok": true,
+          "detail": "deployment/None"
+        },
+        {
+          "id": "two_slos",
+          "ok": true,
+          "detail": "['availability', 'latency_ttft']"
+        },
+        {
+          "id": "coverage_window_7d",
+          "ok": true,
+          "detail": "7d"
+        },
+        {
+          "id": "slo_window_30d",
+          "ok": true,
+          "detail": "['30d', '30d']"
+        },
+        {
+          "id": "alerts_three",
+          "ok": true,
+          "detail": "3"
+        },
+        {
+          "id": "no_nan_infinity",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "status_ok",
+          "ok": true,
+          "detail": "ok"
+        },
+        {
+          "id": "alerts_status_unavailable",
+          "ok": true,
+          "detail": "unavailable"
+        },
+        {
+          "id": "alerts_inactive_placeholder",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "slo_body_unchanged",
+          "ok": true,
+          "detail": "True/True"
+        },
+        {
+          "id": "reason_alerts",
+          "ok": true,
+          "detail": "['alerts_unavailable']"
+        }
+      ],
+      "ok": true
+    },
+    {
+      "name": "unavailable",
+      "label": "criterion-control",
+      "source": "closed port",
+      "http_status": 200,
+      "document": {
+        "schema": 1,
+        "scope": "deployment",
+        "tenant": null,
+        "window": {
+          "start": "2026-11-09T10:51:18.080Z",
+          "end": "2026-12-09T10:51:18.080Z",
+          "duration": "30d",
+          "timezone": "UTC"
+        },
+        "evaluated_at": "2026-12-09T10:51:18.080Z",
+        "source": {
+          "kind": "prometheus",
+          "url": "http://127.0.0.1:59573",
+          "job": "opspilot",
+          "query_count": 1,
+          "query_latency_ms": 4
+        },
+        "status": "unavailable",
+        "reasons": [
+          "prometheus_unreachable"
+        ],
+        "coverage": {
+          "window": "7d",
+          "scrape_ratio": null,
+          "up_samples": null,
+          "total_samples": null,
+          "last_scrape_at": null,
+          "gate": 0.995,
+          "passed": null,
+          "queries": {
+            "up": "sum(sum_over_time(up{job=\"opspilot\"}[7d]))",
+            "total": "sum(count_over_time(up{job=\"opspilot\"}[7d]))",
+            "last_scrape": "max(timestamp(up{job=\"opspilot\"}))"
+          }
+        },
+        "slos": [
+          {
+            "id": "availability",
+            "title": "可用性",
+            "target": 0.995,
+            "window": "30d",
+            "sli": null,
+            "sli_unit": "ratio",
+            "formula": "1 - failed / total",
+            "numerator": {
+              "name": "failed_requests",
+              "value": null,
+              "query": "sum(increase(aiops_requests_failed_total[30d]))"
+            },
+            "denominator": {
+              "name": "total_requests",
+              "value": null,
+              "query": "sum(increase(aiops_requests_total[30d]))"
+            },
+            "error_budget": {
+              "total": 0.0050000000000000044,
+              "consumed": null,
+              "remaining": null,
+              "remaining_ratio": null
+            },
+            "burn": {
+              "5m": null,
+              "1h": null,
+              "6h": null,
+              "30d": null
+            },
+            "samples": {
+              "total": null
+            },
+            "confidence": "low",
+            "slo_met": null,
+            "status": "no_data",
+            "reason": "prometheus_unreachable",
+            "queries": {
+              "5m": "1 - sum(increase(aiops_requests_failed_total[5m])) / sum(increase(aiops_requests_total[5m]))",
+              "1h": "1 - sum(increase(aiops_requests_failed_total[1h])) / sum(increase(aiops_requests_total[1h]))",
+              "6h": "1 - sum(increase(aiops_requests_failed_total[6h])) / sum(increase(aiops_requests_total[6h]))",
+              "30d": "1 - sum(increase(aiops_requests_failed_total[30d])) / sum(increase(aiops_requests_total[30d]))"
+            }
+          },
+          {
+            "id": "latency_ttft",
+            "title": "首 token 延迟",
+            "target": 0.95,
+            "threshold_seconds": 3.0,
+            "window": "30d",
+            "sli": null,
+            "sli_unit": "ratio",
+            "formula": "share of TTFT observations <= 3.0s",
+            "numerator": {
+              "name": "ttft_within_3s",
+              "value": null,
+              "query": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d]))"
+            },
+            "denominator": {
+              "name": "ttft_count",
+              "value": null,
+              "query": "sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            },
+            "error_budget": {
+              "total": 0.050000000000000044,
+              "consumed": null,
+              "remaining": null,
+              "remaining_ratio": null
+            },
+            "burn": {
+              "5m": null,
+              "1h": null,
+              "6h": null,
+              "30d": null
+            },
+            "samples": {
+              "total": null
+            },
+            "confidence": "low",
+            "slo_met": null,
+            "status": "no_data",
+            "reason": "prometheus_unreachable",
+            "queries": {
+              "5m": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[5m])) / sum(increase(aiops_ttft_slo_seconds_count[5m]))",
+              "1h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[1h])) / sum(increase(aiops_ttft_slo_seconds_count[1h]))",
+              "6h": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[6h])) / sum(increase(aiops_ttft_slo_seconds_count[6h]))",
+              "30d": "sum(increase(aiops_ttft_slo_seconds_bucket{le=\"3.0\"}[30d])) / sum(increase(aiops_ttft_slo_seconds_count[30d]))"
+            }
+          }
+        ],
+        "diagnostics": {
+          "http_5xx_ratio": null,
+          "query": "sum(increase(http_server_requests_seconds_count{job=\"opspilot\",status=~\"5..\",uri!~\"/actuator.*\"}[30d])) / sum(increase(http_server_requests_seconds_count{job=\"opspilot\",uri!~\"/actuator.*\"}[30d]))"
+        },
+        "alerts_status": "unavailable",
+        "alerts": [
+          {
+            "name": "OpsPilotSloFastBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "critical"
+          },
+          {
+            "name": "OpsPilotSloSlowBurn",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "warning"
+          },
+          {
+            "name": "OpsPilotDown",
+            "state": "inactive",
+            "active_at": null,
+            "value": null,
+            "severity": "critical"
+          }
+        ],
+        "links": {
+          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "runbook": "docs/ops/slo-dashboard.md"
+        }
+      },
+      "checks": [
+        {
+          "id": "http_200",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "id": "json_body",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "schema",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "id": "scope",
+          "ok": true,
+          "detail": "deployment/None"
+        },
+        {
+          "id": "two_slos",
+          "ok": true,
+          "detail": "['availability', 'latency_ttft']"
+        },
+        {
+          "id": "coverage_window_7d",
+          "ok": true,
+          "detail": "7d"
+        },
+        {
+          "id": "slo_window_30d",
+          "ok": true,
+          "detail": "['30d', '30d']"
+        },
+        {
+          "id": "alerts_three",
+          "ok": true,
+          "detail": "3"
+        },
+        {
+          "id": "no_nan_infinity",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "status_unavailable",
+          "ok": true,
+          "detail": "unavailable"
+        },
+        {
+          "id": "sli_null",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "met_null",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "id": "alerts_unavailable",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "ok": true
+    }
+  ],
+  "assertions": [
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "prometheus_ready",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "no_token_401",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "prometheus_queried_by_gateway",
+      "ok": true,
+      "detail": "delta=14.0"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "http_200",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "json_body",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "schema",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "scope_deployment",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "tenant_null",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "status_enum",
+      "ok": true,
+      "detail": "partial"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "two_slos",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "coverage_window_7d",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "slo_window_30d",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "alerts_three",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "no_nan_infinity",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "coverage_failed_nulls_both",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "live_not_unavailable",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "availability.sli_recompute",
+      "ok": true,
+      "detail": "api=1.0 prom=1.0"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "availability.numerator_recompute",
+      "ok": true,
+      "detail": "api=0.0 prom=0.0"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "availability.denominator_recompute",
+      "ok": true,
+      "detail": "api=122.00089143491795 prom=122.00089143491795"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "availability.burn_5m_recompute",
+      "ok": true,
+      "detail": "api=None prom=None"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "availability.burn_1h_recompute",
+      "ok": true,
+      "detail": "api=None prom=None"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "availability.burn_6h_recompute",
+      "ok": true,
+      "detail": "api=None prom=None"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "latency_ttft.sli_recompute",
+      "ok": true,
+      "detail": "api=None prom=None"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "latency_ttft.numerator_recompute",
+      "ok": true,
+      "detail": "api=0.0 prom=0.0"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "latency_ttft.denominator_recompute",
+      "ok": true,
+      "detail": "api=0.0 prom=0.0"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "latency_ttft.burn_5m_recompute",
+      "ok": true,
+      "detail": "api=None prom=None"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "latency_ttft.burn_1h_recompute",
+      "ok": true,
+      "detail": "api=None prom=None"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "latency_ttft.burn_6h_recompute",
+      "ok": true,
+      "detail": "api=None prom=None"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "coverage.recompute",
+      "ok": true,
+      "detail": "api=0.5154538441758807 prom=0.5154538441758807"
+    },
+    {
+      "segment": "live",
+      "case": "live",
+      "id": "no_secret_leak",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "http_200",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "json_body",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "schema",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "scope",
+      "ok": true,
+      "detail": "deployment/None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "two_slos",
+      "ok": true,
+      "detail": "['availability', 'latency_ttft']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "coverage_window_7d",
+      "ok": true,
+      "detail": "7d"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "slo_window_30d",
+      "ok": true,
+      "detail": "['30d', '30d']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "alerts_three",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "no_nan_infinity",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "status_ok",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "coverage_passed",
+      "ok": true,
+      "detail": "True"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "avail_sli_0_999",
+      "ok": true,
+      "detail": "0.999"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "lat_sli_0_98",
+      "ok": true,
+      "detail": "0.98"
+    },
+    {
+      "segment": "scenarios",
+      "case": "ok",
+      "id": "both_met",
+      "ok": true,
+      "detail": "True/True"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "http_200",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "json_body",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "schema",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "scope",
+      "ok": true,
+      "detail": "deployment/None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "two_slos",
+      "ok": true,
+      "detail": "['availability', 'latency_ttft']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "coverage_window_7d",
+      "ok": true,
+      "detail": "7d"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "slo_window_30d",
+      "ok": true,
+      "detail": "['30d', '30d']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "alerts_three",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "no_nan_infinity",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "status_partial",
+      "ok": true,
+      "detail": "partial"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "coverage_below_gate",
+      "ok": true,
+      "detail": "False"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "avail_sli_still_visible",
+      "ok": true,
+      "detail": "1.0"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "both_met_null",
+      "ok": true,
+      "detail": "None/None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "partial",
+      "id": "reason_coverage",
+      "ok": true,
+      "detail": "['coverage_below_gate']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "http_200",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "json_body",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "schema",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "scope",
+      "ok": true,
+      "detail": "deployment/None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "two_slos",
+      "ok": true,
+      "detail": "['availability', 'latency_ttft']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "coverage_window_7d",
+      "ok": true,
+      "detail": "7d"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "slo_window_30d",
+      "ok": true,
+      "detail": "['30d', '30d']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "alerts_three",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "no_nan_infinity",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "status_no_data",
+      "ok": true,
+      "detail": "no_data"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "coverage_unknown",
+      "ok": true,
+      "detail": "None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "sli_null",
+      "ok": true,
+      "detail": "None/None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "no_data",
+      "id": "met_null",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "http_200",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "json_body",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "schema",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "scope",
+      "ok": true,
+      "detail": "deployment/None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "two_slos",
+      "ok": true,
+      "detail": "['availability', 'latency_ttft']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "coverage_window_7d",
+      "ok": true,
+      "detail": "7d"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "slo_window_30d",
+      "ok": true,
+      "detail": "['30d', '30d']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "alerts_three",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "no_nan_infinity",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "top_partial",
+      "ok": true,
+      "detail": "partial"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "lat_unsupported",
+      "ok": true,
+      "detail": "unsupported/None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "lat_reason",
+      "ok": true,
+      "detail": "latency_bucket_missing"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "lat_met_null",
+      "ok": true,
+      "detail": "None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "latency_unsupported",
+      "id": "avail_still_judged",
+      "ok": true,
+      "detail": "True"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "http_200",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "json_body",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "schema",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "scope",
+      "ok": true,
+      "detail": "deployment/None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "two_slos",
+      "ok": true,
+      "detail": "['availability', 'latency_ttft']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "coverage_window_7d",
+      "ok": true,
+      "detail": "7d"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "slo_window_30d",
+      "ok": true,
+      "detail": "['30d', '30d']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "alerts_three",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "no_nan_infinity",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "status_ok",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "alerts_status_unavailable",
+      "ok": true,
+      "detail": "unavailable"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "alerts_inactive_placeholder",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "slo_body_unchanged",
+      "ok": true,
+      "detail": "True/True"
+    },
+    {
+      "segment": "scenarios",
+      "case": "alerts_unavailable",
+      "id": "reason_alerts",
+      "ok": true,
+      "detail": "['alerts_unavailable']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "http_200",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "json_body",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "schema",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "scope",
+      "ok": true,
+      "detail": "deployment/None"
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "two_slos",
+      "ok": true,
+      "detail": "['availability', 'latency_ttft']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "coverage_window_7d",
+      "ok": true,
+      "detail": "7d"
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "slo_window_30d",
+      "ok": true,
+      "detail": "['30d', '30d']"
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "alerts_three",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "no_nan_infinity",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "status_unavailable",
+      "ok": true,
+      "detail": "unavailable"
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "sli_null",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "met_null",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "segment": "scenarios",
+      "case": "unavailable",
+      "id": "alerts_unavailable",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "result": "PASS",
+  "notes": [
+    "live 段是真实读数；scenario 段是判据级控制（fake Prometheus），不是生产数据。",
+    "不得把 fake 场景的绿色当作 live 绿色。",
+    "数字为 null 表示缺失，不以 0 填充；partial/no_data/unavailable 不给绿色 slo_met。"
+  ]
+}
