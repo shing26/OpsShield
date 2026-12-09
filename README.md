@@ -14,8 +14,8 @@
   <a href="https://openjdk.org/"><img src="https://img.shields.io/badge/Java-21-ED8B00?style=flat&amp;logo=openjdk&amp;logoColor=white" alt="Java 21"></a>
   <a href="https://spring.io/projects/spring-boot"><img src="https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F?style=flat&amp;logo=springboot&amp;logoColor=white" alt="Spring Boot 4.2.0"></a>
   <br>
-<a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Java_Tests-747_Passed-4CAF50?style=flat&amp;logo=openjdk&amp;logoColor=white" alt="Java Tests: 747 passed"></a>
-  <a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Probes-678_Passed-3776AB?style=flat&amp;logo=python&amp;logoColor=white" alt="Python: 678 test 函数声明"></a>
+<a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Java_Tests-770_Passed-4CAF50?style=flat&amp;logo=openjdk&amp;logoColor=white" alt="Java Tests: 770 passed"></a>
+  <a href="#-测试体系与安全回归测试"><img src="https://img.shields.io/badge/Probes-697_Passed-3776AB?style=flat&amp;logo=python&amp;logoColor=white" alt="Python: 697 test 函数声明"></a>
   <a href="docs/benchmark.md"><img src="https://img.shields.io/badge/Benchmark-Regression_Gated-4CAF50?style=flat&amp;logo=githubactions&amp;logoColor=white" alt="Benchmark: regression gated"></a>
   <a href="https://prometheus.io/"><img src="https://img.shields.io/badge/Metrics-Micrometer_%7C_Prometheus-498BA3?style=flat&amp;logo=prometheus&amp;logoColor=white" alt="Metrics: Micrometer and Prometheus"></a>
   <a href="#-系统架构与流量管道"><img src="https://img.shields.io/badge/Action_Contract-read--only-0EA5E9?style=flat" alt="Action contract: read-only"></a>
@@ -71,7 +71,7 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 
 ### 界面一览
 
-<p align="center"><sub>同一份页面、两个页签：<b>排障台</b>是事故单工作区——左栏本租户事故单列表，中栏诊断与证据，右栏本单事实与能力边界；<b>维护者面板</b>是只读审计视角——排障成果流、告警入口、运行状态与降级状态机、到达率、审计事件流。页头常显运行态条（L0/L1/L2 与依据、最近变更、手动锁定、依赖），案例库以浮层打开。点击图片查看原图。</sub></p>
+<p align="center"><sub>同一份页面、三个页签：<b>排障台</b>是事故单工作区——左栏本租户事故单列表，中栏诊断与证据，右栏本单事实与能力边界；<b>维护者面板</b>是只读审计视角——排障成果流、告警入口、运行状态与降级状态机、到达率、审计事件流；<b>SLO</b> 是部署级只读看板——可用性 / 首 token 延迟、错误预算、多窗口燃烧率、7d 抓取覆盖门禁与既有告警状态（仅平台身份）。页头常显运行态条（L0/L1/L2 与依据、最近变更、手动锁定、依赖），案例库以浮层打开。点击图片查看原图。</sub></p>
 
 <table>
   <tr>
@@ -375,13 +375,14 @@ OpsShield 把"系统活着"做成了结构化的入口矩阵（默认端口 `808
 
 | 访问入口 | 协议 / 方式 | 功能描述 |
 | --- | --- | --- |
-| **SRE 统一工作台** | `GET /` | 一份页面、两个页签。默认**排障台 = 事故单工作区**：左栏服务端事故单列表（我的 / 进行中 / 已结单 / 全部 + 按标题 / 服务 / 错误码搜索 + 新建 + 加载更多），中栏 SSE 诊断、结论卡与只读命令清单（引用可点开右侧「引用正文」抽屉），右栏本单事实与能力边界；新建事故单一次填单一个幂等键。页头常显运行态条（L0/L1/L2 + 依据 / 最近变更 / 手动锁定 / 依赖），另有案例库与默认折叠的维护工具入口。**维护者面板**（页签，仅平台身份）：成果流、告警入口、运行态 / 降级、到达率、审计事件流（[ADR-0021](docs/adr/0021-unified-workbench-single-shell.md)） |
+| **SRE 统一工作台** | `GET /` | 一份页面、三个页签。默认**排障台 = 事故单工作区**：左栏服务端事故单列表（我的 / 进行中 / 已结单 / 全部 + 按标题 / 服务 / 错误码搜索 + 新建 + 加载更多），中栏 SSE 诊断、结论卡与只读命令清单（引用可点开右侧「引用正文」抽屉），右栏本单事实与能力边界；新建事故单一次填单一个幂等键。页头常显运行态条（L0/L1/L2 + 依据 / 最近变更 / 手动锁定 / 依赖），另有案例库与默认折叠的维护工具入口。**维护者面板**（页签，仅平台身份）：成果流、告警入口、运行态 / 降级、到达率、审计事件流（[ADR-0021](docs/adr/0021-unified-workbench-single-shell.md)）。**SLO**（页签，仅平台身份）：可用性 / 首 token 延迟两条 SLI/SLO、错误预算、5m/1h/6h/30d 燃烧率、7d 抓取覆盖门禁与既有告警状态只读联动（[ADR-0055](docs/adr/0055-slo-dashboard-readonly-prometheus.md)） |
 | **排障台旧地址** | `GET /troubleshoot.html` | 薄壳跳转到 `/`——旧链接、书签与文档里的地址继续可用，页面本体只有一份（[ADR-0021](docs/adr/0021-unified-workbench-single-shell.md)、[ADR-0020](docs/adr/0020-troubleshoot-console-operator-surface.md)） |
 | **Prometheus 抓取面** | `GET /actuator/prometheus` | 导出 `aiops_*` 监控度量矩阵（不带凭证，由抓取侧网络策略兜住） |
 | **OpenAI 兼容接口** | `POST /v1/chat/completions` | JWT 即 API Key；外部运维工具链、Dify、NextChat 或任意标准客户端填 Base URL 即可直连 |
 | **SSE 排障流** | `POST /api/v1/copilot/chat/stream` | `meta/delta/done` 三帧；`done` 帧恒带引用来源与只读命令清单 |
 | **覆盖范围** | `GET /api/v1/copilot/coverage` | 提问前可见的知识库边界：按调用者身份现算的**服务数 / 错误码数 / 语义块数 + 最近重建时间**，外加可点的服务名与错误码清单（点一下填进输入框）。拒答时同源给出"最接近的标识符"，让答不出来读成**边界**而非故障（[ADR-0023](docs/adr/0023-public-surface-terminology.md)） |
 | **管理快照 / 审计流** | `GET /api/v1/admin/state` · `/api/v1/admin/audit/recent` | 维护者面板与运行态详情抽屉的数据源；页头运行态条同源。`role=platform ∧ auth_level≥3` 门禁，非平台身份渲染锁定态 |
+| **SLO 汇总** | `GET /api/v1/admin/slo/summary` | 部署级只读：可用性 `1 - failed/total`（30d）与「≥95% 的 TTFT ≤ 3.0s」两条 SLI、错误预算、5m/1h/6h/30d 燃烧率、7d `up` 覆盖门禁，以及 Prometheus 三条既有告警的当前状态。只读消费环回 Prometheus；缺失一律 `null`（不填 0、不沿用旧读数），断流仍返回 200 + `status=unavailable`。`role=platform ∧ auth_level≥3`（[ADR-0055](docs/adr/0055-slo-dashboard-readonly-prometheus.md)） |
 | **事故单记录** | `GET/POST /api/v1/copilot/incidents` · `/assignees` · `GET/PATCH /{id}` · `POST /{id}/transfer` · `GET /{id}/assignments` · `GET/POST /{id}/comments` · `?mine=true&status=` | 服务端持久化（ADR-0032，Flyway V5）；转交是 append-only 事实、与 `owner` 同事务，`PATCH owner` 走同一路径（ADR-0033，V6）；评论也是 append-only（ADR-0034，V7），`GET /{id}/comments?since=<commentId>` 按水位增量读，服务端解析正文里的 `@`；`?mine=true` 在服务端按调用者筛选；`due_at` / SLA 状态由配置派生，60s 扫描幂等跃迁；登录锁 429 响应带 `Retry-After` |
 | **引用正文** | `GET /api/v1/copilot/evidence?chunk_id=` | 按身份读取单条引用全文（含归档），三种 404 同形防枚举；成功读取落 `evidence_read` 审计 |
 | **反馈** | `POST /api/v1/copilot/feedback` | `verdict=up/down`；结单弹窗「将本轮结论标记为有效（feedback=up）」，覆盖缺口上报 `down`；对比模式按列取身份 |
@@ -410,9 +411,9 @@ OpsShield 把"系统活着"做成了结构化的入口矩阵（默认端口 `808
 
 防线不只靠单测——关键判据全部经"改坏必红、复原必绿"的安全回归测试，文档数字由门闩每次现算比对产物：
 
-* **Java 747 单测**（`mvn test` 实跑全绿）：并发合并、状态机无损跃迁、AST 词法解析、双出口指标一致性、覆盖范围聚合、内存存储后端与身份过滤的跨后端对照、文档生命周期/归档硬排除、时效降权（因子带/有界降权/rerank 与 RRF 各乘一次/快路径不丢精确命中）、事故单租户隔离与分配权限、转交原子性与 append-only 历史、服务端「我的」筛选、SLA 派生与扫描跃迁幂等、事故单历史键集分页与游标筛选绑定、告警历史键集分页（微秒游标/跨租户同名 alertId/快照边界）、评论追加语义与并发不丢话、200 条上限的行锁并发判据、服务端 @ 解析与租户边界、通知与事故单变更同事务/回滚零通知/去重冲突/收件人与已读幂等、标题不回退 query、外发 outbox 同事务入队/并发 clientId 不重复入队/多通道路由/200·5xx·429·4xx/超时/重启续投/载荷与 HMAC/管理面租户隔离、未过期/已过期/未标注判定边界与旧缓存快照回放、有界排障运行账本的预算/终态/租户隔离/超时回收/并发追加行锁/进程异常退出收口/子进程环境最小化；
-* **Python 678 条 test 函数**（`pytest offline/tests/`；参数化展开后执行例数更多）：含 `action_contract_probe.py` 的 **AC-1..AC-9 九组形式化不变式**——帧形状 / 逐字性 / 契约⊆引用闭包 / 段名闸 / 红线绊线 / 回放一致性 / 租户围栏 / 指标单调 / 反假绿覆盖；以及 `preset_probe.py` 的 **P-1..P-3 三组**——左栏预设与页面同源、预设形状（不锁产额）、覆盖范围与语料逐项相等；通知面板的铃铛/角标/30s 轮询/聚焦刷新/既有存储键不变、引用卡与复制详情的 vN/archived 渲染及缺失「未知」文案由 `test_console_contract.py` 静态钉住；文档生命周期的缺省/非法值、版本门闩与 golden 归档门闩由 `test_doc_lifecycle.py` 钉住；有界编排器的预置 JWT、步骤枚举、失败收口与回放一致性由 `test_agent_upstream_demo.py` 钉住；
-* **Playwright E2E 12 条**（`pytest e2e`，真 fat jar + memory/mock + 全新 H2）：登录/会话、排障 SSE + 引用版本身份、事故单协作闭环、历史分页、告警建单幂等、复盘报告→案例库、有界排障运行/回放、升级接管、运行卡错误态、证据抽屉焦点陷阱与背景隔离、讨论区查看更早、跨标签页换号身份一致；失败留截图/trace/`server.log`，CI 第 12 个 job `e2e` 每次跑（[ADR-0040](docs/adr/0040-browser-e2e.md)）；
+* **Java 770 单测**（`mvn test` 实跑全绿）：并发合并、状态机无损跃迁、AST 词法解析、双出口指标一致性、覆盖范围聚合、内存存储后端与身份过滤的跨后端对照、文档生命周期/归档硬排除、时效降权（因子带/有界降权/rerank 与 RRF 各乘一次/快路径不丢精确命中）、事故单租户隔离与分配权限、转交原子性与 append-only 历史、服务端「我的」筛选、SLA 派生与扫描跃迁幂等、事故单历史键集分页与游标筛选绑定、告警历史键集分页（微秒游标/跨租户同名 alertId/快照边界）、评论追加语义与并发不丢话、200 条上限的行锁并发判据、服务端 @ 解析与租户边界、通知与事故单变更同事务/回滚零通知/去重冲突/收件人与已读幂等、标题不回退 query、外发 outbox 同事务入队/并发 clientId 不重复入队/多通道路由/200·5xx·429·4xx/超时/重启续投/载荷与 HMAC/管理面租户隔离、未过期/已过期/未标注判定边界与旧缓存快照回放、有界排障运行账本的预算/终态/租户隔离/超时回收/并发追加行锁/进程异常退出收口/子进程环境最小化；
+* **Python 697 条 test 函数**（`pytest offline/tests/`；参数化展开后执行例数更多）：含 `action_contract_probe.py` 的 **AC-1..AC-9 九组形式化不变式**——帧形状 / 逐字性 / 契约⊆引用闭包 / 段名闸 / 红线绊线 / 回放一致性 / 租户围栏 / 指标单调 / 反假绿覆盖；以及 `preset_probe.py` 的 **P-1..P-3 三组**——左栏预设与页面同源、预设形状（不锁产额）、覆盖范围与语料逐项相等；通知面板的铃铛/角标/30s 轮询/聚焦刷新/既有存储键不变、引用卡与复制详情的 vN/archived 渲染及缺失「未知」文案由 `test_console_contract.py` 静态钉住；文档生命周期的缺省/非法值、版本门闩与 golden 归档门闩由 `test_doc_lifecycle.py` 钉住；有界编排器的预置 JWT、步骤枚举、失败收口与回放一致性由 `test_agent_upstream_demo.py` 钉住；
+* **Playwright E2E 18 条**（`pytest e2e`，真 fat jar + memory/mock + 全新 H2）：登录/会话、排障 SSE + 引用版本身份、事故单协作闭环、历史分页、告警建单幂等、复盘报告→案例库、有界排障运行/回放、升级接管、运行卡错误态、证据抽屉焦点陷阱与背景隔离、讨论区查看更早、跨标签页换号身份一致；失败留截图/trace/`server.log`，CI 第 12 个 job `e2e` 每次跑（[ADR-0040](docs/adr/0040-browser-e2e.md)）；
 * **安全回归测试**：契约探针 5 路（段名闸恒真、逐字恒真、红线恒空、闭包前置 None、AC-7 租户恒真——每条都有"改坏后 N failed / 复原后全绿"的实测记录）；文档门闩另有 A/B/C 三路（改文档数字、改产物、改写措辞，各须红）；
 * **CI 全部 job**（java / static-gate / panel-contract / provenance / python / shell / security / sbom / smoke / benchmark / redteam / e2e）零 key 零中间件可跑；`doc_numbers` 门闩现算比对 **34 条文档数字 / 53 处引用**，数字与产物分叉即 CI 红；评测报告与语料的同代性用内容摘要钉死（`provenance`，不用 checkout 会刷平的 mtime）；对外面用词由 `check_public_copy` 钉住（内部 canonical 词不得漏到本 README 与页面文案，词表从 `docs/CONTEXT.md` 现取）。
 
@@ -447,7 +448,7 @@ $PY load/l1_latency.py       # L1 回放延迟（热点命中口径）→ load/r
 
 ## 📐 架构决策记录
 
-系统的演进过程严格遵从 ADR 机制，每篇含否决项与后果。关键决策索引如下（完整 **54 篇**见 [docs/adr/](docs/adr/)）：
+系统的演进过程严格遵从 ADR 机制，每篇含否决项与后果。关键决策索引如下（完整 **55 篇**见 [docs/adr/](docs/adr/)）：
 
 | # | 决策 | 一句话理由 |
 | --- | --- | --- |
@@ -498,7 +499,7 @@ $PY load/l1_latency.py       # L1 回放延迟（热点命中口径）→ load/r
 | 日常运维、脚本索引、**债务触发线** | [OPS.md](OPS.md)（脚本按"服务生命周期 / 门禁检查 / 故障注入与演示"分组索引） |
 | 领域词汇 | [docs/CONTEXT.md](docs/CONTEXT.md) |
 | 目录地图 / 逐包职责 / 维护者向内容 | [docs/repo-map.md](docs/repo-map.md) |
-| 架构决策与否决理由 | [docs/adr/](docs/adr/)（54 篇，每篇含否决项与后果） |
+| 架构决策与否决理由 | [docs/adr/](docs/adr/)（55 篇，每篇含否决项与后果） |
 
 ---
 
