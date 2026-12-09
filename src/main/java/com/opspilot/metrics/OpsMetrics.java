@@ -55,6 +55,11 @@ public class OpsMetrics {
 
     // G1-W1.4：SLO 直接信号。timer 记分布（分位/直方图），counter 记"发生了多少次"。
     private final Timer ttft;
+    // ADR-0055：延迟 SLO 的**独立**直方图，只带精确 3.0s 的 SLO 桶。
+    // 为什么不能把 3.0s 桶加到旧 aiops.ttft.seconds 上：旧 Timer 的 30d increase 分母会含
+    // 加桶前的观测，而新桶从 0 开始，分子分母不同源会让 SLI 系统性偏低。独立 Timer 让两者
+    // 从部署时刻起同源；旧 Timer 的桶集与 P50/P95/P99 完全不动。
+    private final Timer ttftSlo;
     private final Counter requestsAborted;
     private final Counter admissionRejected;
     private final Counter cacheWriteFailures;
@@ -86,6 +91,12 @@ public class OpsMetrics {
                 .description("首 token 延迟（SSE 首个 delta 相对请求开始）")
                 .publishPercentiles(0.5, 0.95, 0.99)
                 .publishPercentileHistogram()
+                .register(registry);
+        // SLO 桶只给 3.0s：目标线是「≥95% 的 TTFT ≤ 3.0s」，桶边界必须与承诺逐字一致；
+        // 默认桶最近的是 2.863s / 3.221s，用它们近似等于偷偷改承诺线。
+        ttftSlo = Timer.builder("aiops.ttft.slo.seconds")
+                .description("首 token 延迟的 SLO 直方图（精确 3.0s 桶，ADR-0055）")
+                .serviceLevelObjectives(Duration.ofSeconds(3))
                 .register(registry);
         requestsAborted = counter(registry, "aiops.requests.aborted",
                 "客户端中途断开（SSE 取消）的请求数");
@@ -179,7 +190,11 @@ public class OpsMetrics {
      * P99 一旦被负数拉低，SLO 就会在真实劣化时保持"健康"。
      */
     public void ttft(long ms) {
-        ttft.record(Duration.ofMillis(Math.max(0, ms)));
+        Duration d = Duration.ofMillis(Math.max(0, ms));
+        ttft.record(d);
+        // 双写：旧 Timer 继续供 P50/P95/P99 与 offline/slo_report.py；新 Timer 只供 SLO 的
+        // 精确 3.0s 桶。两者记同一个值，不改变任何既有语义（ADR-0055）。
+        ttftSlo.record(d);
     }
 
     /**

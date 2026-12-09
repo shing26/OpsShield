@@ -133,5 +133,32 @@ done
 grep -qF "'X-Opshilot-Surface': 'panel'" "$HTML"   || { echo "FAIL: 面板 confirm 缺 X-Opshilot-Surface: panel（审计 via 不可辨来源）"; fail=1; }
 grep -qF '"X-Opshilot-Surface"' src/main/java/com/opspilot/action/ActionOpsController.java   || { echo "FAIL: 后端 confirm 不再读 X-Opshilot-Surface"; fail=1; }
 
-if [ $fail -eq 0 ]; then echo "OK：面板契约十层一致（路径 admin+copilot+auth / 指标双向 / state 键集 / actuator 暴露面 / ev.sub 转义 / SSE 帧 / 请求体字段 / L1 来源标识）"; fi
+# 层 11：SLO 看板（ADR-0055）。后端 JSON 键改名而页面没跟，不会 404——只会整块显示「—」，
+# 与「数据源不可达」在视觉上几乎一样。这里把装配面与消费面逐字对上：
+# ① 端点映射存在；② 顶层/嵌套关键键在 SloView 里以字面量写出；③ 页面确实消费这些字面量。
+SLOVIEW=src/main/java/com/opspilot/slo/SloView.java
+grep -qE '@GetMapping\("/slo/summary"\)' "$CTRL" || {
+  echo "FAIL: AdminController 缺 /slo/summary 映射"; fail=1; }
+for k in status reasons coverage slos evaluated_at alerts_status alerts diagnostics source window; do
+  grep -qF "out.put(\"$k\"" "$SLOVIEW" || {
+    echo "FAIL: SLO 响应顶层键缺失（SloView 装配面）: $k"; fail=1; }
+  grep -qF "$k" "$HTML" || {
+    echo "FAIL: 页面未消费 SLO 顶层键: $k（改名会让看板静默变盲）"; fail=1; }
+done
+for k in slo_met error_budget remaining consumed scrape_ratio up_samples total_samples \
+         last_scrape_at threshold_seconds active_at severity; do
+  grep -qF "put(\"$k\"" "$SLOVIEW" || {
+    echo "FAIL: SLO 嵌套键缺失（SloView 装配面）: $k"; fail=1; }
+  grep -qF "$k" "$HTML" || {
+    echo "FAIL: 页面未消费 SLO 嵌套键: $k"; fail=1; }
+done
+for w in 5m 1h 6h 30d; do
+  grep -qF "'$w'" "$HTML" || { echo "FAIL: 页面缺燃烧率窗口 $w"; fail=1; }
+done
+# 只读边界：页面只能 GET 该端点，不得出现写方法。
+if grep -nE "slo/summary" "$HTML" | grep -qiE "POST|PUT|PATCH|DELETE"; then
+  echo "FAIL: SLO 端点出现写方法（看板必须只读）"; fail=1
+fi
+
+if [ $fail -eq 0 ]; then echo "OK：面板契约十一层一致（路径 admin+copilot+auth / 指标双向 / state 键集 / actuator 暴露面 / ev.sub 转义 / SSE 帧 / 请求体字段 / L1 来源标识 / SLO 键集）"; fi
 exit $fail

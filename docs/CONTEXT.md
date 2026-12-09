@@ -161,6 +161,35 @@ _对外_: 无对外别名。_Avoid_: 熔断级别、降级档位（统一 Level 
 **档位转移（Degrade Transition）**:
 档位发生变化这一**事件**本身，落审计 `ev="degrade_transition"`，带 `from`/`to`/`cause`。为什么不能只靠审计行的 `degrade_level` 字段反推：字段答的是"**这次请求时**是几档"，切换时刻要靠请求密度间接推断，无请求的区间里切换会被整段漏掉。`cause` 是**有限词表**：`inflight`（在途超阈→L1）/ `llm_failure`（连续失败达阈→L2）/ `load_subsided`（负载回落→L0）/ `cooldown_expired`（冷却到期半开→L0）/ `manual` / `manual_clear`。**量具边界**：状态机是**拉模型**（无独立定时器），转移在计数器变化处（enter/exit/llmFailure/llmSuccess/manual*）与 `current()` 被调用时被观察到——负载回落因此不依赖后续请求即可落痕，但"既无请求又无人看 `/state`"的静默期内的切换会与下一次观察合并。_对外_: 无对外别名。_Avoid_: 降级日志（日志是过程，这是可复核的事件序列）
 
+### SLO 域
+
+**服务水平目标（SLO）**:
+一个窗口内对某项可测行为的承诺线，本期有两条：可用性 `99.5% / 30d` 与「≥95% 的 TTFT ≤ 3.0s」。
+它回答「承诺是多少」，不回答「现在是多少」（那是 SLI）。目标线与窗口是承诺的一部分，改它们
+等于改产品承诺，必须另立契约；看板只跟随承诺，不反向定义承诺。_对外_: SLO。_Avoid_: 达标率
+（那是 SLI 读数）、KPI（含义过泛）
+
+**服务水平指标（SLI）**:
+按明确分子/分母在窗口内现算的读数：可用性 `1 - failed / total`，延迟 `bucket{le="3.0"} / count`。
+SLI 只描述「现在是多少」；它是否可判定由覆盖门禁与缺失语义决定，不由数值本身决定。_对外_: SLI。
+_Avoid_: 监控指标（会把计数器与比率混为一谈）、健康分（暗示可以打分）
+
+**错误预算（Error Budget）**:
+`1 - target` 给出的可失败额度。`consumed = 1 - sli`、`remaining = budget - consumed`（可为负，
+表示超支，不截断）、`remaining_ratio = remaining / budget`。它是**比例**不是时长，也不是
+「还能宕机多少分钟」的换算。_对外_: 无对外别名。_Avoid_: 可用性余额（会读成百分比读数）
+
+**燃烧率（Burn Rate）**:
+`consumed / budget`，即按当前错误率消耗预算的倍数；30d 的 burn 就是累计消耗倍数，5m/1h/6h
+用来看趋势。看板只展示数值，快烧/慢烧的判定权在 Prometheus 既有告警规则（`slo.yml`），
+看板不重新判定。_对外_: 无对外别名。_Avoid_: 错误率（那是 consumed 本身，未按预算归一）
+
+**覆盖门禁（Coverage Gate）**:
+用 `up{job="opspilot"}` 在 **7d** 窗口的 `sum(sum_over_time(...)) / sum(count_over_time(...))`
+判断「数据链路现在是否可靠」，门禁 `0.995`。它是**可判定性闸**不是 SLI：不通过时顶层
+`partial`、两条 `slo_met=null`，但 30d SLI 与预算公式不变。与 SLO 的 30d 窗口不同源，不得
+把 7d 覆盖写成 30d。_对外_: 无对外别名。_Avoid_: 数据质量分（它不是评分，是二值判定）
+
 ### 权限域
 
 **auth_level**:

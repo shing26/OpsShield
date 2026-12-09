@@ -228,4 +228,57 @@ class StaticUiContractTest {
         assertTrue(functionBody(src, "login").contains("startLiveRefresh()"),
                 "B8-C AC6：登录/切换身份成功后要启动自动刷新");
     }
+
+    /**
+     * ADR-0055 / O-P1 AC7–AC11：SLO 是第三个页签，五态可判定，锁定态零请求，
+     * 断流丢弃旧读数，且不引入任何新库/CDN。
+     */
+    @Test
+    void sloDashboardHasThirdTabFiveStatesAndNoRequestWhenLocked() throws IOException {
+        String src = html();
+        assertTrue(src.contains("id=\"tab-slo\"") && src.contains("data-view=\"slo\"")
+                        && src.contains("aria-controls=\"v-slo\""),
+                "AC7：SLO 必须是第三个页签，且带 aria-controls");
+        assertTrue(src.contains("id=\"v-slo\"") && src.contains("role=\"tabpanel\""),
+                "AC7：必须有独立的 v-slo 视图容器");
+        assertTrue(src.contains("id=\"slo-statusbar\"") && src.contains("data-slo-state"),
+                "AC8：状态条必须带 data-slo-state，供五态断言");
+
+        // 五态文案必须都在页面上有落点：ok / partial / no_data / unavailable + 请求失败 error。
+        for (String state : new String[]{"ok", "partial", "no_data", "unavailable"}) {
+            assertTrue(src.contains(state),
+                    "AC8：五态缺少可判定分支 " + state);
+        }
+        assertTrue(functionBody(src, "renderSlo").contains("st.state === 'error'"),
+                "AC8：请求失败必须独立于四档数据状态");
+
+        // 锁定态零请求：守卫必须出现在 fetch 之前。
+        String load = functionBody(src, "loadSlo");
+        int guardAt = load.indexOf("if (!S.a.token || S.platform !== true)");
+        int fetchAt = load.indexOf("api('/api/v1/admin/slo/summary')");
+        assertTrue(guardAt >= 0, "AC9：loadSlo 必须先判定身份/平台");
+        assertTrue(fetchAt > guardAt, "AC9：锁定态不得触达 SLO 端点");
+        assertTrue(functionBody(src, "renderSloGate").contains("不会向端点发请求"),
+                "AC9：锁定态文案要说明不发请求，避免把无权限误读成无数据");
+
+        // 断流丢弃旧 data；partial/no_data/unavailable 一律显示 —。
+        assertTrue(load.contains("state: 'error', data: null"),
+                "AC10：读取失败必须丢弃旧 data，不得把上次读数当当前值");
+        String render = functionBody(src, "renderSlo");
+        assertTrue(render.contains("d.status === 'no_data' || d.status === 'unavailable'"),
+                "AC10：no_data/unavailable 必须走盲态，数字显示 —");
+        assertTrue(functionBody(src, "sloCard").contains("blind ? '—'"),
+                "AC10：盲态卡片不得回填数字");
+        assertTrue(functionBody(src, "sloAlerts").contains("d.alerts_status !== 'ok'"),
+                "AC11：告警面不可达时不得把 inactive 当事实");
+
+        assertTrue(src.contains("const SLO_REFRESH_MS = 60000;"),
+                "AC12：刷新间隔必须是 60s");
+        String tick = src.substring(src.indexOf("sloTimer = setInterval"),
+                src.indexOf("}, SLO_REFRESH_MS);"));
+        assertTrue(tick.contains("S.view === 'slo'") && tick.contains("visibilityState === 'visible'"),
+                "AC12：60s 刷新只在 SLO 视图可见时执行");
+        assertFalse(src.contains("<script src") || src.contains("cdn.") || src.contains("unpkg"),
+                "AC12：SLO 看板不得引入新库/CDN");
+    }
 }
