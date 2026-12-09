@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-09T10:51:18Z",
+  "generated_at": "2026-12-09T11:16:06Z",
   "git": {
-    "head": "fd53d6b0f2297cd3676398cfbf66a3e82e3215c2",
-    "status_short": "M README.md\n M docs/CONTEXT.md\n M docs/repo-map.md\n M e2e/conftest.py\n M scripts/check_panel_contract.sh\n?? docs/adr/0055-slo-dashboard-readonly-prometheus.md\n?? docs/ops/slo-dashboard.md\n?? e2e/test_slo_dashboard.py\n?? offline/slo_dashboard_probe.py\n?? offline/tests/test_slo_dashboard_probe.py"
+    "head": "51605b31bd278f50824dbedf9100d895105e823e",
+    "status_short": ""
   },
   "environment": {
     "python": "3.11.9",
@@ -115,7 +115,7 @@
       {
         "id": "availability.denominator_recompute",
         "ok": true,
-        "detail": "api=122.00089143491795 prom=122.00089143491795"
+        "detail": "api=122.00089139583821 prom=122.00089139583821"
       },
       {
         "id": "availability.burn_5m_recompute",
@@ -165,7 +165,7 @@
       {
         "id": "coverage.recompute",
         "ok": true,
-        "detail": "api=0.5154538441758807 prom=0.5154538441758807"
+        "detail": "api=0.512972152940269 prom=0.512972152940269"
       },
       {
         "id": "no_secret_leak",
@@ -179,18 +179,18 @@
       "scope": "deployment",
       "tenant": null,
       "window": {
-        "start": "2026-11-09T10:51:02.591Z",
-        "end": "2026-12-09T10:51:02.591Z",
+        "start": "2026-11-09T11:15:50.567Z",
+        "end": "2026-12-09T11:15:50.567Z",
         "duration": "30d",
         "timezone": "UTC"
       },
-      "evaluated_at": "2026-12-09T10:51:02.591Z",
+      "evaluated_at": "2026-12-09T11:15:50.567Z",
       "source": {
         "kind": "prometheus",
         "url": "http://127.0.0.1:9090",
         "job": "opspilot",
         "query_count": 14,
-        "query_latency_ms": 130
+        "query_latency_ms": 66
       },
       "status": "partial",
       "reasons": [
@@ -199,10 +199,10 @@
       ],
       "coverage": {
         "window": "7d",
-        "scrape_ratio": 0.5154538441758807,
-        "up_samples": 20046,
-        "total_samples": 38890,
-        "last_scrape_at": "2026-12-09T10:50:45.258Z",
+        "scrape_ratio": 0.512972152940269,
+        "up_samples": 19950,
+        "total_samples": 38891,
+        "last_scrape_at": "2026-12-09T11:15:45.131Z",
         "gate": 0.995,
         "passed": false,
         "queries": {
@@ -227,7 +227,7 @@
           },
           "denominator": {
             "name": "total_requests",
-            "value": 122.00089143491795,
+            "value": 122.00089139583821,
             "query": "sum(increase(aiops_requests_total[30d]))"
           },
           "error_budget": {
@@ -243,7 +243,7 @@
             "30d": 0.0
           },
           "samples": {
-            "total": 122.00089143491795
+            "total": 122.00089139583821
           },
           "confidence": "low",
           "slo_met": null,
@@ -303,7 +303,7 @@
         }
       ],
       "diagnostics": {
-        "http_5xx_ratio": 0.005963964105172775,
+        "http_5xx_ratio": 0.005961052488862123,
         "query": "sum(increase(http_server_requests_seconds_count{job=\"opspilot\",status=~\"5..\",uri!~\"/actuator.*\"}[30d])) / sum(increase(http_server_requests_seconds_count{job=\"opspilot\",uri!~\"/actuator.*\"}[30d]))"
       },
       "alerts_status": "ok",
@@ -325,7 +325,7 @@
         {
           "name": "OpsPilotDown",
           "state": "firing",
-          "active_at": "2026-12-09T10:35:36.184226653Z",
+          "active_at": "2026-12-09T11:10:36.184226653Z",
           "value": "0e+00",
           "severity": "critical"
         }
@@ -353,18 +353,18 @@
         "scope": "deployment",
         "tenant": null,
         "window": {
-          "start": "2026-11-09T10:51:16.690Z",
-          "end": "2026-12-09T10:51:16.690Z",
+          "start": "2026-11-09T11:16:05.080Z",
+          "end": "2026-12-09T11:16:05.080Z",
           "duration": "30d",
           "timezone": "UTC"
         },
-        "evaluated_at": "2026-12-09T10:51:16.690Z",
+        "evaluated_at": "2026-12-09T11:16:05.080Z",
         "source": {
           "kind": "prometheus",
-          "url": "http://127.0.0.1:59573",
+          "url": "http://127.0.0.1:49306",
           "job": "opspilot",
           "query_count": 14,
-          "query_latency_ms": 111
+          "query_latency_ms": 143
         },
         "status": "ok",
         "reasons": [],
@@ -373,7 +373,7 @@
           "scrape_ratio": 1.0,
           "up_samples": 6048,
           "total_samples": 6048,
-          "last_scrape_at": "2026-12-09T10:51:01.790Z",
+          "last_scrape_at": "2026-12-09T11:15:50.210Z",
           "gate": 0.995,
           "passed": true,
           "queries": {
@@ -502,7 +502,7 @@
           }
         ],
         "links": {
-          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "prometheus_alerts": "http://127.0.0.1:49306/alerts",
           "runbook": "docs/ops/slo-dashboard.md"
         }
       },
@@ -590,18 +590,18 @@
         "scope": "deployment",
         "tenant": null,
         "window": {
-          "start": "2026-11-09T10:51:16.920Z",
-          "end": "2026-12-09T10:51:16.920Z",
+          "start": "2026-11-09T11:16:05.348Z",
+          "end": "2026-12-09T11:16:05.348Z",
           "duration": "30d",
           "timezone": "UTC"
         },
-        "evaluated_at": "2026-12-09T10:51:16.920Z",
+        "evaluated_at": "2026-12-09T11:16:05.348Z",
         "source": {
           "kind": "prometheus",
-          "url": "http://127.0.0.1:59573",
+          "url": "http://127.0.0.1:49306",
           "job": "opspilot",
           "query_count": 14,
-          "query_latency_ms": 58
+          "query_latency_ms": 70
         },
         "status": "partial",
         "reasons": [
@@ -612,7 +612,7 @@
           "scrape_ratio": 0.518,
           "up_samples": 518,
           "total_samples": 1000,
-          "last_scrape_at": "2026-12-09T10:51:01.970Z",
+          "last_scrape_at": "2026-12-09T11:15:50.409Z",
           "gate": 0.995,
           "passed": false,
           "queries": {
@@ -741,7 +741,7 @@
           }
         ],
         "links": {
-          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "prometheus_alerts": "http://127.0.0.1:49306/alerts",
           "runbook": "docs/ops/slo-dashboard.md"
         }
       },
@@ -829,18 +829,18 @@
         "scope": "deployment",
         "tenant": null,
         "window": {
-          "start": "2026-11-09T10:51:17.075Z",
-          "end": "2026-12-09T10:51:17.075Z",
+          "start": "2026-11-09T11:16:05.519Z",
+          "end": "2026-12-09T11:16:05.519Z",
           "duration": "30d",
           "timezone": "UTC"
         },
-        "evaluated_at": "2026-12-09T10:51:17.075Z",
+        "evaluated_at": "2026-12-09T11:16:05.519Z",
         "source": {
           "kind": "prometheus",
-          "url": "http://127.0.0.1:59573",
+          "url": "http://127.0.0.1:49306",
           "job": "opspilot",
           "query_count": 14,
-          "query_latency_ms": 54
+          "query_latency_ms": 59
         },
         "status": "no_data",
         "reasons": [
@@ -981,7 +981,7 @@
           }
         ],
         "links": {
-          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "prometheus_alerts": "http://127.0.0.1:49306/alerts",
           "runbook": "docs/ops/slo-dashboard.md"
         }
       },
@@ -1064,18 +1064,18 @@
         "scope": "deployment",
         "tenant": null,
         "window": {
-          "start": "2026-11-09T10:51:17.215Z",
-          "end": "2026-12-09T10:51:17.215Z",
+          "start": "2026-11-09T11:16:05.674Z",
+          "end": "2026-12-09T11:16:05.674Z",
           "duration": "30d",
           "timezone": "UTC"
         },
-        "evaluated_at": "2026-12-09T10:51:17.215Z",
+        "evaluated_at": "2026-12-09T11:16:05.674Z",
         "source": {
           "kind": "prometheus",
-          "url": "http://127.0.0.1:59573",
+          "url": "http://127.0.0.1:49306",
           "job": "opspilot",
           "query_count": 14,
-          "query_latency_ms": 48
+          "query_latency_ms": 56
         },
         "status": "partial",
         "reasons": [
@@ -1086,7 +1086,7 @@
           "scrape_ratio": 1.0,
           "up_samples": 6048,
           "total_samples": 6048,
-          "last_scrape_at": "2026-12-09T10:51:02.255Z",
+          "last_scrape_at": "2026-12-09T11:15:50.720Z",
           "gate": 0.995,
           "passed": true,
           "queries": {
@@ -1215,7 +1215,7 @@
           }
         ],
         "links": {
-          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "prometheus_alerts": "http://127.0.0.1:49306/alerts",
           "runbook": "docs/ops/slo-dashboard.md"
         }
       },
@@ -1303,18 +1303,18 @@
         "scope": "deployment",
         "tenant": null,
         "window": {
-          "start": "2026-11-09T10:51:17.387Z",
-          "end": "2026-12-09T10:51:17.387Z",
+          "start": "2026-11-09T11:16:05.850Z",
+          "end": "2026-12-09T11:16:05.850Z",
           "duration": "30d",
           "timezone": "UTC"
         },
-        "evaluated_at": "2026-12-09T10:51:17.387Z",
+        "evaluated_at": "2026-12-09T11:16:05.850Z",
         "source": {
           "kind": "prometheus",
-          "url": "http://127.0.0.1:59573",
+          "url": "http://127.0.0.1:49306",
           "job": "opspilot",
           "query_count": 14,
-          "query_latency_ms": 74
+          "query_latency_ms": 58
         },
         "status": "ok",
         "reasons": [
@@ -1325,7 +1325,7 @@
           "scrape_ratio": 1.0,
           "up_samples": 6048,
           "total_samples": 6048,
-          "last_scrape_at": "2026-12-09T10:51:02.451Z",
+          "last_scrape_at": "2026-12-09T11:15:50.900Z",
           "gate": 0.995,
           "passed": true,
           "queries": {
@@ -1454,7 +1454,7 @@
           }
         ],
         "links": {
-          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "prometheus_alerts": "http://127.0.0.1:49306/alerts",
           "runbook": "docs/ops/slo-dashboard.md"
         }
       },
@@ -1542,18 +1542,18 @@
         "scope": "deployment",
         "tenant": null,
         "window": {
-          "start": "2026-11-09T10:51:18.080Z",
-          "end": "2026-12-09T10:51:18.080Z",
+          "start": "2026-11-09T11:16:06.511Z",
+          "end": "2026-12-09T11:16:06.511Z",
           "duration": "30d",
           "timezone": "UTC"
         },
-        "evaluated_at": "2026-12-09T10:51:18.080Z",
+        "evaluated_at": "2026-12-09T11:16:06.511Z",
         "source": {
           "kind": "prometheus",
-          "url": "http://127.0.0.1:59573",
+          "url": "http://127.0.0.1:49306",
           "job": "opspilot",
           "query_count": 1,
-          "query_latency_ms": 4
+          "query_latency_ms": 5
         },
         "status": "unavailable",
         "reasons": [
@@ -1693,7 +1693,7 @@
           }
         ],
         "links": {
-          "prometheus_alerts": "http://127.0.0.1:59573/alerts",
+          "prometheus_alerts": "http://127.0.0.1:49306/alerts",
           "runbook": "docs/ops/slo-dashboard.md"
         }
       },
@@ -1906,7 +1906,7 @@
       "case": "live",
       "id": "availability.denominator_recompute",
       "ok": true,
-      "detail": "api=122.00089143491795 prom=122.00089143491795"
+      "detail": "api=122.00089139583821 prom=122.00089139583821"
     },
     {
       "segment": "live",
@@ -1976,7 +1976,7 @@
       "case": "live",
       "id": "coverage.recompute",
       "ok": true,
-      "detail": "api=0.5154538441758807 prom=0.5154538441758807"
+      "detail": "api=0.512972152940269 prom=0.512972152940269"
     },
     {
       "segment": "live",

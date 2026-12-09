@@ -1,14 +1,14 @@
 # SLO 看板证据卡
 
-- 生成时间：2026-12-09T10:51:18Z
-- git HEAD：`fd53d6b0f2297cd3676398cfbf66a3e82e3215c2`
+- 生成时间：2026-12-09T11:16:06Z
+- git HEAD：`51605b31bd278f50824dbedf9100d895105e823e`
 - 结果：**PASS**
 
 > live 段是真实读数；scenario 段是判据级控制（fake Prometheus），不是生产数据。不得把 fake 的绿色当作 live 绿色。
 
 | 场景 | 数据源 | status | coverage | availability.sli | latency.sli | slo_met | label |
 |---|---|---|---|---|---|---|---|
-| live | real gateway + real prometheus | partial | 0.515 | 1.000000 | — | — / — | live |
+| live | real gateway + real prometheus | partial | 0.513 | 1.000000 | — | — / — | live |
 | ok | fake prometheus | ok | 1.000 | 0.999000 | 0.980000 | true / true | ok |
 | partial | fake prometheus | partial | 0.518 | 1.000000 | 0.980000 | — / — | partial |
 | no_data | fake prometheus | no_data | — | — | — | — / — | no_data |
@@ -37,7 +37,7 @@
 - PASS `live/live` live_not_unavailable
 - PASS `live/live` availability.sli_recompute — api=1.0 prom=1.0
 - PASS `live/live` availability.numerator_recompute — api=0.0 prom=0.0
-- PASS `live/live` availability.denominator_recompute — api=122.00089143491795 prom=122.00089143491795
+- PASS `live/live` availability.denominator_recompute — api=122.00089139583821 prom=122.00089139583821
 - PASS `live/live` availability.burn_5m_recompute — api=None prom=None
 - PASS `live/live` availability.burn_1h_recompute — api=None prom=None
 - PASS `live/live` availability.burn_6h_recompute — api=None prom=None
@@ -47,7 +47,7 @@
 - PASS `live/live` latency_ttft.burn_5m_recompute — api=None prom=None
 - PASS `live/live` latency_ttft.burn_1h_recompute — api=None prom=None
 - PASS `live/live` latency_ttft.burn_6h_recompute — api=None prom=None
-- PASS `live/live` coverage.recompute — api=0.5154538441758807 prom=0.5154538441758807
+- PASS `live/live` coverage.recompute — api=0.512972152940269 prom=0.512972152940269
 - PASS `live/live` no_secret_leak
 - PASS `scenarios/ok` http_200 — HTTP 200
 - PASS `scenarios/ok` json_body

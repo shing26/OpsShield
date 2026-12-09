@@ -80,8 +80,15 @@
 ```bash
 mvn -B -DskipTests package
 
-python offline/slo_dashboard_probe.py --live --scenarios \
-  --out "docs/ops/evidence/slo-dashboard-$(date -u +%Y%m%dT%H%M%SZ)"
+# 先写到仓库外：采集时工作树干净，report.json 的 git.status_short 才为空
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+OUT="${TMPDIR:-/tmp}/slo-evidence-$STAMP"
+python offline/slo_dashboard_probe.py --live --scenarios --out "$OUT"
+
+# 跑完再把三件产物拷进仓库并提交
+mkdir -p "docs/ops/evidence/slo-dashboard-$STAMP"
+cp "$OUT"/report.json "$OUT"/report.md "$OUT"/summary.txt \
+  "docs/ops/evidence/slo-dashboard-$STAMP/"
 ```
 
 产物：
@@ -89,6 +96,9 @@ python offline/slo_dashboard_probe.py --live --scenarios \
 - `report.json`：`git.head` / `git.status_short` / `environment` / `live` / `scenarios[]` / `assertions[]`；
 - `report.md`：每个场景一行（`source / status / coverage / availability.sli / latency.sli / slo_met / label`）；
 - `summary.txt`：`PASS/FAIL` 与通过数。
+
+证据必须绑定干净 HEAD：采集前 `git status --short` 为空，`report.json` 的 `git.head` 等于采集时的
+HEAD、`git.status_short` 为空；否则这份卡不能作为该 HEAD 的验收证据。
 
 两段口径必须分开读：
 
