@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "kind": "weekly",
+  "window": {
+    "start": "2026-12-03",
+    "end": "2026-12-09",
+    "days": 7,
+    "requested_end": "2026-12-10"
+  },
+  "prometheus": {
+    "url": "http://127.0.0.1:9090",
+    "job": "opspilot"
+  },
+  "coverage": {
+    "covered": [
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09"
+    ],
+    "missing": [],
+    "notes": [
+      "末日未完结：请求末日 2026-12-10，本次只判到 2026-12-09（UTC 日须满 24h 才可判定）"
+    ],
+    "retention_days": 30.0,
+    "min_scrapes_per_day": 240,
+    "scrape_metric": "up{job=\"opspilot\"}==1"
+  },
+  "sli": {
+    "requests_total": 117.00347407803314,
+    "requests_failed": 0.0,
+    "admission_rejected": 75.00222697309816,
+    "ttft_p50": 1.3765920817692305,
+    "ttft_p95": 5.583457484499998,
+    "ttft_p99": 8.274970322700002,
+    "req_p95": null,
+    "req_p99": null,
+    "degradation_max": 0.0,
+    "inflight_max": 5.0
+  },
+  "samples": [
+    {
+      "file": "live-concurrency-2026-12-07-c20.json",
+      "concurrency": 20,
+      "started_at": "2026-12-07T20:48:08+0800",
+      "schema": 2,
+      "verdict": "PASS",
+      "reasons": []
+    },
+    {
+      "file": "live-concurrency-2026-12-07-c4.json",
+      "concurrency": 4,
+      "started_at": "2026-12-07T20:47:25+0800",
+      "schema": 2,
+      "verdict": "UNPROVEN",
+      "reasons": [
+        "并发 4 未触发削峰（无 429）——背压判据需更高并发档证明"
+      ]
+    },
+    {
+      "file": "live-concurrency-2026-12-07-c8.json",
+      "concurrency": 8,
+      "started_at": "2026-12-07T20:47:46+0800",
+      "schema": 2,
+      "verdict": "PASS",
+      "reasons": []
+    }
+  ],
+  "gate6": {
+    "samples": 3,
+    "passing_samples": 2,
+    "records": 6,
+    "passing_records": 4,
+    "required_records": 24,
+    "verdict": "INCOMPLETE"
+  },
+  "gate7": {
+    "days_covered": 7,
+    "days_missing": 0,
+    "required_days": 30,
+    "retention_days": 30.0,
+    "verdict": "INCOMPLETE"
+  }
+}
