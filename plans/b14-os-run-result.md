@@ -4,7 +4,7 @@
 > Task ID：`b14-os-run-result`；owner 选定范围：第十四批「助手可信闭环」中 OpsShield 承担的一条。
 > 基线：`main` @ `dbe34f658c7e00d5deb3f30a82d4faa5126fe46e`（= 审计基准 `dbe34f6`）；`git fetch origin main` 成功，`origin/main` 同 SHA；起草分支 `shing26/b14-os`；起草时 `git status --short` 为空。
 > 判定：**必须走验收链路**——新增对外响应字段、数据库 schema、事故诊断数据来源，按高一档处理。本草案只做契约冻结前的只读勘察与写契约；实现与裁决须按全局规则分离（Implementer 在独立 worktree / subagent，Verifier 全新会话亲跑 Verification）。
-> 本文件不包含实现；所有「当前」读数均为 2026-12-13 在上述 HEAD 静态读码与只读命令实测，已逐条标注来源。冻结后任何口径、路径或 AC 变更必须追加 §11 修订行，不得静默改写。
+> 本文件不包含实现；所有「当前」读数均为 2026-12-13 在上述 HEAD 静态读码与只读命令实测，已逐条标注来源。原 §11 五个开放问题已由 Cc 于 2026-12-13 全部裁决（见 §11「已裁决」），相关条件措辞已在 §3/§5/§8/§9 转为正式条款。冻结后任何口径、路径或 AC 变更必须追加 §12 修订行，不得静默改写。
 
 ## 1. 一句话
 
@@ -74,16 +74,17 @@ A3（`plans/agent-bounded-productization-a3.md`）把有界排障做成了**账�
 
 ### 3.1 做（一条纵切）
 
-1. **finish 契约扩展**：`Finish` DTO 与 `AgentRunService.finish()` 接收**可选** `answer`（字符串）、`refs`（结构化引用数组）、`actions`（只读契约数组）、`trace`（可选，缺省沿用 run.traceId）。实体与 V16 迁移新增 `result_json TEXT NULL`（一个 JSON 列承载四字段，不拆多列），`RunView` 暴露 `result`，既有 DTO 终态字段不变。
-2. **Python 编排器真的产出这些字段**：`TriageAgent.run()` 已构造 `report["answer"]`（`ParsedAnswer`），bounded 模式在 finish 时把 answer.text、refs、actions 一并落账；**不得只改 Java 接收**。
-3. **result_json 治理**：租户隔离、读取鉴权、大小上限、保留期、脱敏，见 §3.3。
-4. **贯通复盘报告与案例**：closed 事故且有 `done/diagnosed` 运行结果时，`preview`/`archive` 可用运行结果构造**等价 diagnosis 快照**（schema 兼容 `IncidentReportRenderer` 与 `eligibleDiagnosis`），不绕开既有门槛；聊天流写入的 `diagnosis_json` 仍优先，二者冲突时按 §5 AC6 处理。
-5. **面板最小接线**：运行卡展示「有结论 / 暂无结论」，闭环按钮在可用时可见可点，不可用给出原因，不发新写端点。
+1. **finish 契约扩展（Q1 已裁决）**：`Finish` DTO 与 `AgentRunService.finish()` 接收**可选** `answer`（字符串）、`refs`（结构化引用数组）、`actions`（只读契约数组）、`trace`（可选，缺省沿用 run.traceId）。实体与 V16 迁移新增 `result_json TEXT NULL`（**裁决：单列承载四字段，不拆 answer/refs/actions 多列**），`RunView` 暴露 `result`，既有 DTO 终态字段不变。读取端必须按 run 的 tenant 与 owner 过滤（见 §3.3 治理第 1 条），`result_json` 的保留期与脱敏按 §3.3 第 3/4 条既有条款执行，不另设口径。
+2. **Python 编排器真的产出这些字段（Q3 已裁决按 B 收口）**：`TriageAgent.run()` 已构造 `report["answer"]`（`ParsedAnswer`），bounded 模式在 finish 时把 answer.text、refs、actions 一并落账；先把解析正则对齐 `OpenAiChatSink.refLine()` / `actionMarkdown()` 的真实格式并有正向 fixture 用例，真实网关仍解析不出 refs/actions 时运行升级 `escalated`/`failed`，绝不静默 `done`；**不得只改 Java 接收**。
+3. **result_json 治理（Q1 裁决附带）**：租户/owner 读取过滤、读取鉴权、大小上限、保留期、脱敏，见 §3.3。
+4. **贯通复盘报告与案例（Q2 已裁决）**：closed 事故且有 `done/diagnosed` 运行结果时，`preview`/`archive` 可用运行结果构造**等价 diagnosis 快照**（schema 兼容 `IncidentReportRenderer` 与 `eligibleDiagnosis`），不绕开既有门槛；**裁决：聊天 `diagnosis_json` 优先、运行结果回退**，报告默认呈现用户当场所见，二者冲突时按 §5 AC6 执行。
+5. **面板最小接线**：运行卡展示「有结论 / 暂无结论 / 未采信（部分）」，闭环按钮在可用时可见可点，不可用给出原因，不发新写端点。
 6. ADR（新编号，见 §4.1）、CONTEXT 词条、README/repo-map 计数、运维说明、测试与门禁同步。
 
 ### 3.2 不做（明确边界）
 
 - 不扩 L1 受控动作面（`docs/ops/l1-action-contract.md`、`ADR-0028`）、不改只读定位（`ADR-0013`）、不碰 SLO 看板端点或 `OpsMetrics` 的 SLO 直方图。
+- **不把编排器改走 `chat/stream` done 帧（Q3 裁决的选项 A）纳入本契约**：该路线记为后续独立项，若 demo 确实需要再另开票；本契约只在 `/v1` 面做同形解析 + 失败收口（选项 B）。
 - 不写 `offline/corpus/**`、ES、Qdrant、`IngestionRunner`，不改 `incidents`/`incident_cases` 既有列语义，不改 V14/V15 已发布迁移（只加 V16）。
 - 不改 `budget=2`、`used` 上限、`running_key` 唯一约束、90 天保留语义。
 - 不新增对外写端点；案例归档仍是人工 `confirm=true` 的既有 `POST /incidents/{id}/case`。
@@ -106,7 +107,7 @@ A3（`plans/agent-bounded-productization-a3.md`）把有界排障做成了**账�
 
 **治理**：
 
-1. **租户/鉴权读取过滤**：`result_json` 只能通过 `runId` 经 `AgentRunStore.find(tenant,runId)` / `lock()` 读写，SQL 永远带 `tenant=?`（`AgentRunStore.java:48-65`）；`get/step/finish` 继续复用 `requireReader` + `loadManagedRun` 的 createdBy/owner/platform 判定（`AgentRunService.java:364-392`、`:404-422`）。禁止新增跨租户查询或仅凭 runId 的查询路径；违例按 403/404 处理并落审计。
+1. **租户/鉴权读取过滤（Q1 裁决附带，正式条款）**：`result_json` 只能通过 `runId` 经 `AgentRunStore.find(tenant,runId)` / `lock()` 读写，SQL 永远带 `tenant=?`（`AgentRunStore.java:48-65`）；读取端必须按 run 的 **tenant 与 owner** 过滤——`get/step/finish` 继续复用 `requireReader` + `loadManagedRun` 的 createdBy/owner/platform 判定（`AgentRunService.java:364-392`、`:404-422`），其中 `result` 字段只对触发人/owner/platform 可见，其他已认证读者可见运行元数据但 `result=null`。禁止新增跨租户查询或仅凭 runId 的查询路径；违例按 403/404 处理并落审计。
 2. **大小上限**：`result_json` UTF-8 ≤ 64KB（`steps_json` 已是 64KB，`AgentRunService.java:48`），超限返回 `413`，**不截断、不降级为部分结果**；逐字段上限见上表。
 3. **保留期**：随 `agent_runs` 终态行走既有 90 天清扫（`AgentRunService.java:79`、`:300-301`），不单独延长，不新增删除端点。
 4. **脱敏**：落账前对 answer/refs/actions 做服务端脱敏——禁止落 JWT、口令、`Authorization` 头、`.env` 值、完整信用卡/手机号等 PII；最小实现可复用仓库既有 redaction 思路，但**必须新增定向测试断言这些标记不出现在 `result_json`**。审计日志沿用现有摘要口径（`AgentRunService.java:222-223` 的 detail 不含正文）。
@@ -115,9 +116,9 @@ A3（`plans/agent-bounded-productization-a3.md`）把有界排障做成了**账�
 
 ### 3.4 失败语义（硬性）
 
-- `done` **必须**带非空 `answer` 且 `refs` 非空（与案例准入门槛一致，`IncidentCaseService.java:218-224`）；空 answer/空 refs 的 `done` 一律 400 拒绝，**不得把空结果写成成功**。
+- `done` **必须**带非空 `answer.text` 且 `refs` 非空数组（Q4 裁决：保持严格，与案例准入门槛一致，`IncidentCaseService.java:218-224`）；空 answer/空 refs 的 `done` 一律 400 拒绝，**不得把空结果写成成功**；案例准入继续拒绝空引用，不为运行结果开例外。
 - 超时（`recoverOne`）、进程异常（`failRun`）、预算耗尽（escalated）、上游异常中断（ParsedAnswer.failed）等失败路径：外层 status/outcome 保持 `failed/error` 或 `escalated/escalated`，`result_json` 可为 `null`；若已产生部分结果，可落 `result_json` 但 **`status` 不得为 `done`**，`preview` 仍按 `eligibleDiagnosis` 拒绝。部分结果在面板上标记「未采信」，与成功结论视觉区分。
-- 编排器「有 answer 但 refs 解析为空」属于 fidelity 失败（§2.2-B）：必须升级为 `escalated`/`failed` 或显式走追问，**不得**伪装 `done/diagnosed`。
+- 编排器「有 answer 但 refs/actions 解析为空」属于 fidelity 失败（§2.2-B；Q3 裁决按 B 收口）：实现阶段先把解析正则对齐 `OpenAiChatSink.refLine()` / `actionMarkdown()` 的真实格式并落正向 fixture 用例；**真实网关仍解析不出 refs/actions 时，运行必须升级为 `escalated`/`failed`，绝不静默 `done`**。改走 `chat/stream` done 帧（选项 A）不在本契约范围，记为后续独立项。
 - 并发终结：finish 仍以 `runs.finish()` 返回 0 表示已被并发终结 → 409（`AgentRunStore.java:98-104`，`AgentRunService.java:218-221`），`result_json` 与 status 在同一 UPDATE 内落，不允许分两次写。
 
 ### 3.5 数据流（端到端）
@@ -140,7 +141,7 @@ A3（`plans/agent-bounded-productization-a3.md`）把有界排障做成了**账�
 ### 4.1 契约与文档（含 CI 计数门闩）
 
 - `plans/b14-os-run-result.md`（本契约）
-- `docs/adr/0056-agent-run-result-trust-closure.md`（**新增**，编号取当前最大 0055 的下一号；如与 owner 指定编号冲突以冻结决议为准）
+- `docs/adr/0056-agent-run-result-trust-closure.md`（**新增；Q5 裁决采用 0056**，已复核未被占用，无需顺延）
 - `docs/CONTEXT.md`（新增词条：运行结果 / result_json / 诊断快照来源；含 `_对外_` 行）
 - `README.md`（测试计数、ADR 计数、一句能力说明）
 - `docs/repo-map.md`（模块表、ADR 计数、测试计数）
@@ -191,15 +192,15 @@ A3（`plans/agent-bounded-productization-a3.md`）把有界排障做成了**账�
 
 **AC1 finish 契约扩展（实体/DTO/列/迁移一套打通）。** `AgentRunRequests.Finish` 含可选 `answer/refs/actions/trace`；`AgentRun` 含 `resultJson`；`AgentRunStore` MAPPER/insert/finish 读写 `result_json`；`RunView` 暴露 `result`；新增 `V16__agent_run_result.sql` 用 `ALTER TABLE agent_runs ADD COLUMN result_json TEXT`（可空、无默认值/默认 NULL），不改 V1–V15。证据：`git diff --name-only origin/main...HEAD -- src/main/resources/db/migration/ | grep -vE '/V16__agent_run_result\.sql$'` 为空；`FlywayMigrationTest`/`PostgresMigrationStorageIT` 断言 16 个迁移、V16 列存在且旧行 `result_json IS NULL`；代码审查 finish 与 status 同一 UPDATE。
 
-**AC2 编排器真的产出结果字段。** `bounded_main` 在 done/escalated/failed 各分支把 `report["answer"]`（ParsedAnswer）映射为 `{answer,refs,actions,trace}`，经 `BoundedLedger.finish` POST；`answer.text` 非空、`refs` 非空才允许 `status=done`；ref/action 从真网关 markdown 解析 fidelity 必须有正向用例（`OpenAiChatSink.refLine`/`actionMarkdown` 与解析正则同形），解析为空即升级/失败，不得静默 done。证据：`offline/tests/test_agent_upstream_demo.py` 新增用例覆盖 done 落账、空 refs 不 done、失败帧不 done；`python -m pytest offline/tests/test_agent_upstream_demo.py -q` 全绿；禁止只改 Java 接收端。
+**AC2 编排器真的产出结果字段（Q3/Q4 裁决已固化）。** `bounded_main` 在 done/escalated/failed 各分支把 `report["answer"]`（ParsedAnswer）映射为 `{answer,refs,actions,trace}`，经 `BoundedLedger.finish` POST；`answer.text` 非空、`refs` 非空数组才允许 `status=done`（Q4 严格口径，案例准入不放松）。**Q3 按 B 收口的三条硬门槛**：(1) 解析正则必须先对齐 `OpenAiChatSink.refLine()` / `actionMarkdown()` 的真实格式（`[N] breadcrumb · service …`、`N. step\n   \`cmd\``），并有一个以真实网关格式字符串为输入的**正向 fixture 用例**，断言解析出非空 refs 与 actions；(2) 真实网关仍解析不出 refs/actions 时运行必须升级 `escalated`/`failed`，不得静默 `done`；(3) 改走 `chat/stream` done 帧（选项 A）不在本契约范围（§3.2、§11-Q3）。证据：`offline/tests/test_agent_upstream_demo.py` 新增用例覆盖网关同形解析正向、done 落账、空 refs 不 done、失败帧不 done；`python -m pytest offline/tests/test_agent_upstream_demo.py -q` 全绿；禁止只改 Java 接收端。
 
 **AC3 空结果/失败不得写成成功。** `status=done` 且（`answer` 为空或 `refs` 为空数组）→ 400；超时 `recoverOne`、进程异常 `failRun`、预算耗尽保持 `failed/error` 或 `escalated/escalated`，`result_json=null` 或带 `status!=done` 的部分结果；`result_json` UTF-8 > 64KB → 413 且行不变；字段级上限（answer 32KB、refs 50 项/32KB、actions 20 项）越界 → 400。证据：`AgentRunServiceTest` 参数化覆盖这些失败路径，断言 DB 行 status 与 result_json；不存在「空 answer 的 done」行。
 
-**AC4 治理：租户、鉴权、脱敏、保留。** 跨租户 runId → 404；无 token → 403/401；非触发人/owner/platform 推进 → 403 且审计有 `forbidden`；`result_json` 不出现 JWT/Authorization/口令/`.env` 值/PII（定向 fixture）；保留期仍 90 天，`cleanup` 删除终态行连同结果，`running` 行不受影响。证据：`AgentRunEndpointTest`/`AgentRunServiceTest` 断言；`grep` 正则断言证据目录无敏感串；`git diff -- ...AgentRunStore.java` 审查所有 SQL 带 tenant。
+**AC4 治理：租户、鉴权、脱敏、保留（Q1 裁决已固化）。** 跨租户 runId → 404；无 token → 403/401；**读取端按 run 的 tenant 与 owner 过滤**：非触发人/owner/platform 的已认证读者可见运行元数据但 `result=null`，非触发人/owner/platform 推进 → 403 且审计有 `forbidden`；`result_json` 不出现 JWT/Authorization/口令/`.env` 值/PII（定向 fixture），脱敏按 §3.3 第 4 条执行；保留期按 §3.3 第 3 条为既有 90 天，`cleanup` 删除终态行连同结果，`running` 行不受影响，不另设口径。证据：`AgentRunEndpointTest`/`AgentRunServiceTest` 断言（含两种身份读同一 run 的 `result` 差异）；`grep` 正则断言证据目录无敏感串；`git diff -- ...AgentRunStore.java` 审查所有 SQL 带 tenant。
 
-**AC5 报告/案例贯通且不降门槛。** 对已闭单事故：若 `diagnosis_json` 非空且合法，preview/archive 行为与现状字节一致（回归）；若缺失/为空但存在 `done`+`diagnosed` 且 `result_json` 满足 answer/refs 门槛的运行，则以其构造 diagnosis 快照（含 `meta.gate=none`）渲染报告，且 `reportSha256` 与同快照确定性一致；`refuse`/`clarify`/空 answer/空 refs/未闭单/无 closeNote(归档) 仍按原门槛 409。证据：`IncidentCaseServiceTest` 双路径 + 负向门槛用例；`IncidentReportRendererTest` 快照兼容；e2e 端到端断言报告与案例产生。
+**AC5 报告/案例贯通且不降门槛（Q2/Q4 裁决已固化）。** 对已闭单事故：**Q2 正式口径——聊天 `diagnosis_json` 优先、运行结果回退，报告默认呈现用户当场所见**；若 `diagnosis_json` 非空且合法，preview/archive 行为与现状字节一致（回归）；若缺失/为空但存在 `done`+`diagnosed` 且 `result_json` 满足 answer/refs 门槛的运行，则以其构造 diagnosis 快照（含 `meta.gate=none`）渲染报告，且 `reportSha256` 与同快照确定性一致；`refuse`/`clarify`/空 answer/空 refs/未闭单/无 closeNote(归档) 仍按原门槛 409（Q4：案例准入继续拒绝空引用，不为运行结果开例外）。证据：`IncidentCaseServiceTest` 双路径 + 负向门槛用例；`IncidentReportRendererTest` 快照兼容；e2e 端到端断言报告与案例产生。
 
-**AC6 来源优先级与冲突处理。** 聊天 `diagnosis_json` 与运行结果并存时，**默认优先聊天快照**（它是用户当场看到的结论）；仅当聊天快照缺失/为空时回退运行结果；回退得到的报告必须在元数据/边界声明中标明「来源：有界运行结果（非聊天诊断）」，让人可核对。证据：单测构造两者冲突，断言选源与标注；文档说明。
+**AC6 来源优先级与冲突处理（Q2 裁决已固化，正式条款）。** 聊天 `diagnosis_json` 与运行结果并存时，**默认优先聊天快照**（它是用户当场看到的结论，报告默认呈现用户当场所见）；仅当聊天快照缺失/为空时回退运行结果；回退得到的报告必须在元数据/边界声明中标明「来源：有界运行结果（非聊天诊断）」，让人可核对。证据：单测构造两者冲突，断言选源与标注；文档说明。
 
 **AC7 面板最小接线。** 运行卡显示「有结论 / 暂无结论 / 未采信（部分）」三态；闭单且有可用结论时「生成复盘报告」可点，否则显示原因且不发无效请求；不新增写端点、不改 SLO 页签。证据：`StaticUiContractTest` + `e2e/test_agent_bounded_run.py`；`grep` 断言 `index.html` 无新增对 SLO/admin 写路径的调用。
 
@@ -291,12 +292,12 @@ test -n "$EVID"                                       # 证据目录必须存在
 1. **(0:00–0:40) 成功闭环**：在事故详情启动有界排障 → 运行卡显示 `done` 且「有结论」；`GET /api/v1/copilot/agent-runs/{runId}` 展示 `result.answer` 前 80 字、`refs` 数、`actions` 数（现场 `python -c` 断言非空）。
 2. **(0:40–1:30) 报告贯通**：关闭事故后点「生成复盘报告」→ 展示 Markdown 中 `## 3. 诊断结论` 非空，`## 4. 证据` 条数 > 0，并在有聊天诊断与无聊天诊断两种事故上各演示一次（后者为运行结果回退）。
 3. **(1:30–2:10) 案例归档**：点「归档为案例」（confirm）→ 展示 `caseId` 与 `reportSha256`，`GET /cases/{id}` 可读；纯演示，不写语料。
-4. **(2:10–2:45) 失败/降级路径**：用夹具让 `/v1` 返回异常中断帧（或 refs 解析为空）→ 运行卡显示 `escalated`/`failed` 与「未采信」，点报告显示原因而非 500；直接 POST `finish` 空 answer → 400，数据库无 `done+空结果` 行。
+4. **(2:10–2:45) 失败/降级路径（Q3/Q4 裁决口径）**：先展示同形解析正向用例——用按 `OpenAiChatSink.refLine()`/`actionMarkdown()` 真实格式构造的 fixture，断言解析出非空 refs/actions；再让 `/v1` 返回异常中断帧（或真网关格式仍解析不出 refs/actions）→ 运行必须升级 `escalated`/`failed`，运行卡显示「未采信」，点报告显示原因而非 500，**绝不静默 `done`**；直接 POST `finish` 空 answer 或空 refs → 400，数据库无 `done+空结果` 行。
 5. **(2:45–3:00) 边界**：跨租户读 runId → 404/403；证据目录 `grep` 无敏感串；记录 HEAD SHA 与 `git status --short`。
 
 ## 9. 风险与边界
 
-- **R1（高）refs fidelity**：OpenAI `/v1` 面不产结构化 refs/actions，markdown 注入格式与 demo 解析正则不同构（§2.2-B）。本契约把它变成 AC2 硬门槛；若实现阶段证实无法同形，须在冻结前由 owner 决定「改用 `chat/stream` done 帧」还是「显式升级为失败」，不得默认空 refs 通过。
+- **R1（高，已按 B 收口）refs fidelity**：OpenAI `/v1` 面不产结构化 refs/actions，markdown 注入格式与 demo 解析正则不同构（§2.2-B）。Cc 2026-12-13 裁决按 **B** 收口：先做实同形解析（正向 fixture 用例），真网关仍解析不出即升级 `escalated`/`failed`，绝不静默 `done`；选项 A（改走 `chat/stream` done 帧）不在本契约范围，记为后续独立项（§11-Q3）。风险本身不消失，收口方式已定，见 AC2 与 §3.4。
 - **R2（中）诊断快照双写**：聊天快照与运行结果并存，优先级（AC6）选了「聊天优先」，可能让运行结果看起来没生效；面板需明示来源。
 - **R3（中）隐私**：answer/refs/actions 来自知识库与告警，可能含 PII；脱敏是最小实现，需测试兜底。A3 原护栏「不保留完整答案正文」被本契约显式修订，理由是闭环需要可核对结论——这是**产品边界内的有意取舍**，需在 ADR-0056 写下否决项与重开条件。
 - **R4（低）迁移**：新增 V16 会触发 15→16 计数断言（FlywayMigrationTest/PostgresMigrationStorageIT/doc_numbers 若登记）；已列入 Allowed paths。既有部署升级按 Flyway 正常 `migrate`，旧行 `result_json=NULL`。
@@ -306,23 +307,26 @@ test -n "$EVID"                                       # 证据目录必须存在
 
 ## 10. 需同步的文档/ADR 清单（只列允许改的）
 
-- `docs/adr/0056-agent-run-result-trust-closure.md`（新增；编号以冻结决议为准）
+- `docs/adr/0056-agent-run-result-trust-closure.md`（**Q5 裁决：采用 0056**；已复核仓库最大 ADR 为 0055、0056 未被占用，无需顺延）
 - `docs/CONTEXT.md`（词条 + `_对外_` 行）
 - `README.md`、`docs/repo-map.md`（ADR/测试计数现算）
 - `docs/ops/agent-bounded-runs.md`、`docs/ops/agent-upstream-demo.md`
 - `docs/ops/evidence/b14-os-run-result-<UTC-stamp>/`（证据）
 - 本契约 `plans/b14-os-run-result.md`
 
-## 11. 决策与开放问题（需 Cc/owner 拍板，最多 5 个）
+## 11. 决策记录（已裁决）
 
-- **Q1 result 存储形态**：本草案选**单列 `result_json`**（兼容 renderer、少迁移）而非拆 answer/refs/actions 多列。请确认。
-- **Q2 来源优先级**：本草案选**聊天 diagnosis_json 优先、运行结果回退**（§5 AC6）。是否改为「运行结果优先」（会让 A3 演示更显眼，但偏离用户当场所见）？
-- **Q3 refs fidelity 路线**：若实证 `/v1` markdown 无法同形解析，是（A）编排器改走 `chat/stream` done 帧拿结构化 refs（更可信，但偏离 A3「只用 /v1」演示口径）还是（B）解析失败即升级为 `failed/escalated`（保守）？
-- **Q4 空结果语义**：`done` 是否强制 refs 非空？本草案按案例准入强制（§5 AC3）。若允许「有结论无引用」的运行 done，则案例门槛仍会拒绝归档——请确认保持严格。
-- **Q5 ADR 编号**：当前最大 0055，本草案预留 0056；若 owner 已分配其他编号，以决议为准。
+> 依据：Cc 2026-12-13 对本契约原 §11 五问的裁决。五问全部闭合，无剩余开放问题；下列条款为本契约正式口径，已同步进 §3/§5/§8/§9，不再是条件措辞。
+
+- **Q1（已裁决：同意单列 `result_json`）**：采用单列承载 answer/refs/actions/trace，不拆多列。附带正式条款：读取端必须按 run 的 **tenant/owner 过滤**；`result_json` 的**保留期（90 天）与脱敏**按 §3.3 第 3/4 条既有条款执行，不另设口径。落点：§3.1-1、§3.3-1、§5 AC4。
+- **Q2（已裁决：聊天优先、运行结果回退）**：报告默认呈现用户当场所见；聊天 `diagnosis_json` 非空且合法时保持现状，仅缺失/为空时回退运行结果快照。落点：§3.1-4、§5 AC5/AC6、§8 步骤 2。
+- **Q3（已裁决：按 B 收口）**：(1) 先把解析正则对齐 `OpenAiChatSink.refLine()` / `actionMarkdown()` 的真实格式，必须有一个正向 fixture 用例；(2) 真实网关仍解析不出 refs/actions 时，运行升级 `escalated`/`failed`，绝不静默 `done`；(3) 编排器改走 `chat/stream` done 帧（选项 A）**不在本契约范围**，记为后续独立项，若 demo 确实需要再另开票。落点：§3.1-2、§3.2、§3.4、§5 AC2、§8 步骤 4、§9 R1（标注「已按 B 收口」）。
+- **Q4（已裁决：保持严格）**：`answer.text` 非空且 `refs` 非空才允许 `done`；案例准入继续拒绝空引用，不为运行结果开例外。落点：§3.4、§5 AC2/AC3/AC5、§8 步骤 4。
+- **Q5（已裁决：同意 ADR 0056）**：采用 `docs/adr/0056-agent-run-result-trust-closure.md`。复核结论：仓库当前最大 ADR 为 0055，0056 未被占用，**无需顺延**。落点：§4.1、§10、§5 AC9。
 
 ## 12. 契约修订记录
 
 | 日期 | 版本 | 变更 | 原因/影响 |
 | --- | --- | --- | --- |
 | 2026-12-13 | draft-v1 | 初稿；基线 `dbe34f6`；四条审计线索全部复核为真 | 草案，未冻结；实现与裁决另走链路 |
+| 2026-12-13 | draft-v2 | §11 五问由 Cc 全部裁决并改为「已裁决」；Q1/Q2/Q3/Q4/Q5 条款固化进 §3.1/§3.2/§3.3/§3.4/§4.1/§5 AC2/AC4/AC5/AC6/§8/§9 R1/§10 | 依据 Cc 2026-12-13 裁决；R1 保留但标注「已按 B 收口」；选项 A 记为后续独立项；ADR 0056 复核未占用 |
