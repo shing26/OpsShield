@@ -1,10 +1,11 @@
-# B14-OS 契约草案：有界排障运行结果落账，贯通复盘报告与案例
+# B14-OS 契约（已冻结）：有界排障运行结果落账，贯通复盘报告与案例
 
-> 状态：**草案（未冻结）**。本文件是唯一交付物；起草阶段未改产品代码、未加依赖、未起长驻服务。
+> 状态：**已冻结 v1.0（2026-12-13，Cc 已裁决 §11 五问；冻结前经 Cc 复核修正 §3.3 治理第 1 条与 §5 AC4 的代码引用）。**
 > Task ID：`b14-os-run-result`；owner 选定范围：第十四批「助手可信闭环」中 OpsShield 承担的一条。
-> 基线：`main` @ `dbe34f658c7e00d5deb3f30a82d4faa5126fe46e`（= 审计基准 `dbe34f6`）；`git fetch origin main` 成功，`origin/main` 同 SHA；起草分支 `shing26/b14-os`；起草时 `git status --short` 为空。
-> 判定：**必须走验收链路**——新增对外响应字段、数据库 schema、事故诊断数据来源，按高一档处理。本草案只做契约冻结前的只读勘察与写契约；实现与裁决须按全局规则分离（Implementer 在独立 worktree / subagent，Verifier 全新会话亲跑 Verification）。
-> 本文件不包含实现；所有「当前」读数均为 2026-12-13 在上述 HEAD 静态读码与只读命令实测，已逐条标注来源。原 §11 五个开放问题已由 Cc 于 2026-12-13 全部裁决（见 §11「已裁决」），相关条件措辞已在 §3/§5/§8/§9 转为正式条款。冻结后任何口径、路径或 AC 变更必须追加 §12 修订行，不得静默改写。
+> 基线：`main` @ `dbe34f658c7e00d5deb3f30a82d4faa5126fe46e`（= 审计基准 `dbe34f6`）；`git fetch origin main` 成功，`origin/main` 同 SHA；契约分支 `shing26/b14-os`；冻结时 `git status --short` 为空；冻结内容基于契约提交 `29c78127f8b84eb3df4532edb0aab8a277a6d39f`（draft-v3）。
+> 判定：**必须走验收链路**——新增对外响应字段、数据库 schema、事故诊断数据来源，按高一档处理。实现与裁决须按全局规则分离（Implementer 在独立 worktree / subagent，Verifier 全新会话亲跑 Verification）。
+> 冻结声明：自此刻起本文件是实现与独立验证的唯一契约。任何口径、路径或 AC 变更必须追加 §12 修订行并写明原因与影响，不得静默改写。所有「当前」读数均为 2026-12-13 在上述 HEAD 静态读码与只读命令实测，已逐条标注来源；原 §11 五个开放问题已由 Cc 于 2026-12-13 全部裁决（见 §11「已裁决」），条件措辞已在 §3/§5/§8/§9 转为正式条款。
+> 本阶段边界：冻结动作只写本文件；未改源码、测试、配置、其他文档；未构建、未安装依赖、未启长驻服务、未推送、未开 PR。
 
 ## 1. 一句话
 
@@ -62,7 +63,7 @@ A3（`plans/agent-bounded-productization-a3.md`）把有界排障做成了**账�
 
 ### 2.4 现状盘点（起草时只读探测）
 
-- 技术栈、租户与鉴权、审计链、面板契约门禁等基线事实沿用 `plans/o-p1-monitoring-slo.md:29-45`、`:109-115`（本草案不重复抄录，引用其证据）。
+- 技术栈、租户与鉴权、审计链、面板契约门禁等基线事实沿用 `plans/o-p1-monitoring-slo.md:29-45`、`:109-115`（本契约不重复抄录，引用其证据）。
 - 当前真值计数（`python offline/doc_numbers.py --show` 实跑）：`java_test_declarations=770`、`python_test_declarations=697`、`e2e_test_declarations=18`、`adr_count=55`；`--check` 退 0（34 条登记、53 处引用）。**这些是 CI 门闩，新增测试/ADR 后必须现算更新**，不得写死快照。
 - 覆盖率地板 `LINE_FLOOR=46.0`：`scripts/check_coverage.py:27`。
 - 迁移路径：Flyway 版本化，当前 15 个迁移（`V1__users.sql` … `V15__agent_runs.sql`）；PG 16 全量迁移 IT 断言 `CONTRACT_MIGRATIONS=15`：`src/test/java/com/opspilot/store/it/PostgresMigrationStorageIT.java:35`；H2 侧 V15 列数断言 14：`src/test/java/com/opspilot/auth/FlywayMigrationTest.java:178-188`。**任何新列/新表必须走 V16+，不接受手工 SQL**；已发布迁移不得就地改（ADR-0052 是一次性例外，不可复用，`docs/adr/adr-0052-historical-migration-portability-fix.md:9-30`）。
@@ -283,7 +284,7 @@ test -n "$EVID"                                       # 证据目录必须存在
 7. 禁止改 V1–V15 已发布迁移、禁止手工 SQL、禁止写 corpus/ES/Qdrant/IngestionRunner；案例仍只走人工确认归档。
 8. 禁止新增生产依赖或前端库；禁止无关重构/格式化。
 9. 禁止提交/打印 token、口令、`.env` 内容或完整 PII 到代码、日志与证据包。
-10. 禁止在草案阶段实现产品代码、提交产品改动、推送或开 PR；禁止把本草案宣称为已冻结。
+10. 禁止绕过冻结契约实现（实现须按 §4 Allowed paths 与 §5 AC 逐条落地、由独立 Verifier 亲跑 §6）；禁止在未经 §12 修订的情况下静默改写已冻结口径。
 
 ## 8. 演示脚本（3 分钟，含失败/降级路径）
 
@@ -301,9 +302,9 @@ test -n "$EVID"                                       # 证据目录必须存在
 - **R2（中）诊断快照双写**：聊天快照与运行结果并存，优先级（AC6）选了「聊天优先」，可能让运行结果看起来没生效；面板需明示来源。
 - **R3（中）隐私**：answer/refs/actions 来自知识库与告警，可能含 PII；脱敏是最小实现，需测试兜底。A3 原护栏「不保留完整答案正文」被本契约显式修订，理由是闭环需要可核对结论——这是**产品边界内的有意取舍**，需在 ADR-0056 写下否决项与重开条件。
 - **R4（低）迁移**：新增 V16 会触发 15→16 计数断言（FlywayMigrationTest/PostgresMigrationStorageIT/doc_numbers 若登记）；已列入 Allowed paths。既有部署升级按 Flyway 正常 `migrate`，旧行 `result_json=NULL`。
-- **未测量项**：本草案只读静态勘察 + `doc_numbers --check`/计数命令，**未跑全量 Java/Python/e2e、未起网关、未跑 PG16 IT**； fidelity 风险 R1 尚未用真网关实测，仅静态推断，标为「未核实」。
+- **未测量项**：起草阶段只读静态勘察 + `doc_numbers --check`/计数命令，**未跑全量 Java/Python/e2e、未起网关、未跑 PG16 IT**； fidelity 风险 R1 尚未用真网关实测，仅静态推断，标为「未核实」；这些由实现后的 Verifier 按 §6 亲跑补齐。
 - **环境依赖**：PG16 IT 需 Docker；e2e 需 Playwright/Chromium；真网关演示需本地 mock 模式。这些在 Verifier 环境缺失时须写明，不得跳过无记录。
-- **回滚**：按验收链路走；回滚点为本契约冻结前的 HEAD（当前 `dbe34f6`）。V16 为纯加列、可空，回滚代码后旧列残留不破坏 V1–V15；如需彻底回滚按既有 `scripts/rollback.sh` 与 owner 书面签收执行。
+- **回滚**：按验收链路走；契约基线为 `dbe34f6`，冻结内容见契约提交 `29c7812`。V16 为纯加列、可空，回滚代码后旧列残留不破坏 V1–V15；如需彻底回滚按既有 `scripts/rollback.sh` 与 owner 书面签收执行。
 
 ## 10. 需同步的文档/ADR 清单（只列允许改的）
 
@@ -331,3 +332,4 @@ test -n "$EVID"                                       # 证据目录必须存在
 | 2026-12-13 | draft-v1 | 初稿；基线 `dbe34f6`；四条审计线索全部复核为真 | 草案，未冻结；实现与裁决另走链路 |
 | 2026-12-13 | draft-v2 | §11 五问由 Cc 全部裁决并改为「已裁决」；Q1/Q2/Q3/Q4/Q5 条款固化进 §3.1/§3.2/§3.3/§3.4/§4.1/§5 AC2/AC4/AC5/AC6/§8/§9 R1/§10 | 依据 Cc 2026-12-13 裁决；R1 保留但标注「已按 B 收口」；选项 A 记为后续独立项；ADR 0056 复核未占用 |
 | 2026-12-13 | draft-v3 | §3.3 治理第 1 条代码引用修正：get 走 loadRun + result 遮蔽，step/finish/handoff 走 loadManagedRun；其余不变 | Cc 复核实测 AgentRunService.java:144-147 / :374-392 |
+| 2026-12-13 | v1.0（冻结） | 标题/状态改为「已冻结 v1.0」；新增冻结声明与冻结边界；清理草案阶段措辞（§2.2/§7/§9/§4 相关句），§6 未测量项明确由 Verifier 补齐，§12 记录冻结 | 依据 Cc 冻结指令；五问已裁决、代码引用已复核，口径/路径/AC 不变 |
