@@ -107,7 +107,7 @@ A3（`plans/agent-bounded-productization-a3.md`）把有界排障做成了**账�
 
 **治理**：
 
-1. **租户/鉴权读取过滤（Q1 裁决附带，正式条款）**：`result_json` 只能通过 `runId` 经 `AgentRunStore.find(tenant,runId)` / `lock()` 读写，SQL 永远带 `tenant=?`（`AgentRunStore.java:48-65`）；读取端必须按 run 的 **tenant 与 owner** 过滤——`get/step/finish` 继续复用 `requireReader` + `loadManagedRun` 的 createdBy/owner/platform 判定（`AgentRunService.java:364-392`、`:404-422`），其中 `result` 字段只对触发人/owner/platform 可见，其他已认证读者可见运行元数据但 `result=null`。禁止新增跨租户查询或仅凭 runId 的查询路径；违例按 403/404 处理并落审计。
+1. **租户/鉴权读取过滤（Q1 裁决附带，正式条款）**：`result_json` 只能通过 `runId` 经 `AgentRunStore.find(tenant,runId)` / `lock()` 读写，SQL 永远带 `tenant=?`（`AgentRunStore.java:48-65`）；读取端必须按 run 的 **tenant 过滤，并在结果字段上按 owner 遮蔽**——`get` 走 `requireReader` + `loadRun`（租户内已认证读者均可读运行元数据，`AgentRunService.java:143-146`），`result` 字段只对触发人/createdBy/owner/platform 可见，其他已认证读者 `result=null`；`step/finish/handoff` 等推进路径继续复用 `requireReader` + `loadManagedRun` 的 createdBy/owner/platform 判定（`AgentRunService.java:374-386`），不变。禁止新增跨租户查询或仅凭 runId 的查询路径；违例按 403/404 处理并落审计。
 2. **大小上限**：`result_json` UTF-8 ≤ 64KB（`steps_json` 已是 64KB，`AgentRunService.java:48`），超限返回 `413`，**不截断、不降级为部分结果**；逐字段上限见上表。
 3. **保留期**：随 `agent_runs` 终态行走既有 90 天清扫（`AgentRunService.java:79`、`:300-301`），不单独延长，不新增删除端点。
 4. **脱敏**：落账前对 answer/refs/actions 做服务端脱敏——禁止落 JWT、口令、`Authorization` 头、`.env` 值、完整信用卡/手机号等 PII；最小实现可复用仓库既有 redaction 思路，但**必须新增定向测试断言这些标记不出现在 `result_json`**。审计日志沿用现有摘要口径（`AgentRunService.java:222-223` 的 detail 不含正文）。
@@ -196,7 +196,7 @@ A3（`plans/agent-bounded-productization-a3.md`）把有界排障做成了**账�
 
 **AC3 空结果/失败不得写成成功。** `status=done` 且（`answer` 为空或 `refs` 为空数组）→ 400；超时 `recoverOne`、进程异常 `failRun`、预算耗尽保持 `failed/error` 或 `escalated/escalated`，`result_json=null` 或带 `status!=done` 的部分结果；`result_json` UTF-8 > 64KB → 413 且行不变；字段级上限（answer 32KB、refs 50 项/32KB、actions 20 项）越界 → 400。证据：`AgentRunServiceTest` 参数化覆盖这些失败路径，断言 DB 行 status 与 result_json；不存在「空 answer 的 done」行。
 
-**AC4 治理：租户、鉴权、脱敏、保留（Q1 裁决已固化）。** 跨租户 runId → 404；无 token → 403/401；**读取端按 run 的 tenant 与 owner 过滤**：非触发人/owner/platform 的已认证读者可见运行元数据但 `result=null`，非触发人/owner/platform 推进 → 403 且审计有 `forbidden`；`result_json` 不出现 JWT/Authorization/口令/`.env` 值/PII（定向 fixture），脱敏按 §3.3 第 4 条执行；保留期按 §3.3 第 3 条为既有 90 天，`cleanup` 删除终态行连同结果，`running` 行不受影响，不另设口径。证据：`AgentRunEndpointTest`/`AgentRunServiceTest` 断言（含两种身份读同一 run 的 `result` 差异）；`grep` 正则断言证据目录无敏感串；`git diff -- ...AgentRunStore.java` 审查所有 SQL 带 tenant。
+**AC4 治理：租户、鉴权、脱敏、保留（Q1 裁决已固化）。** 跨租户 runId → 404；无 token → 403/401；**读取端按 run 的 tenant 过滤，并在结果字段上按 owner 遮蔽**：`get` 走 `requireReader` + `loadRun`，租户内已认证读者可读运行元数据，但非触发人/createdBy/owner/platform 的读者 `result=null`（`AgentRunService.java:143-146`）；`step/finish/handoff` 等推进路径仍走 `loadManagedRun`，非触发人/owner/platform 推进 → 403 且审计有 `forbidden`（`AgentRunService.java:374-386`）；`result_json` 不出现 JWT/Authorization/口令/`.env` 值/PII（定向 fixture），脱敏按 §3.3 第 4 条执行；保留期按 §3.3 第 3 条为既有 90 天，`cleanup` 删除终态行连同结果，`running` 行不受影响，不另设口径。证据：`AgentRunEndpointTest`/`AgentRunServiceTest` 断言（含两种身份读同一 run 的 `result` 差异、推进路径 403）；`grep` 正则断言证据目录无敏感串；`git diff -- ...AgentRunStore.java` 审查所有 SQL 带 tenant。
 
 **AC5 报告/案例贯通且不降门槛（Q2/Q4 裁决已固化）。** 对已闭单事故：**Q2 正式口径——聊天 `diagnosis_json` 优先、运行结果回退，报告默认呈现用户当场所见**；若 `diagnosis_json` 非空且合法，preview/archive 行为与现状字节一致（回归）；若缺失/为空但存在 `done`+`diagnosed` 且 `result_json` 满足 answer/refs 门槛的运行，则以其构造 diagnosis 快照（含 `meta.gate=none`）渲染报告，且 `reportSha256` 与同快照确定性一致；`refuse`/`clarify`/空 answer/空 refs/未闭单/无 closeNote(归档) 仍按原门槛 409（Q4：案例准入继续拒绝空引用，不为运行结果开例外）。证据：`IncidentCaseServiceTest` 双路径 + 负向门槛用例；`IncidentReportRendererTest` 快照兼容；e2e 端到端断言报告与案例产生。
 
@@ -330,3 +330,4 @@ test -n "$EVID"                                       # 证据目录必须存在
 | --- | --- | --- | --- |
 | 2026-12-13 | draft-v1 | 初稿；基线 `dbe34f6`；四条审计线索全部复核为真 | 草案，未冻结；实现与裁决另走链路 |
 | 2026-12-13 | draft-v2 | §11 五问由 Cc 全部裁决并改为「已裁决」；Q1/Q2/Q3/Q4/Q5 条款固化进 §3.1/§3.2/§3.3/§3.4/§4.1/§5 AC2/AC4/AC5/AC6/§8/§9 R1/§10 | 依据 Cc 2026-12-13 裁决；R1 保留但标注「已按 B 收口」；选项 A 记为后续独立项；ADR 0056 复核未占用 |
+| 2026-12-13 | draft-v3 | §3.3 治理第 1 条代码引用修正：get 走 loadRun + result 遮蔽，step/finish/handoff 走 loadManagedRun；其余不变 | Cc 复核实测 AgentRunService.java:144-147 / :374-392 |
