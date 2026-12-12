@@ -103,6 +103,15 @@ class AgentRunServiceTest {
         return new AgentRunRequests.Step(phase, tool, outcome, "ok", calls);
     }
 
+    /** B14-OS：done 必须带非空 answer 与 refs；这是满足新契约的合法 fixture，断言不变。 */
+    private static AgentRunRequests.Finish doneFinish() {
+        return new AgentRunRequests.Finish("done", "diagnosed", "连接池耗尽",
+                List.of(new AgentRunRequests.Ref("ops/db-pool#c1", "payment-service",
+                        "chunk-1", null, null, null, null, "fresh", null)),
+                List.of(new AgentRunRequests.Action("查看连接池", "kubectl get pods")),
+                null);
+    }
+
     private HttpStatus stepStatus(String runId, int calls) {
         try {
             runs.appendStep(ALICE, runId, step("followup", "ask_ops", "answered", calls));
@@ -161,7 +170,7 @@ class AgentRunServiceTest {
         assertEquals(HttpStatus.NOT_FOUND, status(() -> runs.get(ACME, run.runId())));
         assertEquals(HttpStatus.NOT_FOUND, status(() -> runs.list(ACME, inc.id(), null)));
 
-        runs.finish(ALICE, run.runId(), new AgentRunRequests.Finish("done", "diagnosed"));
+        runs.finish(ALICE, run.runId(), doneFinish());
         assertDoesNotThrow(() -> create(ALICE, inc.id()),
                 "终态把 running_key 置空后，同一事故可以再启动一次");
         assertTrue(auditCount("ok") >= 2, "启动必须留审计");
@@ -189,7 +198,7 @@ class AgentRunServiceTest {
     void finishIsTerminalAndCannotRepeat() {
         AgentRunService.RunView run = create(ALICE, incident().id());
         AgentRunService.RunView done = runs.finish(ALICE, run.runId(),
-                new AgentRunRequests.Finish("done", "diagnosed"));
+                doneFinish());
 
         assertEquals(AgentRun.STATUS_DONE, done.status());
         assertEquals(AgentRun.OUTCOME_DIAGNOSED, done.outcome());
@@ -198,7 +207,7 @@ class AgentRunServiceTest {
         assertEquals("done", done.steps().get(done.steps().size() - 1).path("outcome").asText(),
                 "步骤 outcome 必须落在契约枚举内，diagnosed 只属于运行列");
         assertEquals(HttpStatus.CONFLICT, status(() -> runs.finish(ALICE, run.runId(),
-                new AgentRunRequests.Finish("done", "diagnosed"))));
+                doneFinish())));
     }
 
     @Test
@@ -252,7 +261,7 @@ class AgentRunServiceTest {
                 new AgentRunRequests.Handoff("重复"))));
 
         AgentRunService.RunView done = create(ALICE, incident().id());
-        runs.finish(ALICE, done.runId(), new AgentRunRequests.Finish("done", "diagnosed"));
+        runs.finish(ALICE, done.runId(), doneFinish());
         assertEquals(HttpStatus.CONFLICT, status(() -> runs.handoff(ALICE, done.runId(),
                 new AgentRunRequests.Handoff("已完成无需接管"))));
         assertTrue(auditCount("handoff") >= 1);
@@ -370,7 +379,7 @@ class AgentRunServiceTest {
     @Test
     void retentionPurgesOnlyTerminalRuns() {
         AgentRunService.RunView done = create(ALICE, incident().id());
-        runs.finish(ALICE, done.runId(), new AgentRunRequests.Finish("done", "diagnosed"));
+        runs.finish(ALICE, done.runId(), doneFinish());
         jdbc.update("UPDATE agent_runs SET created_at = ? WHERE run_id = ?",
                 Timestamp.from(Instant.now().minus(Duration.ofDays(91))), done.runId());
 
@@ -413,5 +422,123 @@ class AgentRunServiceTest {
                 new AgentRunRequests.Create("agent-platform1"), null);
         assertEquals(AgentRun.STATUS_RUNNING, run.status());
         assertDoesNotThrow(() -> runs.get(BOB, run.runId()), "同租户 authLevel>=1 可读");
+    }
+
+    // ---- B14-OS / ADR-0056：结果落账、门槛、脱敏、遮蔽 ----
+
+    @Test
+    void finishStoresResultJsonInSameUpdateAndExposesIt() {
+        Incident inc = incident();
+        AgentRunService.RunView run = create(ALICE, inc.id());
+        AgentRunService.RunView done = runs.finish(ALICE, run.runId(), doneFinish());
+
+        assertNotNull(done.result());
+        assertEquals("连接池耗尽", done.result().path("answer").asText());
+        assertEquals(1, done.result().path("refs").size());
+        assertEquals("payment-service", done.result().path("refs").get(0).path("service").asText());
+        assertEquals(1, done.result().path("actions").size());
+        assertEquals("agent-testtrace1", done.result().path("trace").asText());
+        assertNotNull(done.result().path("finished_at").asText());
+        String raw = jdbc.queryForObject("SELECT result_json FROM agent_runs WHERE run_id = ?",
+                String.class, run.runId());
+        assertNotNull(raw, "result_json 必须与 status 在同一 UPDATE 落账");
+        assertEquals("done", jdbc.queryForObject(
+                "SELECT status FROM agent_runs WHERE run_id = ?", String.class, run.runId()));
+        assertTrue(audit.recentSince(0, 500).events().stream().anyMatch(e ->
+                "agent".equals(e.get("action")) && "done".equals(e.get("outcome"))
+                        && String.valueOf(e.get("detail")).contains("result=present")));
+    }
+
+    @Test
+    void doneRequiresNonEmptyAnswerAndRefs() {
+        Incident inc = incident();
+        AgentRunService.RunView run = create(ALICE, inc.id());
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> runs.finish(ALICE, run.runId(),
+                new AgentRunRequests.Finish("done", "diagnosed", "", List.of(), null, null))));
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> runs.finish(ALICE, run.runId(),
+                new AgentRunRequests.Finish("done", "diagnosed", "有答案", null, null, null))));
+        assertEquals(AgentRun.STATUS_RUNNING, runs.get(ALICE, run.runId()).status(),
+                "被拒的 done 不得改变行状态");
+        assertNull(jdbc.queryForObject("SELECT result_json FROM agent_runs WHERE run_id = ?",
+                String.class, run.runId()));
+    }
+
+    @Test
+    void escalatedAndFailedMayCarryPartialResultButNeverDone() {
+        Incident inc = incident();
+        AgentRunService.RunView a = create(ALICE, inc.id());
+        AgentRunService.RunView esc = runs.finish(ALICE, a.runId(),
+                new AgentRunRequests.Finish("escalated", "escalated", "部分答案",
+                        List.of(new AgentRunRequests.Ref("ops/x#c1", "payment-service",
+                                "chunk-1", null, null, null, null, "fresh", null)),
+                        null, null));
+        assertEquals(AgentRun.STATUS_ESCALATED, esc.status());
+        assertNotNull(esc.result(), "部分结果可以落账，但状态不得是 done");
+        assertEquals("部分答案", esc.result().path("answer").asText());
+
+        AgentRunService.RunView b = create(ALICE, inc.id());
+        AgentRunService.RunView failed = runs.finish(ALICE, b.runId(),
+                new AgentRunRequests.Finish("failed", "error"));
+        assertEquals(AgentRun.STATUS_FAILED, failed.status());
+        assertNull(failed.result(), "无结论的 failed 结果字段为 null");
+    }
+
+    @Test
+    void resultOverSizeLimitIsRejectedWithoutChangingRow() {
+        Incident inc = incident();
+        AgentRunService.RunView run = create(ALICE, inc.id());
+        String huge = "x".repeat(AgentRunService.MAX_ANSWER_BYTES + 1);
+        AgentRunRequests.Finish req = new AgentRunRequests.Finish("done", "diagnosed", huge,
+                List.of(new AgentRunRequests.Ref("ops/x#c1", "payment-service",
+                        "chunk-1", null, null, null, null, "fresh", null)), null, null);
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> runs.finish(ALICE, run.runId(), req)),
+                "answer 32KB 上限按字段级 400 拒绝");
+        AgentRunRequests.Finish tooManyRefs = new AgentRunRequests.Finish("done", "diagnosed", "ok",
+                java.util.stream.IntStream.range(0, 51).mapToObj(i ->
+                        new AgentRunRequests.Ref("ops/x#c" + i, "payment-service", null, null,
+                                null, null, null, "fresh", null)).toList(), null, null);
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> runs.finish(ALICE, run.runId(), tooManyRefs)));
+        assertEquals(AgentRun.STATUS_RUNNING, runs.get(ALICE, run.runId()).status());
+    }
+
+    @Test
+    void resultIsRedactedBeforePersist() {
+        Incident inc = incident();
+        AgentRunService.RunView run = create(ALICE, inc.id());
+        String jwt = "eyJ" + "hbGciOiJIUzI1NiJ9.eyJzdWIiOiJhIn0.signature123456";
+        String secretAnswer = "token " + jwt
+                + " password=super-secret-123 Authorization: Bearer abcdefghijklmnopqrst"
+                + " 手机号 13812345678";
+        AgentRunService.RunView done = runs.finish(ALICE, run.runId(),
+                new AgentRunRequests.Finish("done", "diagnosed", secretAnswer,
+                        List.of(new AgentRunRequests.Ref("ops/x#c1", "payment-service",
+                                "chunk-1", null, null, null, null, "fresh", null)),
+                        List.of(new AgentRunRequests.Action("查看", "cmd password=hunter2")), null));
+        String raw = jdbc.queryForObject("SELECT result_json FROM agent_runs WHERE run_id = ?",
+                String.class, run.runId());
+        assertNotNull(raw);
+        assertFalse(raw.contains("eyJhbGciOiJIUzI1NiJ9"), "JWT 不得落账");
+        assertFalse(raw.contains("hunter2"), "口令不得落账");
+        assertFalse(raw.contains("super-secret-123"), "口令值不得落账");
+        assertFalse(raw.contains("Bearer abcdefghijklmnopqrst"), "Authorization 值不得落账");
+        assertFalse(raw.contains("13812345678"), "完整手机号不得落账");
+        assertFalse(raw.contains("hunter2"), "命令里的口令也不得落账");
+        assertTrue(done.result().path("answer").asText().contains("***"));
+    }
+
+    @Test
+    void resultIsOwnerMaskedOnGetButVisibleToCreatorAndPlatform() {
+        Incident inc = incident();
+        AgentRunService.RunView run = create(ALICE, inc.id());
+        runs.finish(ALICE, run.runId(), doneFinish());
+
+        assertNotNull(runs.get(ALICE, run.runId()).result(), "触发人可读 result");
+        assertNotNull(runs.get(PLATFORM, run.runId()).result(), "平台管理员可读 result");
+        // BOB 是同租户已认证读者：可读运行元数据，但 result 被遮蔽。
+        AgentRunService.RunView asBob = runs.get(BOB, run.runId());
+        assertEquals(AgentRun.STATUS_DONE, asBob.status());
+        assertNull(asBob.result(), "非触发人/owner/platform 的读者 result=null");
+        assertEquals(HttpStatus.NOT_FOUND, status(() -> runs.get(ACME, run.runId())),
+                "跨租户 runId 必须是 404");
     }
 }

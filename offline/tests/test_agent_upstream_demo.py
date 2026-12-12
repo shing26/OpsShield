@@ -27,7 +27,9 @@ import localapi  # noqa: E402
 # —— 构造与真网关同形的正文/流 ——
 
 def answer_md(body: str, actions=(), refs=(), failure: bool = False) -> str:
-    """按 OpenAiChatSink 的注入顺序拼正文：答案 → 只读行动契约 → 参考来源 →（异常帧的系统提示）。"""
+    """按 OpenAiChatSink 的真实注入格式拼正文（B14-OS / AC2-Q3 同形 fixture）：
+    答案 → 只读行动契约（actionMarkdown：`N. step\\n   `cmd``）→
+    参考来源（refLine：`[N] breadcrumb · service · ...`）→（异常帧的系统提示）。"""
     parts = [body]
     if actions:
         parts.append("\n\n## 只读行动契约\n")
@@ -35,8 +37,9 @@ def answer_md(body: str, actions=(), refs=(), failure: bool = False) -> str:
             parts.append(f"{i}. {step}\n   `{cmd}`\n")
     if refs:
         parts.append("\n\n## 参考来源\n")
-        for breadcrumb, service in refs:
-            parts.append(f"- {breadcrumb}（{service}）\n")
+        for i, (breadcrumb, service) in enumerate(refs, 1):
+            parts.append(f"[{i}] {breadcrumb} · {service} · 文档 doc-{i}（v1 · published）@digest "
+                         f"（未过期：2026-01-01）\n")
     if failure:
         parts.append("\n\n【系统提示】本轮回答因网关内部异常中断，请稍后重试或联系值班 SRE。")
     return "".join(parts)
@@ -175,6 +178,28 @@ def test_parse_answer_headers_take_last_occurrence():
     parsed = demo.parse_answer(text)
     assert parsed.text == "排查思路参见 ## 参考来源 一节的写法。"
     assert parsed.refs == [("ops/db-pool-tuning#c1", "order-service")]
+
+
+def test_parse_answer_matches_openai_sink_refline_and_actionmarkdown():
+    """AC2-Q3 正向 fixture：按 OpenAiChatSink.refLine()/actionMarkdown() 真实格式构造，
+    断言解析出非空 refs 与 actions（防止 fidelity 失败被静默写成 done）。"""
+    text = ("连接池打满。\n\n## 只读行动契约\n"
+            "1. 查看连接池\n   `mysql -e 'show status like \"Threads_connected\"'`\n"
+            "2. 查看慢查询\n   `mysql -e 'select 1'`\n\n## 参考来源\n"
+            "[1] ops/db-pool-tuning#c1 · order-service · 文档 RUNBOOK-DB-01（v3 · published）"
+            "@abc123（未过期：2026-12-01）\n"
+            "[2] ops/slow-query#c2 · order-service · 文档 DOC-2（版本未知 · 状态未知）"
+            "（审查日期未标注）\n")
+    parsed = demo.parse_answer(text)
+    assert parsed.text == "连接池打满。"
+    assert parsed.actions == [
+        ("查看连接池", "mysql -e 'show status like \"Threads_connected\"'"),
+        ("查看慢查询", "mysql -e 'select 1'"),
+    ]
+    assert parsed.refs == [
+        ("ops/db-pool-tuning#c1", "order-service"),
+        ("ops/slow-query#c2", "order-service"),
+    ]
 
 
 def test_join_sse_skips_non_data_and_bad_json():
@@ -383,14 +408,20 @@ class _FakeLedger:
             "service": "payment-service", "errorCode": "50012_DB_TIMEOUT", "env": "prod"}
         self.trace_id = self.run["traceId"]
         self.steps = []
-        self.finished = []
+        self.finished = []  # (status, outcome, result_body_or_None)
 
     def record(self, phase, outcome, calls, detail):
         self.steps.append({"phase": phase, "outcome": outcome,
                            "calls": calls, "detail": detail})
 
-    def finish(self, status, outcome):
-        self.finished.append((status, outcome))
+    def finish(self, status, outcome, answer=None):
+        body = None
+        if answer is not None:
+            body = {"answer": answer.text,
+                    "refs": [{"breadcrumb": b, "service": s} for b, s in answer.refs],
+                    "actions": [{"step": s, "command": c} for s, c in answer.actions],
+                    "trace": self.trace_id}
+        self.finished.append((status, outcome, body))
 
 
 def test_incident_alert_carries_query_error_code_and_labels():
@@ -440,7 +471,13 @@ def test_bounded_main_finishes_done_with_preissued_token(monkeypatch, capsys, in
     monkeypatch.setattr(demo, "BoundedLedger", lambda base, token, run_id: ledger)
 
     assert demo.bounded_main("http://localhost:8081", ledger.run["runId"]) == 0
-    assert ledger.finished == [("done", "diagnosed")]
+    assert len(ledger.finished) == 1
+    assert ledger.finished[0][:2] == ("done", "diagnosed")
+    body = ledger.finished[0][2]
+    assert body["answer"] == "连接池耗尽。"
+    assert body["refs"] == [{"breadcrumb": "ops/db-pool-tuning#c1", "service": "order-service"}]
+    assert body["actions"] == [{"step": "查看连接池", "command": "mysql -e 'show status'"}]
+    assert body["trace"] == ledger.trace_id
     assert fake.logins == 0, "有界模式必须使用网关注入的短时 JWT，不得再登录"
     out = capsys.readouterr().out
     assert "status=done calls=1" in out and "连接池耗尽" not in out
@@ -453,7 +490,21 @@ def test_bounded_main_finishes_failed_on_gateway_error(monkeypatch, install):
     monkeypatch.setattr(demo, "BoundedLedger", lambda base, token, run_id: ledger)
 
     assert demo.bounded_main("http://localhost:8081", ledger.run["runId"]) == 2
-    assert ledger.finished == [("failed", "error")]
+    assert ledger.finished[0][:2] == ("failed", "error")
+    assert ledger.finished[0][2] is None, "网关异常不得写结构化结论"
+
+
+def test_bounded_main_escalates_when_refs_cannot_be_parsed(monkeypatch, install):
+    """AC2-Q3：真网关格式仍解析不出 refs 时，必须升级 escalated，绝不静默 done。"""
+    install([answer_md("疑似配置问题，但没有可解析的引用来源。", actions=[
+        ("查看", "kubectl get pods")])])  # 无 refs
+    ledger = _FakeLedger()
+    monkeypatch.setenv("OPSPILOT_AGENT_TOKEN", "preissued-jwt")
+    monkeypatch.setattr(demo, "BoundedLedger", lambda base, token, run_id: ledger)
+
+    assert demo.bounded_main("http://localhost:8081", ledger.run["runId"]) == 0
+    assert ledger.finished[0][0] == "escalated" and ledger.finished[0][1] == "escalated"
+    assert all(f[0] != "done" for f in ledger.finished), "fidelity 失败不得写成 done"
 
 
 def test_bounded_main_requires_injected_token(monkeypatch, capsys):

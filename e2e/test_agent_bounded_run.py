@@ -75,12 +75,50 @@ def test_bounded_run_is_visible_replayable_and_offers_report(server, browser):
         assert steps.count() >= 1, "完成运行必须至少有一条可回放步骤"
         assert any("triage" == steps.nth(i).get_attribute("data-phase")
                    for i in range(steps.count())), "缺少 triage 步骤"
-        expect(card.locator('[data-act="previewreport"]')).to_be_visible()
+
+        # B14-OS AC7：运行卡三态；未结单时报告按钮不可点，必须给出原因（不发必然 409 的请求）。
+        expect(card.locator('[data-run-result="trusted"]')).to_be_visible()
+        expect(card.locator('[data-run-result="trusted"]')).to_contain_text("有结论")
+        expect(card.locator('[data-act="previewreport"]')).to_have_count(0)
+        reason = card.locator("[data-report-reason]")
+        expect(reason).to_be_visible()
+        expect(reason).to_contain_text("未结单")
 
         token = page.evaluate("sessionStorage.getItem('opspilot.session.jwt.a')")
         first_sig = _run_signature(server, token, first)
         assert first_sig and first_sig[-1] == ("finish", "none", "done", 0)
         assert sum(x[3] for x in first_sig) <= 2
+
+        # AC8 步骤 1：GET 运行必须暴露结构化结论与引用。
+        _, runs = api(server, "GET",
+                      f"/api/v1/copilot/incidents/{first}/agent-runs", token)
+        run_id = runs["runs"][0]["runId"]
+        _, run = api(server, "GET", f"/api/v1/copilot/agent-runs/{run_id}", token)
+        assert run["result"]["answer"].strip(), "完成运行必须落非空 answer"
+        assert run["result"]["refs"], "完成运行必须落非空 refs"
+        assert run["result"]["actions"], "只读行动契约必须随结果落账"
+
+        # AC5/AC6：聊天诊断缺失时报告回退运行结果，并标明来源；归档仍走人工 confirm。
+        api(server, "PATCH", f"/api/v1/copilot/incidents/{first}", token, {
+            "status": "closed",
+            "closeNote": "扩容连接池并回滚配置后恢复",
+        })
+        page.reload()
+        page.locator('#incFilter [data-filter="closed"]').click()
+        row = page.locator(f'button.inc[data-inc="{first}"]')
+        expect(row).to_be_visible(timeout=20000)
+        row.click()
+        card = page.locator('[data-testid="agent-run"]')
+        expect(card.locator('[data-act="previewreport"]')).to_be_visible(timeout=20000)
+        card.locator('[data-act="previewreport"]').click()
+        expect(page.locator("#reportDialog")).to_be_visible()
+        expect(page.locator("#reportBody")).to_contain_text("有界运行结果（非聊天诊断）",
+                                                           timeout=20000)
+        expect(page.locator("#reportBody")).to_contain_text("诊断结论")
+        page.locator('#reportFoot [data-act="archivecase"]').click()
+        expect(page.locator("#reportBody")).to_contain_text("已归档为案例", timeout=20000)
+        page.locator('#reportDialog .modal-hd [data-close="reportDialog"]').click()
+        expect(page.locator("#reportDialog")).to_be_hidden()
 
         second = _create_only(page, unique("E2E 有界排障复跑"), query,
                               "payment-service", "50012_DB_TIMEOUT")

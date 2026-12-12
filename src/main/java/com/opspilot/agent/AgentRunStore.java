@@ -28,6 +28,7 @@ public class AgentRunStore {
             rs.getString("outcome"),
             rs.getString("case_id"),
             rs.getString("steps_json"),
+            rs.getString("result_json"),
             rs.getString("trace_id"),
             rs.getString("running_key"),
             rs.getString("created_by"),
@@ -70,14 +71,22 @@ public class AgentRunStore {
                 MAPPER, tenant, incidentId, limit);
     }
 
+    /** B14-OS：回退报告用——按 tenant 找该事故最近的、带结果的 done/diagnosed 运行。 */
+    public List<AgentRun> listWithResult(String tenant, String incidentId, int limit) {
+        return jdbc.query("SELECT * FROM agent_runs WHERE tenant = ? AND incident_id = ?"
+                        + " AND status = 'done' AND outcome = 'diagnosed' AND result_json IS NOT NULL"
+                        + " ORDER BY finished_at DESC, run_id DESC LIMIT ?",
+                MAPPER, tenant, incidentId, limit);
+    }
+
     public void insert(AgentRun run) {
         jdbc.update("INSERT INTO agent_runs (run_id, tenant, incident_id, status, budget, used,"
-                        + " outcome, case_id, steps_json, trace_id, running_key, created_by,"
+                        + " outcome, case_id, steps_json, result_json, trace_id, running_key, created_by,"
                         + " created_at, finished_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 run.runId(), run.tenant(), run.incidentId(), run.status(), run.budget(), run.used(),
-                run.outcome(), run.caseId(), run.stepsJson(), run.traceId(), run.runningKey(),
-                run.createdBy(), Timestamp.from(run.createdAt()),
+                run.outcome(), run.caseId(), run.stepsJson(), run.resultJson(), run.traceId(),
+                run.runningKey(), run.createdBy(), Timestamp.from(run.createdAt()),
                 run.finishedAt() == null ? null : Timestamp.from(run.finishedAt()));
     }
 
@@ -95,12 +104,13 @@ public class AgentRunStore {
                 stepsJson, tenant, runId);
     }
 
+    /** 终态与结果在同一 UPDATE 内落账（B14-OS / ADR-0056）；返回 0 表示已被并发终结。 */
     public int finish(String tenant, String runId, String status, String outcome,
-                      String stepsJson, Instant finishedAt) {
+                      String stepsJson, String resultJson, Instant finishedAt) {
         return jdbc.update("UPDATE agent_runs SET status = ?, outcome = ?, steps_json = ?,"
-                        + " finished_at = ?, running_key = NULL"
+                        + " result_json = ?, finished_at = ?, running_key = NULL"
                         + " WHERE tenant = ? AND run_id = ? AND status = 'running'",
-                status, outcome, stepsJson, Timestamp.from(finishedAt), tenant, runId);
+                status, outcome, stepsJson, resultJson, Timestamp.from(finishedAt), tenant, runId);
     }
 
     public List<AgentRun> listRunningBefore(Instant cutoff, int limit) {

@@ -3889,9 +3889,31 @@ function agentRunCard(inc) {
     } else {
       body += '<div class="empty">读取步骤…</div>';
     }
+    // B14-OS / ADR-0056：运行卡结果三态（有结论 / 暂无结论 / 未采信（部分））。
+    const resultState = run.status === 'done' && detail && detail.result
+      ? (detail.result.answer && detail.result.refs && detail.result.refs.length
+        ? 'trusted' : 'partial')
+      : 'none';
+    let resultLine;
+    if (resultState === 'trusted') {
+      resultLine = '<span class="tag" data-run-result="trusted">有结论</span>';
+    } else if (resultState === 'partial') {
+      resultLine = '<span class="tag" data-run-result="partial">未采信（部分）</span>';
+    } else {
+      resultLine = '<span class="tag" data-run-result="none">暂无结论</span>';
+    }
+    body = resultLine + body;
     const acts = [];
-    if (run.status === 'done' && run.outcome === 'diagnosed') {
+    // AC7：只有「已闭单 + 可信结论」才可点；其余状态给出原因，避免发出必然 409 的请求。
+    const reportReady = inc.status === 'closed' && run.status === 'done'
+      && run.outcome === 'diagnosed' && resultState === 'trusted';
+    if (reportReady) {
       acts.push('<button type="button" class="btn pri" data-act="previewreport">生成复盘报告</button>');
+    } else {
+      const why = inc.status !== 'closed' ? '事故单未结单，结单后才能生成复盘报告'
+        : resultState === 'partial' ? '运行结果未采信（缺少结论或引用）'
+          : (run.status === 'done' ? '运行尚未产出可核对结论' : '运行未完成且无可用结论');
+      acts.push('<span class="note" data-report-reason="' + esc(why) + '">复盘报告不可用：' + esc(why) + '</span>');
     }
     if ((run.status === 'escalated' || run.status === 'failed') && !handed && canArchive(inc)) {
       acts.push('<button type="button" class="btn pri" data-act="agenthandoff" data-run="'

@@ -285,4 +285,93 @@ class IncidentCaseServiceTest {
         assertEquals(HttpStatus.BAD_REQUEST, status(() -> cases.list(ALICE, null, null, null, "51")));
         assertEquals(HttpStatus.BAD_REQUEST, status(() -> cases.list(ALICE, null, null, null, "abc")));
     }
+
+    // ---- B14-OS / ADR-0056 Q2：聊天诊断优先、运行结果回退 ----
+
+    /** 已闭单但没有聊天诊断快照的事故（结单结论非空，供归档）。 */
+    private Incident closedIncidentWithoutDiagnosis(String clientId, String title) {
+        Incident i = createIncident(clientId, title, "payment-service", "E-B14");
+        incidents.patch(ALICE, i.id(), new IncidentRequests.Patch(null, null, null, null, null, null,
+                "closed", null, null, null, "[]", "扩容后恢复"));
+        return incidents.get(ALICE, i.id());
+    }
+
+    private void insertRunResult(String runId, String incidentId, String resultJson, String status,
+                                 String outcome) {
+        jdbc.update("INSERT INTO agent_runs (run_id, tenant, incident_id, status, budget, used,"
+                        + " outcome, steps_json, result_json, trace_id, running_key, created_by,"
+                        + " created_at, finished_at)"
+                        + " VALUES (?, 'tenant-1', ?, ?, 2, 1, ?, '[]', ?, ?, NULL, 't1-alice',"
+                        + " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                runId, incidentId, status, outcome, resultJson, "agent-" + runId);
+    }
+
+    private static String runResult(String answer, int refs) {
+        StringBuilder sb = new StringBuilder("{\"answer\":\"").append(answer.replace("\"", "\\\""))
+                .append("\",\"refs\":[");
+        for (int i = 0; i < refs; i++) {
+            if (i > 0) sb.append(',');
+            sb.append("{\"breadcrumb\":\"排查步骤 > 第").append(i + 1)
+                    .append("步\",\"service\":\"payment-service\",\"chunkId\":\"chunk-").append(i)
+                    .append("\",\"staleness\":\"fresh\"}");
+        }
+        return sb.append("],\"actions\":[{\"step\":\"查看连接数\",\"command\":\"kubectl get pods\"}],")
+                .append("\"trace\":\"agent-runtrace1\",\"finished_at\":\"2026-12-13T00:00:00Z\"}")
+                .toString();
+    }
+
+    @Test
+    void previewFallsBackToRunResultWhenChatDiagnosisMissing() {
+        Incident inc = closedIncidentWithoutDiagnosis("c-b14-fallback", "运行结果回退");
+        insertRunResult("run_b14_fallback", inc.id(), runResult("连接池耗尽，需扩容", 2),
+                "done", "diagnosed");
+
+        IncidentCaseService.Preview preview = cases.preview(ALICE, inc.id());
+        assertTrue(preview.markdown().contains("## 3. 诊断结论"));
+        assertTrue(preview.markdown().contains("【来源：有界运行结果（非聊天诊断）】"),
+                "AC6：回退报告必须标明来源");
+        assertTrue(preview.markdown().contains("连接池耗尽，需扩容"));
+        assertTrue(preview.markdown().contains("## 4. 证据（2 条）"));
+        assertTrue(preview.markdown().contains("kubectl get pods"),
+                "回退快照必须保留只读行动契约");
+
+        IncidentCaseService.Archived archived = cases.archive(ALICE, inc.id(), null, null, true);
+        assertTrue(archived.created(), "回退快照满足门槛时归档必须成功");
+        assertEquals(64, archived.reportSha256().length());
+    }
+
+    @Test
+    void chatDiagnosisTakesPriorityOverRunResult() {
+        Incident inc = closedIncidentWithGate("c-b14-priority", "聊天优先", "payment-service",
+                "E-B14P", "none", 1);
+        insertRunResult("run_b14_priority", inc.id(), runResult("运行结果里的结论文本", 1),
+                "done", "diagnosed");
+
+        String md = cases.preview(ALICE, inc.id()).markdown();
+        assertTrue(md.contains("结论"), "聊天快照优先：报告呈现用户当场所见");
+        assertFalse(md.contains("【来源：有界运行结果（非聊天诊断）】"),
+                "AC6：聊天快照存在时不得回退运行结果");
+        assertFalse(md.contains("运行结果里的结论文本"));
+    }
+
+    @Test
+    void runResultWithoutRefsOrAnswerCannotUnlockReport() {
+        Incident noRefs = closedIncidentWithoutDiagnosis("c-b14-norefs", "运行结果无引用");
+        insertRunResult("run_b14_norefs", noRefs.id(), runResult("只有结论", 0), "done", "diagnosed");
+        assertEquals(HttpStatus.CONFLICT, status(() -> cases.preview(ALICE, noRefs.id())),
+                "AC5/Q4：空引用不得为运行结果开例外");
+
+        Incident noRun = closedIncidentWithoutDiagnosis("c-b14-norun", "无任何结论");
+        assertEquals(HttpStatus.CONFLICT, status(() -> cases.preview(ALICE, noRun.id())),
+                "既无聊天诊断也无运行结果时必须 409");
+    }
+
+    @Test
+    void escalatedRunResultDoesNotUnlockReport() {
+        Incident inc = closedIncidentWithoutDiagnosis("c-b14-escalated", "升级运行");
+        insertRunResult("run_b14_escalated", inc.id(), runResult("部分答案", 1),
+                "escalated", "escalated");
+        assertEquals(HttpStatus.CONFLICT, status(() -> cases.preview(ALICE, inc.id())),
+                "AC5：只有 done+diagnosed 运行可回退，escalated 部分结果不得解锁");
+    }
 }

@@ -46,6 +46,12 @@ public class AgentRunService {
 
     static final int BUDGET = 2;
     static final int MAX_STEPS_BYTES = 64 * 1024;
+    /** B14-OS / ADR-0056：result_json 与 steps_json 同为 64KB（UTF-8），超限 413 不截断。 */
+    static final int MAX_RESULT_BYTES = 64 * 1024;
+    static final int MAX_ANSWER_BYTES = 32 * 1024;
+    static final int MAX_REFS = 50;
+    static final int MAX_REFS_BYTES = 32 * 1024;
+    static final int MAX_ACTIONS = 20;
     private static final int MAX_DETAIL = 500;
     private static final int DEFAULT_LIST_LIMIT = 20;
     private static final int MAX_LIST_LIMIT = 50;
@@ -71,12 +77,14 @@ public class AgentRunService {
     private final ObjectMapper json;
     private final long staleAfterMinutes;
     private final long retentionDays;
+    private final int resultMaxBytes;
     private final TransactionTemplate transaction;
 
     public AgentRunService(AgentRunStore runs, IncidentStore incidents, AuditService audit,
                            AgentRunLauncher launcher, ObjectMapper json,
                            @Value("${opspilot.agent.stale-after-minutes:10}") long staleAfterMinutes,
                            @Value("${opspilot.agent.retention-days:90}") long retentionDays,
+                           @Value("${opspilot.agent.result-max-bytes:65536}") int resultMaxBytes,
                            PlatformTransactionManager transactionManager) {
         this.runs = runs;
         this.incidents = incidents;
@@ -85,6 +93,7 @@ public class AgentRunService {
         this.json = json;
         this.staleAfterMinutes = staleAfterMinutes;
         this.retentionDays = retentionDays;
+        this.resultMaxBytes = resultMaxBytes > 0 ? resultMaxBytes : MAX_RESULT_BYTES;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -95,7 +104,8 @@ public class AgentRunService {
 
     public record RunView(String runId, String incidentId, String status, int budget, int used,
                           String outcome, String caseId, String traceId, String createdBy,
-                          Instant createdAt, Instant finishedAt, List<JsonNode> steps) {
+                          Instant createdAt, Instant finishedAt, List<JsonNode> steps,
+                          JsonNode result) {
     }
 
     public RunView create(UserContext user, String incidentId, AgentRunRequests.Create req,
@@ -115,6 +125,7 @@ public class AgentRunService {
                 "",
                 null,
                 "[]",
+                null,
                 traceId,
                 runningKey(user.tenantId(), inc.id()),
                 user.sub(),
@@ -142,7 +153,12 @@ public class AgentRunService {
 
     public RunView get(UserContext user, String runId) {
         requireReader(user);
-        return view(loadRun(user, runId));
+        AgentRun run = loadRun(user, runId);
+        // B14-OS / AC4：租户内已认证读者可读运行元数据，result 按 owner 遮蔽。
+        boolean visible = user.sub().equals(run.createdBy())
+                || "platform".equals(user.role())
+                || manages(user, loadIncident(user, run.incidentId()));
+        return view(run, !visible);
     }
 
     @Transactional
@@ -177,7 +193,7 @@ public class AgentRunService {
                     "预算耗尽：拒绝第 " + (run.used() + 1) + " 次网关调用，升级人工"));
             String next = writeSteps(steps);
             int updated = runs.finish(run.tenant(), run.runId(), AgentRun.STATUS_ESCALATED,
-                    AgentRun.OUTCOME_ESCALATED, next, now);
+                    AgentRun.OUTCOME_ESCALATED, next, null, now);
             if (updated == 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "运行已被并发终结");
             }
@@ -212,15 +228,18 @@ public class AgentRunService {
         }
         ArrayNode steps = parseSteps(run.stepsJson());
         Instant now = Instant.now();
+        // B14-OS / ADR-0056：结构化结论与 status 同一 UPDATE 落账；finished_at 与外层一致。
+        String resultJson = buildResultJson(req, run, status, now);
         steps.add(step(now, "finish", "none", terminalStepOutcome(status), 0,
                 "运行完成：" + status));
         String next = writeSteps(steps);
-        int updated = runs.finish(run.tenant(), run.runId(), status, outcome, next, now);
+        int updated = runs.finish(run.tenant(), run.runId(), status, outcome, next, resultJson, now);
         if (updated == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "运行已被并发终结");
         }
         audit.logIncident(user, run.incidentId(), "agent", status,
-                "runId=" + run.runId() + " traceId=" + run.traceId() + " outcome=" + outcome);
+                "runId=" + run.runId() + " traceId=" + run.traceId() + " outcome=" + outcome
+                        + " result=" + (resultJson == null ? "none" : "present"));
         return view(loadRun(user, run.runId()));
     }
 
@@ -287,7 +306,7 @@ public class AgentRunService {
             // 原步骤已接近 64KB：不追加、不替换、不丢失。
         }
         if (runs.finish(run.tenant(), run.runId(), AgentRun.STATUS_FAILED,
-                AgentRun.OUTCOME_ERROR, next, now) == 0) {
+                AgentRun.OUTCOME_ERROR, next, null, now) == 0) {
             return false;
         }
         UserContext system = new UserContext("system", "system", 3, run.tenant());
@@ -319,7 +338,7 @@ public class AgentRunService {
                     // 步骤已满：保留历史，只用运行列表达进程失败。
                 }
                 if (runs.finish(run.tenant(), run.runId(), AgentRun.STATUS_FAILED,
-                        AgentRun.OUTCOME_ERROR, next, now) > 0) {
+                        AgentRun.OUTCOME_ERROR, next, null, now) > 0) {
                     UserContext system = new UserContext("system", "system", 3, run.tenant());
                     audit.logIncident(system, run.incidentId(), "agent", "failed",
                             "runId=" + run.runId() + " traceId=" + run.traceId() + " launcher");
@@ -427,11 +446,176 @@ public class AgentRunService {
     }
 
     private RunView view(AgentRun r) {
+        return view(r, false);
+    }
+
+    /**
+     * B14-OS / ADR-0056：结果字段按 owner 遮蔽。
+     * `maskResult=true` 用于 get 路径——租户内已认证读者可读运行元数据，但只有触发人 /
+     * createdBy / owner / platform 能看到 result；其他推进路径走 loadManagedRun，天然可见。
+     */
+    private RunView view(AgentRun r, boolean maskResult) {
         List<JsonNode> steps = new ArrayList<>();
         parseSteps(r.stepsJson()).forEach(steps::add);
+        JsonNode result = null;
+        if (r.resultJson() != null) {
+            try {
+                result = json.readTree(r.resultJson());
+            } catch (RuntimeException e) {
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "运行结果损坏");
+            }
+        }
+        if (maskResult) {
+            result = null;
+        }
         return new RunView(r.runId(), r.incidentId(), r.status(), r.budget(), r.used(),
                 r.outcome(), r.caseId(), r.traceId(), r.createdBy(), r.createdAt(),
-                r.finishedAt(), steps);
+                r.finishedAt(), steps, result);
+    }
+
+    // ---- B14-OS / ADR-0056：结构化结果落账、校验与脱敏 ----
+
+    /**
+     * 从 Finish 请求构造 result_json。无结果字段时返回 null（与空 answer 严格区分）。
+     * done 必须 answer 非空且 refs 非空，否则 400；字段级/总量上限越界一律拒绝，不截断。
+     * 落账前对 answer/refs/actions 做服务端脱敏，禁止 JWT/口令 入库。
+     */
+    private String buildResultJson(AgentRunRequests.Finish req, AgentRun run,
+                                   String status, Instant finishedAt) {
+        if (req == null) {
+            requireDoneResult(status, null, null);
+            return null;
+        }
+        String rawAnswer = req.answer();
+        List<AgentRunRequests.Ref> rawRefs = req.refs();
+        List<AgentRunRequests.Action> rawActions = req.actions();
+        boolean anyResult = rawAnswer != null || rawRefs != null || rawActions != null
+                || req.trace() != null;
+        requireDoneResult(status, rawAnswer, rawRefs);
+
+        ObjectNode out = json.createObjectNode();
+        // 键固定：缺省字段用 null/[]，不省略键以区分「无结果」与「字段缺失」。
+        out.putNull("answer");
+        out.putArray("refs");
+        out.putArray("actions");
+        out.putNull("trace");
+        out.put("finished_at", finishedAt.toString());
+        if (!anyResult) {
+            return null;
+        }
+
+        String trace = req.trace() == null || req.trace().isBlank() ? run.traceId() : req.trace().trim();
+        if (!TRACE.matcher(trace).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "result.trace 必须是 8..64 位 [A-Za-z0-9_-]");
+        }
+        out.put("trace", redact(trace));
+
+        if (rawAnswer != null) {
+            String answer = redact(rawAnswer);
+            if (utf8(answer) > MAX_ANSWER_BYTES) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "result.answer 超过 32KB");
+            }
+            out.put("answer", answer);
+        }
+
+        if (rawRefs != null) {
+            if (rawRefs.size() > MAX_REFS) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "result.refs 超过 50 项");
+            }
+            ArrayNode refs = (ArrayNode) out.get("refs");
+            int bytes = 0;
+            for (AgentRunRequests.Ref r : rawRefs) {
+                if (r == null) continue;
+                if (isBlank(r.breadcrumb()) || isBlank(r.service())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "result.refs 每项必须含 breadcrumb 与 service");
+                }
+                ObjectNode n = refs.addObject();
+                n.put("breadcrumb", redact(r.breadcrumb()));
+                n.put("service", redact(r.service()));
+                putIfPresent(n, "chunkId", r.chunkId());
+                putIfPresent(n, "docId", r.docId());
+                if (r.docVersion() != null) n.put("docVersion", r.docVersion());
+                putIfPresent(n, "docStatus", r.docStatus());
+                putIfPresent(n, "docDigest", r.docDigest());
+                putIfPresent(n, "staleness", r.staleness());
+                putIfPresent(n, "reviewedAt", r.reviewedAt());
+            }
+            bytes = utf8(json.writeValueAsString(refs));
+            if (bytes > MAX_REFS_BYTES) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "result.refs 超过 32KB");
+            }
+        }
+
+        if (rawActions != null) {
+            if (rawActions.size() > MAX_ACTIONS) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "result.actions 超过 20 项");
+            }
+            ArrayNode actions = (ArrayNode) out.get("actions");
+            for (AgentRunRequests.Action a : rawActions) {
+                if (a == null) continue;
+                ObjectNode n = actions.addObject();
+                n.put("step", redact(a.step()));
+                n.put("command", redact(a.command()));
+            }
+        }
+
+        String raw = json.writeValueAsString(out);
+        if (utf8(raw) > resultMaxBytes) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                    "运行结果超过 64KB，拒绝写入");
+        }
+        return raw;
+    }
+
+    private static void requireDoneResult(String status, String answer,
+                                          List<AgentRunRequests.Ref> refs) {
+        if (!AgentRun.STATUS_DONE.equals(status)) return;
+        if (isBlank(answer)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "done 运行必须带非空 answer");
+        }
+        if (refs == null || refs.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "done 运行必须带非空 refs");
+        }
+    }
+
+    private void putIfPresent(ObjectNode node, String key, String value) {
+        if (value != null && !value.isBlank()) node.put(key, redact(value));
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    private static int utf8(String s) {
+        return s == null ? 0 : s.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    /**
+     * 服务端最小脱敏：JWT / Bearer 头 / 口令赋值 / .env 赋值 / 常见 PII 标记。
+     * 只做保守替换，不改写正文语义；定向测试断言这些标记不出现在 result_json。
+     */
+    private static String redact(String raw) {
+        if (raw == null || raw.isEmpty()) return raw;
+        String s = raw;
+        // Authorization 头与其值
+        s = s.replaceAll("(?i)Authorization\\s*[:=]\\s*Bearer\\s+[A-Za-z0-9._~+/=-]+",
+                "Authorization: Bearer ***");
+        s = s.replaceAll("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]{16,}", "Bearer ***");
+        // JWT 三段式
+        s = s.replaceAll("(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+",
+                "***");
+        // 口令 / 密钥赋值（含 .env 风格 KEY=VALUE），保留键名，替换值
+        s = s.replaceAll("(?i)\\b(password|passwd|pwd|secret|token|api[_-]?key|JWT_SECRET)\\b"
+                        + "\\s*[:=]\\s*[^\\s,;\"']+", "$1=***");
+        // 常见 PII：完整手机号 / 身份证 / 信用卡号
+        s = s.replaceAll("(?<!\\d)1[3-9]\\d{9}(?!\\d)", "***");
+        s = s.replaceAll("(?<!\\d)\\d{17}[0-9Xx](?!\\d)", "***");
+        s = s.replaceAll("(?<!\\d)(?:\\d[ -]?){13,18}\\d(?!\\d)", "***");
+        return s;
     }
 
     private ArrayNode parseSteps(String raw) {

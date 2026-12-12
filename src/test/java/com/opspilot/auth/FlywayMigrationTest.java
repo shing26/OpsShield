@@ -175,7 +175,7 @@ class FlywayMigrationTest {
         }
     }
 
-    /** V15 新增有界排障运行账本：14 列、running_key 唯一、预算固定 2。 */
+    /** V15 账本 + V16 结果列：15 列、running_key 唯一、预算固定 2、旧行 result_json 为 NULL。 */
     private static void assertAgentRuns(DataSource ds) throws Exception {
         try (Connection c = ds.getConnection(); Statement st = c.createStatement()) {
             try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM agent_runs")) {
@@ -185,7 +185,17 @@ class FlywayMigrationTest {
             try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS"
                     + " WHERE TABLE_NAME = 'AGENT_RUNS'")) {
                 assertTrue(rs.next());
-                assertEquals(14, rs.getInt(1), "V15 运行账本列数必须与契约一致");
+                assertEquals(15, rs.getInt(1), "V15+V16 运行账本列数必须与契约一致");
+            }
+            try (ResultSet rs = st.executeQuery("SELECT DATA_TYPE, IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS"
+                    + " WHERE TABLE_NAME = 'AGENT_RUNS' AND COLUMN_NAME = 'RESULT_JSON'")) {
+                assertTrue(rs.next(), "V16 必须新增 result_json 列");
+                // H2 的 PostgreSQL 兼容模式把 TEXT 报成 CHARACTER VARYING；PG16 侧由
+                // PostgresMigrationStorageIT 断言真实 TEXT 类型。
+                assertTrue(rs.getString(1).toUpperCase(java.util.Locale.ROOT)
+                                .startsWith("CHARACTER VARYING"),
+                        "result_json 必须是文本列");
+                assertEquals("YES", rs.getString(2), "result_json 必须可空（旧行无结论 = NULL）");
             }
             try (ResultSet rs = st.executeQuery("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.INDEX_COLUMNS"
                     + " WHERE INDEX_NAME = 'UQ_AGENT_RUNS_RUNNING' ORDER BY ORDINAL_POSITION")) {
@@ -210,6 +220,11 @@ class FlywayMigrationTest {
             assertTrue(duplicateRejected, "同一事故第二个 running 必须被 running_key 唯一索引拒绝");
             st.execute("UPDATE agent_runs SET running_key = NULL, status = 'done',"
                     + " outcome = 'diagnosed', finished_at = CURRENT_TIMESTAMP WHERE run_id = 'run_v15'");
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT result_json FROM agent_runs WHERE run_id = 'run_v15'")) {
+                assertTrue(rs.next(), "V15 旧行必须保留");
+                assertNull(rs.getString(1), "V16 只加列：旧行 result_json 必须为 NULL（无结论）");
+            }
             boolean budgetRejected = false;
             try {
                 st.execute("INSERT INTO agent_runs (run_id, tenant, incident_id, status, budget, used,"

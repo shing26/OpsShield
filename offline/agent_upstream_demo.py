@@ -191,10 +191,16 @@ def parse_answer(text: str) -> ParsedAnswer:
         sections[header] = cleaned[start + len(header):end]
     body = cleaned[:found[0][0]] if found else cleaned
 
-    for m in re.finditer(r"^\d+\.\s*(.+?)\n\s*`(.+?)`\s*$",
+    # 只读行动契约：OpenAiChatSink.actionMarkdown() 固定形状 `N. step\n   `cmd``（3 空格缩进）。
+    for m in re.finditer(r"^(\d+)\.\s*(.+?)\n[ \t]+`(.+?)`\s*$",
                          sections.get(ACTIONS_HEADER, ""), re.M):
-        parsed.actions.append((m.group(1).strip(), m.group(2).strip()))
-    for m in re.finditer(r"^-\s*(.+?)（(.+?)）\s*$", sections.get(REFS_HEADER, ""), re.M):
+        parsed.actions.append((m.group(2).strip(), m.group(3).strip()))
+    # 参考来源：OpenAiChatSink.refLine() 固定形状
+    #   `[N] breadcrumb · service · 文档 id（vN · 状态）@摘要（时效）`
+    # 时效段用全角括号包裹，故不能用非贪婪到来源末尾的简单 `（(.+?)）`。取前两段
+    # `breadcrumb` 与 `service`（以 " · " 分隔），其余 provenance 不为落账所需。
+    for m in re.finditer(r"^\[\d+\]\s*(.+?)\s*·\s*([^·\n]+?)(?:\s*·|\s*（|$)",
+                         sections.get(REFS_HEADER, ""), re.M):
         parsed.refs.append((m.group(1).strip(), m.group(2).strip()))
     parsed.text = body.strip()
     return parsed
@@ -265,10 +271,19 @@ class BoundedLedger:
             {"phase": phase, "tool": "ask_ops", "outcome": outcome,
              "calls": calls, "detail": str(detail)[:500]}, self.token)
 
-    def finish(self, status: str, outcome: str) -> None:
+    def finish(self, status: str, outcome: str, answer: ParsedAnswer | None = None) -> None:
+        """终态落账：有结论时把 answer/refs/actions/trace 一起 POST（B14-OS / ADR-0056）。"""
+        body: dict = {"status": status, "outcome": outcome}
+        if answer is not None:
+            body.update({
+                "answer": answer.text,
+                "refs": [{"breadcrumb": b, "service": s} for b, s in answer.refs],
+                "actions": [{"step": step, "command": cmd} for step, cmd in answer.actions],
+                "trace": self.trace_id,
+            })
         localapi.post_json(
             "/api/v1/copilot/agent-runs/" + urllib.parse.quote(self.run_id, safe="") + "/finish",
-            {"status": status, "outcome": outcome}, self.token)
+            body, self.token)
 
 
 class TriageAgent:
@@ -430,12 +445,20 @@ def bounded_main(base: str, run_id: str) -> int:
         print(f"[bounded] run={run_id} 执行失败：{e}", file=sys.stderr)
         return 2
 
-    if report["escalated"]:
-        ledger.finish("escalated", "escalated")
+    ans: ParsedAnswer | None = report.get("answer")
+    # B14-OS / AC2-Q3：fidelity 硬门槛——OpenAI /v1 面 markdown 仍解析不出 refs/actions 时
+    # 绝不静默 done；升级 escalated/failed，由人接管。改走 chat/stream 属后续独立项。
+    fidelity_failed = (ans is None or not ans.text.strip() or not ans.refs)
+    if report["escalated"] or fidelity_failed:
+        reason = report.get("escalation_reason", "")
+        if not reason and fidelity_failed and ans is not None:
+            reason = f"网关结论解析不完整：answer={'空' if not ans.text.strip() else '有'} refs={len(ans.refs)}"
+        # 部分结果可以落账，但 status 不得是 done。
+        ledger.finish("escalated", "escalated", ans)
         print(f"[bounded] run={run_id} status=escalated calls={report['gateway_calls']} "
-              f"reason={report.get('escalation_reason', '')}")
+              f"reason={reason}")
     else:
-        ledger.finish("done", "diagnosed")
+        ledger.finish("done", "diagnosed", ans)
         print(f"[bounded] run={run_id} status=done calls={report['gateway_calls']}")
     return 0
 

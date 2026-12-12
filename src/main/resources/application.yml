@@ -127,6 +127,9 @@ opspilot:
     # 两个都设 1.0 = 运行期 kill switch，排序回到 K1 行为。
     stale-rank-factor: ${CITATION_STALE_RANK_FACTOR:0.90}
     unknown-rank-factor: ${CITATION_UNKNOWN_RANK_FACTOR:0.97}
+  # B14-OS / ADR-0056：有界运行结果落账上限（UTF-8 字节）。超限 413、不截断。
+  agent:
+    result-max-bytes: ${AGENT_RESULT_MAX_BYTES:65536}
   storage:
     # live=真中间件（缺则启动失败，与历史行为一致）| memory=内存实现，零外部依赖（ADR-0022）。
     # **不自动回退**：探不到中间件只打印一条可执行的提示，然后照常失败——配置期事实不该
