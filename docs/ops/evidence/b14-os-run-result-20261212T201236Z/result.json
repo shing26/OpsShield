@@ -1,0 +1,57 @@
+{
+  "runId": "run_9986137b-1893-488a-9f07-20dd00532a3f",
+  "incidentId": "INC-1213-2392",
+  "status": "done",
+  "outcome": "diagnosed",
+  "steps": [
+    {
+      "at": "2026-12-12T20:12:51.226590500Z",
+      "phase": "triage",
+      "tool": "ask_ops",
+      "outcome": "answered",
+      "calls": 1,
+      "detail": "回答完成但缺少只读契约，准备追问"
+    },
+    {
+      "at": "2026-12-12T20:12:51.303422700Z",
+      "phase": "followup",
+      "tool": "ask_ops",
+      "outcome": "answered",
+      "calls": 1,
+      "detail": "追问完成：引用 3 条，只读契约 1 条"
+    },
+    {
+      "at": "2026-12-12T20:12:51.322877500Z",
+      "phase": "finish",
+      "tool": "none",
+      "outcome": "done",
+      "calls": 0,
+      "detail": "运行完成：done"
+    }
+  ],
+  "result": {
+    "answer": "## 问题定位\n订单创建超时排查手册（50012_DB_TIMEOUT） > 排查步骤 > 第一步：确认是数据库慢还是连接池满（来源 [参考1]）\n\n### 排查 · 订单创建超时排查手册（50012_DB_TIMEOUT） > 排查步骤 > 第一步：确认是数据库慢还是连接池满（来源 [参考1]）\n```sql\n-- 查看当前活跃连接与等待\nSELECT * FROM information_schema.processlist\n（此处原文较长，不便逐字展示，请查看引用来源文档）= 'Sleep' ORDER BY time DESC LIMIT 20;\n```\n\n（此处原文较长，不便逐字展示，请查看引用来源文档）\n（此处原文较长，不便逐字展示，请查看引用来源文档）\n\n### 根因 · Session 服务 Redis 连接拒绝复盘（50022_REDIS_CONN_REFUSED） > 根因分析（来源 [参考2]）\n（此处原文较长，不便逐字展示，请查看引用来源文档）\n```\ncom.ordercenter.user.SessionService.createSession(SessionService.java:58)\n（此处原文较长，不便逐字展示，请查看引用来源文档）（此处原文较长，不便逐字展示，请查看引用来源文档）```\n\n生产 Redis 集群拓扑（敏感，auth_level=3）：\n\n```yaml\n（此处原文较长，不便逐字展示，请查看引用来源文档）cluster:\n  nodes:\n    - redis-session-0.prod.internal:6379\n（此处原文较长，不便逐字展示，请查看引用来源文档）\n### 参考 · Order Center API > payment-service > POST /api/v1/payments/notify（来源 [参考3]）\nAPI Endpoint: POST /api/v1/payments/notify\n所属服务: payment-service\n摘要: 支付结果异步回调\n（此处原文较长，不便逐字展示，请查看引用来源文档）\n响应 200: 回调处理成功\n（此处原文较长，不便逐字展示，请查看引用来源文档）",
+    "refs": [
+      {
+        "breadcrumb": "订单创建超时排查手册（50012_DB_TIMEOUT） > 排查步骤 > 第一步：确认是数据库慢还是连接池满",
+        "service": "order-service"
+      },
+      {
+        "breadcrumb": "Session 服务 Redis 连接拒绝复盘（50022_REDIS_CONN_REFUSED） > 根因分析",
+        "service": "user-service"
+      },
+      {
+        "breadcrumb": "Order Center API > payment-service > POST /api/v1/payments/notify",
+        "service": "payment-service"
+      }
+    ],
+    "actions": [
+      {
+        "step": "第一步：确认是数据库慢还是连接池满",
+        "command": "SELECT * FROM information_schema.processlist WHERE command != 'Sleep' ORDER BY time DESC LIMIT 20;"
+      }
+    ],
+    "trace": "agent-d8882da86f46",
+    "finished_at": "2026-12-12T20:12:51.322877500Z"
+  }
+}

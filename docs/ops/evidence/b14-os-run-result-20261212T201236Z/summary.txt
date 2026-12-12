@@ -1,0 +1,18 @@
+task: b14-os-run-result
+utc_stamp: 20261212T201236Z
+head_sha: 5577ceae6c9bbe7e3004621307a3e68efd745a3f
+run_id: run_9986137b-1893-488a-9f07-20dd00532a3f
+incident_id: INC-1213-2392
+run_status: done
+run_outcome: diagnosed
+steps: 3
+answer_bytes: 1775
+refs: 3
+actions: 1
+trace: agent-d8882da86f46
+preview_report_sha256: 9c09d590b8c14b05e2e52f56fd0e58822e34967b4a43e1d77fd7d0121fdeaea8
+preview_report_bytes: 3646
+case_id: case_e9761c7d-ad5a-4c20-b43c-6896d48b6091
+archive_http_status: 201
+archive_report_sha256: 9c09d590b8c14b05e2e52f56fd0e58822e34967b4a43e1d77fd7d0121fdeaea8
+source: chat diagnosis_json 缺失 -> 运行结果回退（报告正文含来源标注）
