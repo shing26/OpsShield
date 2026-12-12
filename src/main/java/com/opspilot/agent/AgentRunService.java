@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -526,7 +527,11 @@ public class AgentRunService {
             ArrayNode refs = (ArrayNode) out.get("refs");
             int bytes = 0;
             for (AgentRunRequests.Ref r : rawRefs) {
-                if (r == null) continue;
+                // null 元素是畸形请求：显式 400，绝不跳过——否则空 refs 能绕过 done 门槛。
+                if (r == null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "result.refs 不能包含 null 项");
+                }
                 if (isBlank(r.breadcrumb()) || isBlank(r.service())) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                             "result.refs 每项必须含 breadcrumb 与 service");
@@ -554,7 +559,10 @@ public class AgentRunService {
             }
             ArrayNode actions = (ArrayNode) out.get("actions");
             for (AgentRunRequests.Action a : rawActions) {
-                if (a == null) continue;
+                if (a == null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "result.actions 不能包含 null 项");
+                }
                 ObjectNode n = actions.addObject();
                 n.put("step", redact(a.step()));
                 n.put("command", redact(a.command()));
@@ -576,7 +584,9 @@ public class AgentRunService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "done 运行必须带非空 answer");
         }
-        if (refs == null || refs.isEmpty()) {
+        // 按非 null 项计数：`refs:[null]` 不能算“非空 refs”而绕过 done 门槛。
+        boolean hasRef = refs != null && refs.stream().anyMatch(Objects::nonNull);
+        if (!hasRef) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "done 运行必须带非空 refs");
         }

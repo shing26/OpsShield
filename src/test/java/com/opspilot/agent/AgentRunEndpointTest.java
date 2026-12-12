@@ -147,6 +147,29 @@ class AgentRunEndpointTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /** AC3：`refs:[null]` 反序列化后 null 项原样到达服务层，由服务层 400，端点不得吞成 2xx。 */
+    @Test
+    void finishKeepsNullRefElementForServiceToReject() throws Exception {
+        when(service.finish(any(UserContext.class), eq("run_1"), any()))
+                .thenThrow(new ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST,
+                        "result.refs 不能包含 null 项"));
+
+        authed.perform(post("/api/v1/copilot/agent-runs/run_1/finish")
+                        .header("Authorization", "Bearer " + token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"done\",\"outcome\":\"diagnosed\","
+                                + "\"answer\":\"ok\",\"refs\":[null]}"))
+                .andExpect(status().isBadRequest());
+
+        ArgumentCaptor<AgentRunRequests.Finish> captor =
+                ArgumentCaptor.forClass(AgentRunRequests.Finish.class);
+        verify(service).finish(any(UserContext.class), eq("run_1"), captor.capture());
+        assertEquals(1, captor.getValue().refs().size());
+        assertNull(captor.getValue().refs().get(0),
+                "Jackson 反序列化必须保留 null 项，交由服务层显式拒绝");
+    }
+
     /** AC3：result_json 超 64KB 由服务层 413，端点必须原样透出。 */
     @Test
     void finishPropagatesPayloadTooLarge() throws Exception {

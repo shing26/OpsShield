@@ -174,8 +174,8 @@ trace_id: agent-d79546923c0b
 
 ## 测试
 
-`offline/tests/test_agent_upstream_demo.py` 34 条：正文解析（成功序/异常序/标题重名/网关同形
-refLine 与 actionMarkdown 正向 fixture）、SSE
+`offline/tests/test_agent_upstream_demo.py` 36 条：正文解析（成功序/异常序/标题重名/网关同形
+refLine 与 actionMarkdown 正向 fixture/真实语料 breadcrumb 含 ` · ` 时的右锚定切分）、SSE
 拼接、告警→query/标识符、决策表每一条分支（含"绝不第三次调用"与"异常帧不重试"）、
 有界终态落账（done 携带 answer/refs/actions/trace；空 refs 升级 escalated；网关异常不写
 结构化结论）、401 重登与口令不泄漏、SSRF 拒绝、渲染逐字性与升级路径、CLI 缺口令即退出。

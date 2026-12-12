@@ -40,7 +40,8 @@
 | `trace` | string | 请求 `trace` 或 run.traceId | `^[A-Za-z0-9_-]{8,64}$` |
 | `finished_at` | string | 服务端时间 | 与外层 `finishedAt` 一致 |
 
-- **失败语义**：`status=done` 必须 answer 非空且 refs 非空，否则 400；超时 / 进程异常 /
+- **失败语义**：`status=done` 必须 answer 非空且 refs 非空，否则 400；`refs`/`actions`
+  数组里的 null 元素是畸形请求，服务端显式 400（不能靠调用方保证）；超时 / 进程异常 /
   预算耗尽 / 上游异常帧保持 `failed|escalated`，可带部分结果但绝不为 `done`。编排器在
   `/v1` 面解析不出 refs/actions（fidelity 失败）时升级 `escalated`，不静默 `done`。
 - **治理**：`result_json` 只经 `AgentRunStore.find/lock` 按 tenant 读写；`GET /agent-runs/{id}`

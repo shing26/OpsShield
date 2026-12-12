@@ -55,6 +55,13 @@ REFUSAL_MARKER = "无法可靠作答"
 REFS_HEADER = "## 参考来源"
 ACTIONS_HEADER = "## 只读行动契约"
 
+# refLine() 的 provenance 锚点：`… · service · 文档 id（vN · 状态）…`。breadcrumb 自身
+# 可能含 " · "（实测语料 10/459 个 chunk），故不能用第一个分隔符切分。
+REF_DOC_MARKER = " · 文档 "
+
+# refLine() 行尾固定的时效括号（已过期/未过期/审查日期未标注）：无文档段时先剥掉再切 service。
+REF_STALENESS_TAIL_RE = re.compile(r"（(?:已过期|未过期|审查日期)[^（）]*）\s*$")
+
 # 网关内部异常时的收尾话术（OpenAiChatSink.deliverFailure）——带此标记的正文不是结论，
 # agent 不得把它当排障结论渲染给人。
 FAILURE_MARKER = "【系统提示】本轮回答因网关内部异常中断"
@@ -167,6 +174,32 @@ def _join_sse(resp) -> str:
     return "".join(parts)
 
 
+def _parse_ref_line(text: str) -> tuple[str, str] | None:
+    """右锚定解析一行 refLine：`[N] breadcrumb · service · 文档 id（vN · 状态）@摘要（时效）`。
+
+    breadcrumb 自身可能含 " · "，按第一个分隔符切会把 breadcrumb 截断、把 service 解析成
+    breadcrumb 的尾段（provenance 错误却 refs 非空 → 静默 done）。故：
+      1) 先以唯一的 ` · 文档 ` 锚点界定 provenance 段（文档标题内 `（vN · 状态）` 的
+         " · " 不参与切分）；
+      2) service 取锚点之前最后一个 " · " 之后的片段，breadcrumb 为其前剩余；
+      3) 无文档段时按 refLine 固定形状剥掉行尾时效括号，再做同样的右锚定。
+    解析不出（缺分隔符/空段）返回 None；调用方据此让 fidelity 门槛升级而非编造。
+    """
+    body = text.strip()
+    doc_at = body.rfind(REF_DOC_MARKER)
+    head = body if doc_at < 0 else body[:doc_at]
+    if doc_at < 0:
+        head = REF_STALENESS_TAIL_RE.sub("", head)
+    sep = head.rfind(" · ")
+    if sep < 0:
+        return None
+    breadcrumb = head[:sep].strip()
+    service = head[sep + len(" · "):].strip()
+    if not breadcrumb or not service:
+        return None
+    return breadcrumb, service
+
+
 def parse_answer(text: str) -> ParsedAnswer:
     """把 OpenAI 面的正文拆成 结论 / 只读行动契约 / 参考来源，并识别拒答与异常中断。
 
@@ -197,11 +230,12 @@ def parse_answer(text: str) -> ParsedAnswer:
         parsed.actions.append((m.group(2).strip(), m.group(3).strip()))
     # 参考来源：OpenAiChatSink.refLine() 固定形状
     #   `[N] breadcrumb · service · 文档 id（vN · 状态）@摘要（时效）`
-    # 时效段用全角括号包裹，故不能用非贪婪到来源末尾的简单 `（(.+?)）`。取前两段
-    # `breadcrumb` 与 `service`（以 " · " 分隔），其余 provenance 不为落账所需。
-    for m in re.finditer(r"^\[\d+\]\s*(.+?)\s*·\s*([^·\n]+?)(?:\s*·|\s*（|$)",
-                         sections.get(REFS_HEADER, ""), re.M):
-        parsed.refs.append((m.group(1).strip(), m.group(2).strip()))
+    # 以 ` · 文档 ` 为锚点右锚定切 breadcrumb/service（见 _parse_ref_line），
+    # 其余 provenance 不为落账所需。
+    for m in re.finditer(r"^\[\d+\]\s*(.+)$", sections.get(REFS_HEADER, ""), re.M):
+        ref = _parse_ref_line(m.group(1))
+        if ref is not None:
+            parsed.refs.append(ref)
     parsed.text = body.strip()
     return parsed
 

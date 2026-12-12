@@ -501,6 +501,105 @@ class AgentRunServiceTest {
         assertEquals(AgentRun.STATUS_RUNNING, runs.get(ALICE, run.runId()).status());
     }
 
+    /** AC3：`refs:[null]` / `actions:[null]` 是畸形请求，服务端必须显式 400，不能跳过。 */
+    @Test
+    void nullRefsOrActionsCannotBypassDoneGate() {
+        Incident inc = incident();
+        AgentRunService.RunView run = create(ALICE, inc.id());
+        AgentRunRequests.Ref goodRef = new AgentRunRequests.Ref("ops/x#c1", "payment-service",
+                "chunk-1", null, null, null, null, "fresh", null);
+
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> runs.finish(ALICE, run.runId(),
+                new AgentRunRequests.Finish("done", "diagnosed", "有答案",
+                        java.util.Arrays.asList((AgentRunRequests.Ref) null), null, null))),
+                "refs 只有 null 项时不得算作非空 refs");
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> runs.finish(ALICE, run.runId(),
+                new AgentRunRequests.Finish("done", "diagnosed", "有答案",
+                        java.util.Arrays.asList(goodRef, null), null, null))),
+                "refs 混入 null 项必须显式 400，不能跳过后退化成更少的 refs");
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> runs.finish(ALICE, run.runId(),
+                new AgentRunRequests.Finish("done", "diagnosed", "有答案", List.of(goodRef),
+                        java.util.Arrays.asList((AgentRunRequests.Action) null), null))),
+                "actions 混入 null 项同样必须 400");
+
+        assertRowUnchanged(run.runId());
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM agent_runs WHERE status = 'done'", Integer.class),
+                "不得留下 done + 空 refs 行");
+    }
+
+    /** AC3：总量 >64KB 必须 413 且行不变（不是只靠端点层 mock 抛异常）。 */
+    @Test
+    void resultOver64KbTotalIsRejectedWith413AndRowUnchanged() {
+        AgentRunService.RunView run = create(ALICE, incident().id());
+        String answer = "a".repeat(AgentRunService.MAX_ANSWER_BYTES);  // 字段级合法（=32KB）
+        AgentRunRequests.Ref bigRef = new AgentRunRequests.Ref(
+                "b".repeat(20_000), "c".repeat(12_000), null, null, null, null, null,
+                "fresh", null);  // 序列化后 ≈32KB，仍低于 refs 上限
+        AgentRunRequests.Finish req = new AgentRunRequests.Finish("done", "diagnosed", answer,
+                List.of(bigRef),
+                List.of(new AgentRunRequests.Action("查看", "d".repeat(2_000))), null);
+
+        assertEquals(413, status(() -> runs.finish(ALICE, run.runId(), req)).value(),
+                "answer+refs+actions 总量超过 64KB 必须 413，不得截断写入");
+        assertRowUnchanged(run.runId());
+    }
+
+    /** AC3：refs 序列化后 >32KB → 400 且行不变。 */
+    @Test
+    void refsOver32KbIsRejectedWith400AndRowUnchanged() {
+        AgentRunService.RunView run = create(ALICE, incident().id());
+        AgentRunRequests.Ref big = new AgentRunRequests.Ref("b".repeat(33_000),
+                "payment-service", null, null, null, null, null, "fresh", null);
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> runs.finish(ALICE, run.runId(),
+                new AgentRunRequests.Finish("done", "diagnosed", "ok", List.of(big), null, null))),
+                "refs 总字节超过 32KB 必须 400");
+        assertRowUnchanged(run.runId());
+    }
+
+    /** AC3：actions >20 项 → 400 且行不变。 */
+    @Test
+    void actionsOver20AreRejectedWith400AndRowUnchanged() {
+        AgentRunService.RunView run = create(ALICE, incident().id());
+        List<AgentRunRequests.Action> tooMany = java.util.stream.IntStream.range(0, 21)
+                .mapToObj(i -> new AgentRunRequests.Action("步骤" + i, "kubectl get pods"))
+                .toList();
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> runs.finish(ALICE, run.runId(),
+                new AgentRunRequests.Finish("done", "diagnosed", "ok",
+                        List.of(new AgentRunRequests.Ref("ops/x#c1", "payment-service", null, null,
+                                null, null, null, "fresh", null)), tooMany, null))),
+                "actions 超过 20 项必须 400");
+        assertRowUnchanged(run.runId());
+    }
+
+    /** AC4：非触发人（BOB）对 step/finish/handoff 全部 403，且每次留 forbidden 审计。 */
+    @Test
+    void nonOwnerAdvanceAttemptsAreForbiddenAndAudited() {
+        AgentRunService.RunView run = create(ALICE, incident().id());
+        long before = auditCount("forbidden");
+
+        assertEquals(HttpStatus.FORBIDDEN, status(() -> runs.appendStep(BOB, run.runId(),
+                step("followup", "ask_ops", "answered", 1))));
+        assertEquals(HttpStatus.FORBIDDEN, status(() -> runs.finish(BOB, run.runId(), doneFinish())));
+        assertEquals(HttpStatus.FORBIDDEN, status(() -> runs.handoff(BOB, run.runId(),
+                new AgentRunRequests.Handoff("越权接管"))));
+
+        assertEquals(before + 3, auditCount("forbidden"),
+                "step/finish/handoff 每次越权都必须留 forbidden 审计");
+        assertEquals(AgentRun.STATUS_RUNNING, runs.get(ALICE, run.runId()).status(),
+                "越权尝试不得改变运行状态");
+        assertNull(jdbc.queryForObject("SELECT result_json FROM agent_runs WHERE run_id = ?",
+                String.class, run.runId()), "越权尝试不得写入结果");
+    }
+
+    private void assertRowUnchanged(String runId) {
+        assertEquals(AgentRun.STATUS_RUNNING, jdbc.queryForObject(
+                "SELECT status FROM agent_runs WHERE run_id = ?", String.class, runId),
+                "被拒的结果不得改变行状态");
+        assertNull(jdbc.queryForObject("SELECT result_json FROM agent_runs WHERE run_id = ?",
+                String.class, runId), "被拒的结果不得写入 result_json");
+    }
+
     @Test
     void resultIsRedactedBeforePersist() {
         Incident inc = incident();

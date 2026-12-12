@@ -202,6 +202,43 @@ def test_parse_answer_matches_openai_sink_refline_and_actionmarkdown():
     ]
 
 
+def test_parse_answer_real_corpus_breadcrumb_with_separator():
+    """AC2：breadcrumb 自身含 " · "（实测语料 10/459 个 chunk）时必须右锚定切分。
+
+    文档段的 `（v3 · published）` 也含 " · "，但它位于 ` · 文档 ` 之后，不参与切分；
+    service 取锚点前最后一个 " · " 之后的片段。旧实现按第一个 " · " 切分会把 breadcrumb
+    截断、把 breadcrumb 尾段误当 service，且 refs 非空 → 静默 done + provenance 错误。
+    """
+    breadcrumb = "下单库超时（Acme 租户 · 托管 RDS 代理链路） > 排查步骤"
+    text = ("连接池打满。\n\n## 参考来源\n"
+            f"[1] {breadcrumb} · order-service · 文档 RUNBOOK-DB-01（v3 · published）"
+            "@abc123（未过期：2026-12-01）\n"
+            "[2] 下单库超时（Acme 租户 · 托管 RDS 代理链路） > 适用症状 · payment-service"
+            "（审查日期未标注）\n")
+    parsed = demo.parse_answer(text)
+    assert parsed.refs == [
+        (breadcrumb, "order-service"),
+        ("下单库超时（Acme 租户 · 托管 RDS 代理链路） > 适用症状", "payment-service"),
+    ]
+
+
+def test_bounded_main_done_preserves_corpus_breadcrumb_provenance(monkeypatch, install):
+    """AC2：真实语料形态的 refs 必须原样（breadcrumb 完整、service 正确）落账。"""
+    breadcrumb = "下单库超时（Acme 租户 · 托管 RDS 代理链路） > 排查步骤"
+    install([("连接池打满。\n\n## 只读行动契约\n"
+              "1. 查看连接池\n   `kubectl get pods`\n\n## 参考来源\n"
+              f"[1] {breadcrumb} · order-service · 文档 RUNBOOK-DB-01（v3 · published）"
+              "@abc123（未过期：2026-12-01）\n")])
+    ledger = _FakeLedger()
+    monkeypatch.setenv("OPSPILOT_AGENT_TOKEN", "preissued-jwt")
+    monkeypatch.setattr(demo, "BoundedLedger", lambda base, token, run_id: ledger)
+
+    assert demo.bounded_main("http://localhost:8081", ledger.run["runId"]) == 0
+    assert ledger.finished[0][:2] == ("done", "diagnosed")
+    assert ledger.finished[0][2]["refs"] == [
+        {"breadcrumb": breadcrumb, "service": "order-service"}]
+
+
 def test_join_sse_skips_non_data_and_bad_json():
     chunk = json.dumps({"choices": [{"delta": {"content": "结论"}}]}, ensure_ascii=False)
     lines = [b"event: ping\n", b"data: {oops\n",
