@@ -32,9 +32,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 class PostgresMigrationStorageIT {
 
     /** AC3：契约冻结时的仓库迁移数。新增迁移必须同步本断言，否则本类失败。 */
-    private static final int CONTRACT_MIGRATIONS = 15;
+    private static final int CONTRACT_MIGRATIONS = 16;
 
-    /** V1/V2/V4/V5/V6/V7/V9/V10/V12/V14/V15 各建一张，共 11 张业务表（V3/V8/V11/V13 只加列/索引）。 */
+    /** V1/V2/V4/V5/V6/V7/V9/V10/V12/V14/V15 各建一张，共 11 张业务表（V3/V8/V11/V13/V16 只加列/索引）。 */
     private static final List<String> EXPECTED_TABLES = List.of(
             "action_ops", "agent_runs", "alert_intake", "dispatch_nonces", "incident_assignments",
             "incident_cases", "incident_comments", "incident_notifications",
@@ -83,7 +83,7 @@ class PostgresMigrationStorageIT {
                 String.class);
         assertEquals(IntStream.rangeClosed(1, CONTRACT_MIGRATIONS)
                         .mapToObj(String::valueOf).toList(), applied,
-                "flyway_schema_history 必须按序记录 V1..V15 且全部 success");
+                "flyway_schema_history 必须按序记录 V1..V16 且全部 success");
         assertEquals(0, count(jdbc, "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE NOT success"),
                 "不得有失败的历史行");
 
@@ -109,6 +109,18 @@ class PostgresMigrationStorageIT {
                         + "WHERE table_schema = current_schema() AND table_name = 'incidents' "
                         + "AND column_name = 'diagnosis_json'", String.class),
                 "V5 的 diagnosis_json 在 PG16 上必须是 TEXT");
+
+        // B14-OS AC1：V16 只加列，真实 PG 上必须是可空 TEXT（旧行即 NULL）。
+        assertEquals("text", jdbc.queryForObject(
+                "SELECT data_type FROM information_schema.columns "
+                        + "WHERE table_schema = current_schema() AND table_name = 'agent_runs' "
+                        + "AND column_name = 'result_json'", String.class),
+                "V16 的 result_json 在 PG16 上必须是 TEXT");
+        assertEquals("YES", jdbc.queryForObject(
+                "SELECT is_nullable FROM information_schema.columns "
+                        + "WHERE table_schema = current_schema() AND table_name = 'agent_runs' "
+                        + "AND column_name = 'result_json'", String.class),
+                "V16 的 result_json 必须可空（旧行无结论 = NULL）");
     }
 
     private static int count(JdbcTemplate jdbc, String sql) {

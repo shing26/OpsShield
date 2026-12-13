@@ -74,7 +74,21 @@ OPSPILOT_AGENT_TOKEN=... python offline/agent_upstream_demo.py \
 
 脚本读取事故快照，按与 demo 相同的确定性状态机调用 `/v1`（至多 2 次），逐步回写
 `/steps`，最后写 `done(diagnosed)` / `escalated(escalated)` / `failed(error)`。
-步骤 detail 只保留计数与决策摘要，不落完整答案正文；案例归档仍只由人在界面确认。
+
+B14-OS（[ADR-0056](../adr/0056-agent-run-result-trust-closure.md)）起，终态 `finish`
+同时携带结构化结果 `{answer, refs, actions, trace}`（来自 `parse_answer()` 的
+`ParsedAnswer`），由 Java 服务端脱敏、校验后与 status 同一 UPDATE 落进
+`agent_runs.result_json`。硬门槛：
+
+- `answer.text` 非空且 `refs` 非空才发 `done`；任一为空（含网关 markdown 格式变化导致
+  解析不出 refs/actions 的 fidelity 失败）一律 `escalated`，绝不静默写成 `done`。
+- 解析正则与 `OpenAiChatSink.refLine()`/`actionMarkdown()` 的真实格式同形：
+  引用行 `[N] breadcrumb · service · …`、行动契约 `N. step` + 三空格缩进反引号命令；
+  以真实网关格式字符串为输入的正向 fixture 用例钉住。
+- `actions` 只展示不执行；升级/失败分支可带部分结果，但 status 不是 `done`。
+
+步骤 detail 只保留计数与决策摘要；完整结论正文只进 `result_json`（64KB 上限 + 脱敏 +
+90 天保留）。案例归档仍只由人在界面确认。
 
 ## 环境变量与参数
 
@@ -160,7 +174,10 @@ trace_id: agent-d79546923c0b
 
 ## 测试
 
-`offline/tests/test_agent_upstream_demo.py` 25 条：正文解析（成功序/异常序/标题重名）、SSE
-拼接、告警→query/标识符、决策表每一条分支（含"绝不第三次调用"与"异常帧不重试"）、401 重登与
-口令不泄漏、SSRF 拒绝、渲染逐字性与升级路径、CLI 缺口令即退出。HTTP 层全换脚本化替身，
-**不触网**；只有 SSRF 那条用真的 `assert_local`——"底座只被环回调用"本身就是它要验的行为。
+`offline/tests/test_agent_upstream_demo.py` 36 条：正文解析（成功序/异常序/标题重名/网关同形
+refLine 与 actionMarkdown 正向 fixture/真实语料 breadcrumb 含 ` · ` 时的右锚定切分）、SSE
+拼接、告警→query/标识符、决策表每一条分支（含"绝不第三次调用"与"异常帧不重试"）、
+有界终态落账（done 携带 answer/refs/actions/trace；空 refs 升级 escalated；网关异常不写
+结构化结论）、401 重登与口令不泄漏、SSRF 拒绝、渲染逐字性与升级路径、CLI 缺口令即退出。
+HTTP 层全换脚本化替身，**不触网**；只有 SSRF 那条用真的 `assert_local`——"底座只被环回
+调用"本身就是它要验的行为。

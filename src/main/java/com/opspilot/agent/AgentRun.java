@@ -18,6 +18,7 @@ public record AgentRun(
         String outcome,
         String caseId,
         String stepsJson,
+        String resultJson,
         String traceId,
         String runningKey,
         String createdBy,
@@ -45,11 +46,17 @@ public record AgentRun(
 
     public AgentRun withSteps(String nextStepsJson) {
         return new AgentRun(runId, tenant, incidentId, status, budget, used, outcome, caseId,
-                nextStepsJson, traceId, runningKey, createdBy, createdAt, finishedAt);
+                nextStepsJson, resultJson, traceId, runningKey, createdBy, createdAt, finishedAt);
     }
 
     public AgentRun withProgress(int nextUsed, String nextStepsJson) {
         return new AgentRun(runId, tenant, incidentId, status, budget, nextUsed, outcome, caseId,
-                nextStepsJson, traceId, runningKey, createdBy, createdAt, finishedAt);
+                nextStepsJson, resultJson, traceId, runningKey, createdBy, createdAt, finishedAt);
+    }
+
+    /** V16：结果落账只在 finish 时写入一次；旧构造保持 resultJson=null。 */
+    public AgentRun withResult(String nextResultJson) {
+        return new AgentRun(runId, tenant, incidentId, status, budget, used, outcome, caseId,
+                stepsJson, nextResultJson, traceId, runningKey, createdBy, createdAt, finishedAt);
     }
 }

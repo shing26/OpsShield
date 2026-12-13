@@ -101,4 +101,22 @@ class IncidentReportRendererTest {
         assertTrue(md.contains("事件 24"), "最新一条必须在报告里");
     }
 
+    /** B14-OS AC5/AC6：运行结果回退快照（breadcrumb/service 型 refs + meta.source）与渲染器兼容。 */
+    @Test
+    void runResultFallbackSnapshotRendersWithSourceLabel() throws Exception {
+        Incident inc = incident(null, timeline(1));
+        JsonNode snapshot = JSON.readTree("{\"answer\":\"【来源：有界运行结果（非聊天诊断）】\\n"
+                + "连接池耗尽，扩容并回滚。\",\"refs\":[{\"breadcrumb\":\"排查步骤 > 第1步\","
+                + "\"service\":\"payment-service\",\"chunkId\":\"chunk-1\",\"staleness\":\"fresh\"}],"
+                + "\"actions\":[{\"step\":\"查看连接数\",\"command\":\"kubectl get pods\"}],"
+                + "\"meta\":{\"gate\":\"none\",\"source\":\"agent_run\",\"trace\":\"agent-trace123\"}}");
+
+        String md = renderer.render(inc, FIXED, snapshot);
+        assertTrue(md.contains("【来源：有界运行结果（非聊天诊断）】"));
+        assertTrue(md.contains("## 4. 证据（1 条）"));
+        assertTrue(md.contains("排查步骤 > 第1步"), "回退快照的 breadcrumb 必须可渲染");
+        assertTrue(md.contains("kubectl get pods"), "回退快照的只读命令必须可渲染");
+        assertEquals(renderer.render(inc, FIXED, snapshot), md, "同一快照与时钟必须字节一致");
+    }
+
 }

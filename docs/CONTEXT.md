@@ -99,6 +99,12 @@ Reciprocal Rank Fusion，倒数排名融合（k=60），将双路排名无量纲
 **创建幂等键（clientId）**:
 前端为每次"新建事故"生成的 UUID；服务端以 `(tenant, client_id)` 唯一索引去重。网络重试/双击不会造出两张单，重放返回同一条记录（200 而非 201）。_对外_: 无对外别名。_Avoid_: 请求 ID（那是日志关联键，不是业务幂等键）
 
+**运行结果（Run Result）**:
+有界排障运行在 `finish` 时落进 `agent_runs.result_json` 的结构化结论，五个固定键 `answer / refs / actions / trace / finished_at`（V16，ADR-0056）。它是**可核对快照**不是聊天正文：`result=null` 表示「无结论」，与 `answer=""` 严格区分；`status=done` 必须 answer 非空且 refs 非空，否则 400。落账前服务端脱敏（JWT / 口令 / Authorization / `.env` 值 / 完整 PII），UTF-8 上限 64KB（超限 413 不截断），保留期随终态行 90 天。读取按 tenant 过滤，`result` 字段只对触发人/createdBy/owner/platform 可见。_对外_: 无对外别名。_Avoid_: 聊天记录（那是 `diagnosis_json` 的另一来源）、运行日志（日志不含正文）
+
+**诊断快照来源（Diagnosis Source）**:
+复盘报告与案例准入所读诊断快照的 provenance（ADR-0056 Q2）：聊天流写入的 `incidents.diagnosis_json` **优先**（报告默认呈现用户当场所见）；仅当它缺失/为空且存在 `done+diagnosed` 运行结果时，才以运行结果构造等价快照并在正文首行标注「来源：有界运行结果（非聊天诊断）」。两条来源共用同一套门槛（闭单 / 非拒答 / answer 非空 / refs 非空），不为运行结果开例外。_对外_: 无对外别名。_Avoid_: 数据源切换（会读成运行时自动改源）、回填（会读成改写历史快照）
+
 ### 风暴防线域
 
 **指纹（Fingerprint）**:

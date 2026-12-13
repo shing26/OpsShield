@@ -1,5 +1,6 @@
 package com.opspilot.incident;
 
+import com.opspilot.agent.AgentRun;
 import com.opspilot.agent.AgentRunStore;
 import com.opspilot.auth.UserContext;
 import com.opspilot.metrics.AuditService;
@@ -15,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 复盘报告 → 案例库（契约 plans/incident-report-case-accept.md）。
@@ -70,7 +73,7 @@ public class IncidentCaseService {
     public Preview preview(UserContext user, String incidentId) {
         requireReader(user);
         Incident inc = load(user, incidentId);
-        JsonNode diagnosis = eligibleDiagnosis(inc, false);
+        JsonNode diagnosis = eligibleDiagnosis(user, inc, false);
         Instant now = Instant.now();
         String markdown = renderer.render(inc, now, diagnosis);
         requireSize(markdown);
@@ -91,7 +94,7 @@ public class IncidentCaseService {
             if (!Boolean.TRUE.equals(confirm)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "归档必须带 confirm=true");
             }
-            diagnosis = eligibleDiagnosis(inc, true);
+            diagnosis = eligibleDiagnosis(user, inc, true);
             finalTitle = normalizeTitle(title, inc);
             tagsJson = normalizeTags(tags);
         } catch (ResponseStatusException denied) {
@@ -191,7 +194,7 @@ public class IncidentCaseService {
      * 预览与归档共用同一段诊断门槛；{@code requireCloseNote} 只对归档生效——
      * §5.1 的预览门槛不包含结单结论，AC-3 的归档门槛才包含。
      */
-    private JsonNode eligibleDiagnosis(Incident inc, boolean requireCloseNote) {
+    private JsonNode eligibleDiagnosis(UserContext user, Incident inc, boolean requireCloseNote) {
         if (!inc.closed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "事故未结单，不能生成复盘报告");
         }
@@ -201,14 +204,20 @@ public class IncidentCaseService {
         if (requireCloseNote && isBlank(inc.closeNote())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "结单结论为空，不能归档为案例");
         }
-        if (isBlank(inc.diagnosisJson())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "事故没有诊断快照，不能生成复盘报告");
-        }
         JsonNode diagnosis;
-        try {
-            diagnosis = json.readTree(inc.diagnosisJson());
-        } catch (RuntimeException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "诊断快照损坏，不能生成复盘报告");
+        if (!isBlank(inc.diagnosisJson())) {
+            // Q2 正式口径：聊天 diagnosis_json 非空且合法时保持现状字节一致（用户当场所见优先）。
+            try {
+                diagnosis = json.readTree(inc.diagnosisJson());
+            } catch (RuntimeException e) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "诊断快照损坏，不能生成复盘报告");
+            }
+        } else {
+            // 回退：缺失/为空时用 done+diagnosed 且满足门槛的运行结果构造等价诊断快照。
+            diagnosis = diagnosisFromRun(user, inc);
+            if (diagnosis == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "事故没有诊断快照，不能生成复盘报告");
+            }
         }
         JsonNode meta = diagnosis.path("meta");
         String gate = meta.path("gate").asText("none");
@@ -223,6 +232,45 @@ public class IncidentCaseService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "诊断缺少引用，不能归档为案例");
         }
         return diagnosis;
+    }
+
+    /**
+     * B14-OS / ADR-0056 Q2：聊天诊断缺失时，从最近的 done+diagnosed 运行结果构造等价 diagnosis 快照。
+     * 门槛不在本方法内放松——构造后仍由 {@link #eligibleDiagnosis} 的共用门槛判定。
+     * 回退来源以正文首行标注（渲染器 §8 边界声明不改，报告 §3 即可核对来源）。
+     */
+    private JsonNode diagnosisFromRun(UserContext user, Incident inc) {
+        for (AgentRun run : agentRuns.listWithResult(user.tenantId(), inc.id(), 20)) {
+            JsonNode result;
+            try {
+                result = json.readTree(run.resultJson());
+            } catch (RuntimeException e) {
+                continue; // 损坏的运行结果不参与回退，继续找下一条。
+            }
+            String answer = result.path("answer").asText("");
+            JsonNode refs = result.path("refs");
+            if (isBlank(answer) || !refs.isArray() || refs.isEmpty()) continue;
+            ObjectNode snapshot = json.createObjectNode();
+            snapshot.put("answer", "【来源：有界运行结果（非聊天诊断）】\n" + answer);
+            snapshot.set("refs", refs.deepCopy());
+            ArrayNode actions = json.createArrayNode();
+            JsonNode srcActions = result.path("actions");
+            if (srcActions.isArray()) {
+                for (JsonNode a : srcActions) {
+                    ObjectNode act = actions.addObject();
+                    act.set("step", a.path("step").deepCopy());
+                    act.set("command", a.path("command").deepCopy());
+                    if (a.has("n")) act.set("n", a.path("n").deepCopy());
+                }
+            }
+            snapshot.set("actions", actions);
+            ObjectNode meta = snapshot.putObject("meta");
+            meta.put("gate", "none");
+            meta.put("source", "agent_run");
+            if (result.hasNonNull("trace")) meta.put("trace", result.path("trace").asText());
+            return snapshot;
+        }
+        return null;
     }
 
     private void requireSize(String markdown) {

@@ -229,6 +229,22 @@ class StaticUiContractTest {
                 "B8-C AC6：登录/切换身份成功后要启动自动刷新");
     }
 
+    @Test
+    void agentRunCardDeclaresResultStatesAndReportButtonReason() throws IOException {
+        String src = html();
+        String card = functionBody(src, "agentRunCard");
+        assertTrue(card.contains("data-run-result=\"trusted\"") && card.contains("有结论"),
+                "B14-OS AC7：运行卡必须有「有结论」态");
+        assertTrue(card.contains("data-run-result=\"none\"") && card.contains("暂无结论"),
+                "B14-OS AC7：运行卡必须有「暂无结论」态");
+        assertTrue(card.contains("data-run-result=\"partial\"") && card.contains("未采信（部分）"),
+                "B14-OS AC7：运行卡必须有「未采信（部分）」态");
+        assertTrue(card.contains("data-report-reason="),
+                "B14-OS AC7：报告按钮不可用时必须给出原因");
+        // 不新增写端点：页面只允许既有前缀。
+        assertFalse(src.contains("/api/v2/"), "B14-OS AC7：不得引入新版本接口");
+    }
+
     /**
      * ADR-0055 / O-P1 AC7–AC11：SLO 是第三个页签，五态可判定，锁定态零请求，
      * 断流丢弃旧读数，且不引入任何新库/CDN。

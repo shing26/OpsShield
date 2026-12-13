@@ -55,6 +55,13 @@ REFUSAL_MARKER = "无法可靠作答"
 REFS_HEADER = "## 参考来源"
 ACTIONS_HEADER = "## 只读行动契约"
 
+# refLine() 的 provenance 锚点：`… · service · 文档 id（vN · 状态）…`。breadcrumb 自身
+# 可能含 " · "（实测语料 10/459 个 chunk），故不能用第一个分隔符切分。
+REF_DOC_MARKER = " · 文档 "
+
+# refLine() 行尾固定的时效括号（已过期/未过期/审查日期未标注）：无文档段时先剥掉再切 service。
+REF_STALENESS_TAIL_RE = re.compile(r"（(?:已过期|未过期|审查日期)[^（）]*）\s*$")
+
 # 网关内部异常时的收尾话术（OpenAiChatSink.deliverFailure）——带此标记的正文不是结论，
 # agent 不得把它当排障结论渲染给人。
 FAILURE_MARKER = "【系统提示】本轮回答因网关内部异常中断"
@@ -167,6 +174,32 @@ def _join_sse(resp) -> str:
     return "".join(parts)
 
 
+def _parse_ref_line(text: str) -> tuple[str, str] | None:
+    """右锚定解析一行 refLine：`[N] breadcrumb · service · 文档 id（vN · 状态）@摘要（时效）`。
+
+    breadcrumb 自身可能含 " · "，按第一个分隔符切会把 breadcrumb 截断、把 service 解析成
+    breadcrumb 的尾段（provenance 错误却 refs 非空 → 静默 done）。故：
+      1) 先以唯一的 ` · 文档 ` 锚点界定 provenance 段（文档标题内 `（vN · 状态）` 的
+         " · " 不参与切分）；
+      2) service 取锚点之前最后一个 " · " 之后的片段，breadcrumb 为其前剩余；
+      3) 无文档段时按 refLine 固定形状剥掉行尾时效括号，再做同样的右锚定。
+    解析不出（缺分隔符/空段）返回 None；调用方据此让 fidelity 门槛升级而非编造。
+    """
+    body = text.strip()
+    doc_at = body.rfind(REF_DOC_MARKER)
+    head = body if doc_at < 0 else body[:doc_at]
+    if doc_at < 0:
+        head = REF_STALENESS_TAIL_RE.sub("", head)
+    sep = head.rfind(" · ")
+    if sep < 0:
+        return None
+    breadcrumb = head[:sep].strip()
+    service = head[sep + len(" · "):].strip()
+    if not breadcrumb or not service:
+        return None
+    return breadcrumb, service
+
+
 def parse_answer(text: str) -> ParsedAnswer:
     """把 OpenAI 面的正文拆成 结论 / 只读行动契约 / 参考来源，并识别拒答与异常中断。
 
@@ -191,11 +224,18 @@ def parse_answer(text: str) -> ParsedAnswer:
         sections[header] = cleaned[start + len(header):end]
     body = cleaned[:found[0][0]] if found else cleaned
 
-    for m in re.finditer(r"^\d+\.\s*(.+?)\n\s*`(.+?)`\s*$",
+    # 只读行动契约：OpenAiChatSink.actionMarkdown() 固定形状 `N. step\n   `cmd``（3 空格缩进）。
+    for m in re.finditer(r"^(\d+)\.\s*(.+?)\n[ \t]+`(.+?)`\s*$",
                          sections.get(ACTIONS_HEADER, ""), re.M):
-        parsed.actions.append((m.group(1).strip(), m.group(2).strip()))
-    for m in re.finditer(r"^-\s*(.+?)（(.+?)）\s*$", sections.get(REFS_HEADER, ""), re.M):
-        parsed.refs.append((m.group(1).strip(), m.group(2).strip()))
+        parsed.actions.append((m.group(2).strip(), m.group(3).strip()))
+    # 参考来源：OpenAiChatSink.refLine() 固定形状
+    #   `[N] breadcrumb · service · 文档 id（vN · 状态）@摘要（时效）`
+    # 以 ` · 文档 ` 为锚点右锚定切 breadcrumb/service（见 _parse_ref_line），
+    # 其余 provenance 不为落账所需。
+    for m in re.finditer(r"^\[\d+\]\s*(.+)$", sections.get(REFS_HEADER, ""), re.M):
+        ref = _parse_ref_line(m.group(1))
+        if ref is not None:
+            parsed.refs.append(ref)
     parsed.text = body.strip()
     return parsed
 
@@ -265,10 +305,19 @@ class BoundedLedger:
             {"phase": phase, "tool": "ask_ops", "outcome": outcome,
              "calls": calls, "detail": str(detail)[:500]}, self.token)
 
-    def finish(self, status: str, outcome: str) -> None:
+    def finish(self, status: str, outcome: str, answer: ParsedAnswer | None = None) -> None:
+        """终态落账：有结论时把 answer/refs/actions/trace 一起 POST（B14-OS / ADR-0056）。"""
+        body: dict = {"status": status, "outcome": outcome}
+        if answer is not None:
+            body.update({
+                "answer": answer.text,
+                "refs": [{"breadcrumb": b, "service": s} for b, s in answer.refs],
+                "actions": [{"step": step, "command": cmd} for step, cmd in answer.actions],
+                "trace": self.trace_id,
+            })
         localapi.post_json(
             "/api/v1/copilot/agent-runs/" + urllib.parse.quote(self.run_id, safe="") + "/finish",
-            {"status": status, "outcome": outcome}, self.token)
+            body, self.token)
 
 
 class TriageAgent:
@@ -430,12 +479,20 @@ def bounded_main(base: str, run_id: str) -> int:
         print(f"[bounded] run={run_id} 执行失败：{e}", file=sys.stderr)
         return 2
 
-    if report["escalated"]:
-        ledger.finish("escalated", "escalated")
+    ans: ParsedAnswer | None = report.get("answer")
+    # B14-OS / AC2-Q3：fidelity 硬门槛——OpenAI /v1 面 markdown 仍解析不出 refs/actions 时
+    # 绝不静默 done；升级 escalated/failed，由人接管。改走 chat/stream 属后续独立项。
+    fidelity_failed = (ans is None or not ans.text.strip() or not ans.refs)
+    if report["escalated"] or fidelity_failed:
+        reason = report.get("escalation_reason", "")
+        if not reason and fidelity_failed and ans is not None:
+            reason = f"网关结论解析不完整：answer={'空' if not ans.text.strip() else '有'} refs={len(ans.refs)}"
+        # 部分结果可以落账，但 status 不得是 done。
+        ledger.finish("escalated", "escalated", ans)
         print(f"[bounded] run={run_id} status=escalated calls={report['gateway_calls']} "
-              f"reason={report.get('escalation_reason', '')}")
+              f"reason={reason}")
     else:
-        ledger.finish("done", "diagnosed")
+        ledger.finish("done", "diagnosed", ans)
         print(f"[bounded] run={run_id} status=done calls={report['gateway_calls']}")
     return 0
 
