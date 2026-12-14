@@ -156,7 +156,7 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 >
 > **G0 收尾批次（2026-10-22）**已把其中一部分从「没有」推进到「有脚本与门禁、待部署接线/演练」：strict 启动校验、环回默认、占位凭据拒启、1MB 请求上限、面板转义、安全响应头、失败请求审计/堆栈/计数、备份校验与龄期指标、恢复演练脚本、告警人类出口、优雅停机配置、审计 2GB 上限/180 天/异步落盘。**这些仍不等于「可托付」**——下表只保留仍未闭环的部分，状态只认门禁文件的复核记录。
 >
-> **G1 门禁现状（2026-11-21）**：门禁 5 已在 Ubuntu VM 真实回滚、8 已 Trivy 实跑、10 已 A/B/C 实演，仅门禁 6 仍黄；下表「首版」段为历史记录，不代表当前未做到。
+> **G1 门禁现状（2026-12-11）**：门禁 5 已在 Ubuntu VM 真实回滚、8 已 Trivy 实跑、10 已 A/B/C 实演，仅门禁 6 仍黄（补样后 4/24 条对照记录，未达成）；下表「首版」段为历史记录，不代表当前未做到。
 
 > **G1 首版（2026-10-22）**继续补上了：全局+租户准入与 429/Retry-After、客户端断开取消与优雅排空、L2 TTL/有界 LRU/reingest 清空、SOP TTL 与启动补灌、Redis volatile-lru、H2/backend 健康指示器与 liveness/readiness 分组、TTFT/请求耗时 Timer 与 SLO burn-rate 规则、Flyway schema 版本化、运行时 smoke 与 release/rollback/SBOM 脚本、Spring Boot 3.5.14 升版、按症状拆的 5 分钟 runbook、审计 SHA-256 哈希链与校验器、人类告警多渠道路由（Slack/飞书自定义机器人/企微/Telegram）、**MCP Server**（`scripts/mcp_server.py`，stdio/stdlib，3 个只读工具，见 [docs/ops/mcp-server.md](docs/ops/mcp-server.md)）。门禁 5/6/8/10（发布回滚演练、单人并发压测、SCA 实跑、runbook 演练）仍只有 fast/单测/静态证据。2026-10-22 另跑过一次 **`--full` 运行时冒烟**（memory/mock 真进程 + 真实手动备份）：PASS=68 / WARN=0 / FAIL=0，覆盖 readiness、全部 aiops 指标、审计链、面板身份；`soak.sh` 8 并发 5s：185 请求 / 181 成功 / 4×429 / 0×5xx，审计链正常；`fault_drill.sh` 验证 strict 配置启动即拒（exit 1）与审计链改一行必红（exit 3）。它们证明的是「运行时面与准入背压接线通了」，**不等于十条门禁全绿**；剩余真实环境动作逐项列在 [docs/ops/g1-remaining.md](docs/ops/g1-remaining.md)。
 
@@ -184,7 +184,7 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 | 部署默认边界 | 已落地 strict 启动校验、环回默认、占位凭据拒启、1MB 请求上限、面板转义、安全响应头；容器加只读根/`cap_drop: ALL`/`no-new-privileges`；部署清单须显式 `OPSPILOT_STRICT=true` | 3 |
 | 失败请求的证据 | **已做真实失败对账**：request_id `a8cf4948` 的 `ev=chat_failed` 审计、`stream error` 日志、`aiops_requests_failed_total{reason="LlmHttpException"}` 三面对齐 | 4 |
 | 优雅停机与发布回滚 | **Ubuntu 24.04 VM systemd 真实停服/换 jar/回滚已通过**：current→v-prev→current，readiness UP，`/state.build.commit` 与 manifest 对齐（969e137/65cc9b3） | 5 |
-| 准入控制 | 全局+租户两级许可、429+Retry-After、admission_rejected 计数已落地（[ADR-0026](docs/adr/0026-admission-control-and-degradation-scope.md)）；**live 20 并发 10s**：4×200/80×429/0×5xx，另一租户 1×200/0×429；样本短，缺 20–30 条对照与长窗口（门禁 6；补证节奏见 [30 天观察清单](docs/ops/gate6-7-30day-observation.md)） | 6 |
+| 准入控制 | 全局+租户两级许可、429+Retry-After、admission_rejected 计数已落地（[ADR-0026](docs/adr/0026-admission-control-and-degradation-scope.md)）；**[12-07 周报](docs/ops/slo-weekly-2026-12-09.md)**：三轮 c4/c8/c20 样本中 c20、c8 PASS、c4 UNPROVEN（并发 4 未触发削峰），通过 4/24 条对照记录 → 门禁 6 黄（未达成）。**12-11 live 复测**：c8（[产物](docs/ops/live-concurrency-2026-12-11-c8.json)）加载租户 429 13 个全部带 Retry-After、5xx=0，对照租户 3×200/0×429，降级 L0；c20（[产物](docs/ops/live-concurrency-2026-12-11-c20.json)）加载租户 429 63 个全部带 Retry-After、5xx=0，对照租户 3×200/0×429，降级 L0；c4（[产物](docs/ops/live-concurrency-2026-12-11-c4.json)）未触发削峰（0 个 429），UNPROVEN。门禁 6 仍黄，样本不足 20–30 条对照记录、无长窗口（补证节奏见 [30 天观察清单](docs/ops/gate6-7-30day-observation.md)） | 6 |
 | 延迟分位与 SLO 测量 | TTFT/请求 Timer、SLO burn-rate 规则已落地；**已用 live 样本生成 [SLO 样本报告](docs/ops/slo-sample-2026-10-23.md)**（0×5xx、TTFT P95 18.1s）；缺 30 天连续流量与月报（门禁 7；补证节奏见 [30 天观察清单](docs/ops/gate6-7-30day-observation.md)） | 7 |
 | 依赖支持窗口 | Spring Boot 4.2.0、Flyway、CycloneDX SBOM 已落地；Trivy：Boot 4 重基线 13→0（Tomcat/Jackson 同主版本补丁）；2026-10-28 新增 1 条 guava 临时豁免（修复版 33.7.2 未发布，补偿：无 Java 反序列化入口），矩阵见 [sca-findings.md](docs/ops/sca-findings.md) | 8 |
 | 审计留存与防篡改 | 2GB 上限/180 天/异步落盘 + SHA-256 链 + `verify_audit_chain.py` 已落地；**本地 MinIO Object Lock 已验**（COMPLIANCE 180d、版本删除被拒、副本验链 PASS）；**用户已确认接受“本地对象锁，非异地”口径** | 9 |
