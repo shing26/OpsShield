@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "kind": "weekly",
+  "window": {
+    "start": "2026-12-09",
+    "end": "2026-12-15",
+    "days": 7,
+    "requested_end": "2026-12-16"
+  },
+  "prometheus": {
+    "url": "http://127.0.0.1:9090",
+    "job": "opspilot"
+  },
+  "coverage": {
+    "covered": [
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-15"
+    ],
+    "missing": [],
+    "notes": [
+      "末日未完结：请求末日 2026-12-16，本次只判到 2026-12-15（UTC 日须满 24h 才可判定）"
+    ],
+    "retention_days": 30.0,
+    "min_scrapes_per_day": 240,
+    "scrape_metric": "up{job=\"opspilot\"}==1"
+  },
+  "sli": {
+    "requests_total": 160.01351808043262,
+    "requests_failed": 0.0,
+    "admission_rejected": 159.0134335924299,
+    "ttft_p50": 3.7580963814999997,
+    "ttft_p95": 3.91915765495,
+    "ttft_p99": 3.93347421259,
+    "req_p95": null,
+    "req_p99": null,
+    "degradation_max": 0.0,
+    "inflight_max": 5.0
+  },
+  "samples": [
+    {
+      "file": "live-concurrency-2026-12-10-c20.json",
+      "concurrency": 20,
+      "started_at": "2026-12-10T23:36:00+0800",
+      "schema": 2,
+      "verdict": "PASS",
+      "reasons": []
+    },
+    {
+      "file": "live-concurrency-2026-12-10-c4.json",
+      "concurrency": 4,
+      "started_at": "2026-12-10T23:26:50+0800",
+      "schema": 2,
+      "verdict": "UNPROVEN",
+      "reasons": [
+        "并发 4 未触发削峰（无 429）——背压判据需更高并发档证明"
+      ]
+    },
+    {
+      "file": "live-concurrency-2026-12-10-c8.json",
+      "concurrency": 8,
+      "started_at": "2026-12-10T23:35:39+0800",
+      "schema": 2,
+      "verdict": "PASS",
+      "reasons": []
+    },
+    {
+      "file": "live-concurrency-2026-12-11-c20.json",
+      "concurrency": 20,
+      "started_at": "2026-12-11T14:41:24+0800",
+      "schema": 2,
+      "verdict": "PASS",
+      "reasons": []
+    },
+    {
+      "file": "live-concurrency-2026-12-11-c4.json",
+      "concurrency": 4,
+      "started_at": "2026-12-11T14:40:34+0800",
+      "schema": 2,
+      "verdict": "UNPROVEN",
+      "reasons": [
+        "并发 4 未触发削峰（无 429）——背压判据需更高并发档证明"
+      ]
+    },
+    {
+      "file": "live-concurrency-2026-12-11-c8.json",
+      "concurrency": 8,
+      "started_at": "2026-12-11T14:41:00+0800",
+      "schema": 2,
+      "verdict": "PASS",
+      "reasons": []
+    }
+  ],
+  "gate6": {
+    "samples": 6,
+    "passing_samples": 4,
+    "records": 12,
+    "passing_records": 8,
+    "required_records": 24,
+    "verdict": "INCOMPLETE"
+  },
+  "gate7": {
+    "days_covered": 7,
+    "days_missing": 0,
+    "required_days": 30,
+    "retention_days": 30.0,
+    "verdict": "INCOMPLETE"
+  }
+}
