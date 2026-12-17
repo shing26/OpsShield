@@ -287,3 +287,34 @@ python scripts/check_observation.py        # 人读；加 --json 给机器
 
 **与既有文档的关系**：门禁判据以 [production-gate.md](production-gate.md) 为准；值班动作以 [OPS.md](../../OPS.md) 为准；
 本文件只提供"30 天怎么跑、证据放哪、周报/月报长什么样"。三者冲突时以 production-gate 为准。
+
+---
+
+## 8. 确定性闭环入口（B26-OPS56-CLOSURE，2026-12-18 追加）
+
+> 本节仅追加新闭环入口与 Q2 双轮口径说明；上文 §0–§7 的旧判据、旧证据落点与「旧证据不追溯改写」纪律**零改动**。
+
+| 入口 | 作用 | 输出 |
+|---|---|---|
+| `scripts/obs_weekly_cycle.sh --comment-out <仓库外路径>` | 周一确定性闭环：前置校验（专用证据 worktree / 已跟踪树干净 / 上游三路 / Prometheus `up=1` / 保留期 ≥30 天）→ Q2 双轮采样 → 周报 → `check_observation.py --json` → 仅提交本轮新增证据到 main → 渲染评论正文 | 6 个 `live-concurrency-<date>-r{1,2}-c{4,8,20}.json` + `slo-weekly-<date>.md/.json` + 仓库外评论正文 + 结构化摘要 |
+| `scripts/obs_monthly_cycle.sh [--month YYYY-MM]` | 月报入口：调用现有 `slo_report.py --kind monthly`，日志记录脚本实际采用窗口；`check_observation.py --json` 记录退出码；仅在专用证据 worktree 提交新增月报两文件到 main；不跑采样/不评论/不改 §4/不关单 | `slo-monthly-YYYY-MM.md/.json` + 结构化摘要 |
+| `scripts/render_issue56_comment.py --json docs/ops/slo-weekly-*.json [--commit-sha <sha>] --out <仓库外路径>` | 从已提交 `slo-*.json` 逐项取数，按 §3.2 固定模板渲染 #56 周报评论正文；含日期+文件名+SHA 幂等标记；缺字段写“无数据/未记录”，不调用任何 issue 写操作 | 仓库外评论正文（供 automation 原样 `gh issue comment 56 --body-file`） |
+
+**Q2 双轮口径**：每周按 **2 轮 × c4/c8/c20** 补样，产物显式命名为
+`docs/ops/live-concurrency-YYYY-MM-DD-r1-*.json` 与 `-r2-*.json`（沿用 `live_concurrency.py --out`，
+不传覆盖强制参数；同名已存在即拒绝覆盖）。不加 c12 默认档；c4 未触发削峰仍按 §3.1 记 `UNPROVEN`，
+绝不放宽 PASS 判据、不把 c4 改判通过、不追溯改写旧证据。提交只 add 本轮新增的 6 个样本与周报两文件，
+fetch/rebase 后 commit+push 到 main；主工作树与 `docs/ops/archive/**` 不参与。
+
+**判定与关单纪律**：`check_observation.py --json` 的退出码与 JSON 路径写入运行日志，非 0 不伪装成功、
+不写绿；只有退 0 才可进入 Q5 关单条件（另需月报入库 main + `production-gate.md` §4 两行齐备 + owner
+书面签收）。断档或样本不足时保持 #56 OPEN、保留并注记旧证据、不自行重排 Day 0。
+
+**TTFT P95 边界项（> 3s 记事件 / 边界项）**：周报评论固定保留该字段（数值取自周报 JSON 的
+`sli.ttft_p95`；缺失写“无数据”），月报按既定 TTFT P95 行如实呈现并由月度日志记录 `ttft_p95`；
+`> 3s` 记事件/边界项，**不改 SLO 判据**，也不把 `check_observation.py` 退 0 等同于 TTFT 达标；
+TTFT 性能专项票由协调方另开，不在此闭环里开 GitHub issue 或改阈值。
+
+**自动化与证据 worktree**：新 automation（独立单职责、每周一 09:30 CST）与专用证据 worktree 的创建
+步骤、prompt 约束与失败通知口径见 [observation-automation.md](observation-automation.md)；automation 由
+协调方在 Verifier PASS / owner 签收后创建，不由实现 PR 创建。
