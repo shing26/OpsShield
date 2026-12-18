@@ -61,13 +61,19 @@ LOCKED_HASHES = {
     "docs/ops/live-concurrency-2026-12-11-c8.json": "8f04148868d469331e29fcd9f1f4ef3f40a76fb08197fccd6c3727603e97e30b",
     "docs/ops/evidence/b14-os-run-result-20261212T201236Z/report.md": "9c09d590b8c14b05e2e52f56fd0e58822e34967b4a43e1d77fd7d0121fdeaea8",
     "docs/ops/evidence/b14-os-run-result-20261212T201236Z/result.json": "ef2fa44f3a30f2b5f4ffd7f741d27290bed00b11f6dbb9afb1370296571ba0cb",
-    "docs/ops/evidence/b14-os-run-result-20261212T201236Z/summary.txt": "14ff07bf1e4899e71be0bf0759c7f00cc7b935c69c6a01a3bf79fa9e24adfb7d",
+    "docs/ops/evidence/b14-os-run-result-20261212T201236Z/summary.txt": "d3e114ee63239a9da45c3ea842e97f0436cc0d784ff2c990b4e76820b4c2cb0a",
     "docs/ops/evidence/dogfood-2026-11-17.jsonl": "90e976015e39fc6a306c62b859a204bb352b883a8805af81aade5b1b644f4aa1",
     "docs/ops/evidence/l1-panel-confirm-audit.jsonl": "113827ed5de7935aab1e0f6d946aae503042018a85f63339f0801be7df06db67",
     "docs/ops/evidence/slo-dashboard-20261209T111535Z/report.json": "7c3f7f2c9e18997abb6b5bc23f7655f920d7a7ca748154777fe827b21455e116",
     "docs/ops/evidence/slo-dashboard-20261209T111535Z/report.md": "be6b54ae723bf266daf2ae74809ca5a1f1cb0c2d095b95a6fe5169db4ee667fc",
-    "docs/ops/evidence/slo-dashboard-20261209T111535Z/summary.txt": "5a5aaa4d2ab043decf4819b22a48268b525010d4b0bf31ebe73b01c02ef3a03f",
+    "docs/ops/evidence/slo-dashboard-20261209T111535Z/summary.txt": "572e8ec615270107810c73a61fe22d40984de02a1dcc657b31b262296204f581",
 }
+
+
+def _canonical_bytes(path: Path) -> bytes:
+    """按 git blob 口径（LF）取字节：`*.txt` 未在 .gitattributes 钉 eol，
+    Windows 检出会带 CRLF 而 Linux CI 是 LF；锁的应是仓库内容而不是平台行尾。"""
+    return path.read_bytes().replace(b"\r\n", b"\n")
 
 
 def test_locked_historical_evidence_is_byte_identical():
@@ -75,7 +81,7 @@ def test_locked_historical_evidence_is_byte_identical():
     for rel, expected in LOCKED_HASHES.items():
         path = REPO / rel
         assert path.is_file(), f"旧证据文件缺失：{rel}"
-        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        actual = hashlib.sha256(_canonical_bytes(path)).hexdigest()
         if actual != expected:
             mismatches.append(f"{rel}: {actual} != {expected}")
     assert not mismatches, "旧证据被改动（禁止追溯改写）：\n" + "\n".join(mismatches)
