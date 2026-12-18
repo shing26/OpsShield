@@ -79,7 +79,9 @@ def login(user):
 
 COUNTERS = ["aiops_requests_total", "aiops_requests_failed_total",
             "aiops_admission_rejected_total", "aiops_llm_calls_total",
-            "aiops_llm_rate_limited_total"]
+            "aiops_llm_rate_limited_total",
+            # B28 加法式诊断计数（样本内 TTFT 观测数增量；不参与 judge_sample 判据）：
+            "aiops_ttft_seconds_count", "aiops_ttft_slo_seconds_count"]
 
 
 def parse_metrics(text):
@@ -192,6 +194,7 @@ def main():
                    "level": {0.0: "L0", 1.0: "L1", 2.0: "L2"}.get(state) if state is not None else None}
 
     out = {"schema": 2,
+           "traffic_source": "live_concurrency",
            "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "elapsed_s": elapsed,
            "load_user": load_user, "load_tenant": "tenant-internal",
            "control_user": control_user, "control_tenant": "tenant-acme",

@@ -128,4 +128,5 @@ bash "D:/orca/workspaces/OpsPilot — AIOps/ops-evidence/scripts/obs_monthly_cyc
   `sli.ttft_p95`，缺失写“无数据”，不估算。
 - 月报按其固定模板的 TTFT P95 行如实呈现，并在 `logs/obs-monthly.log` 摘要记录 `ttft_p95`；
   `> 3s` 记事件/边界项，**不改 SLO 判据**，也不把 `check_observation.py` 退 0 等同于 TTFT 达标。
+- 周报/月报 §1 的 TTFT 诊断行（观测数/桶区间/样本不足/窗口内 ≤3.0s 占比）仅作诊断，非 30d 看板 SLI，不替代上述边界项判定，也不改变关单口径。
 - TTFT 性能专项票由协调方另开 Orca item；本闭环不开 GitHub issue、不改 SLO 阈值。
