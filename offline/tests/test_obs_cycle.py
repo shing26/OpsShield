@@ -834,3 +834,46 @@ def test_contract_copy_contains_frozen_baseline_and_owner_decisions():
                    "scripts/obs_weekly_cycle.sh", "scripts/obs_monthly_cycle.sh",
                    "scripts/render_issue56_comment.py"):
         assert marker in plan, f"契约副本缺 {marker}"
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# B28-SLO-OBS：诊断字段兼容（仅 additive，不改既有断言）
+# ──────────────────────────────────────────────────────────────────────────
+
+def test_render_comment_tolerates_b28_diagnostic_fields(tmp_path):
+    report = _report_payload()
+    report["sli"].update({
+        "ttft_samples": 2.0,
+        "ttft_bucket_lower": 3.579139411,
+        "ttft_bucket_upper": 3.937053352,
+        "ttft_single_bucket": True,
+        "ttft_sample_note": "样本不足，仅作诊断（N=2 < 1000）",
+        "ttft_slo_count": 2.0,
+        "ttft_slo_le_3s_count": 2.0,
+        "ttft_slo_le_3s_ratio": 1.0,
+        "llm_calls": 2.0,
+        "ttft_sample_llm_calls": 2.0,
+        "ttft_sample_sources": ["live_concurrency"],
+    })
+    path = _write_report(tmp_path, report)
+    out = tmp_path / "comment.md"
+    assert renderer.main(["--json", str(path), "--out", str(out)]) == 0
+    text = out.read_text(encoding="utf-8")
+    assert "| TTFT P50 / P95 / P99 | 1.200 / 2.400 / 2.800 s |" in text
+    assert "未在 JSON 中记录 | P95 < 3s | ≤3s 未越线（边界项观测） |" in text
+    assert "TTFT P95 边界项（> 3s 记事件 / 边界项）" in text
+
+
+def test_renderer_nan_ttft_is_no_data_not_boundary_pass(tmp_path):
+    assert renderer._fmt(float("nan")) == "无数据"
+    assert renderer._fmt(float("inf")) == "无数据"
+    report = _report_payload()
+    report["sli"]["ttft_p50"] = float("nan")
+    report["sli"]["ttft_p95"] = float("nan")
+    path = _write_report(tmp_path, report)
+    out = tmp_path / "comment.md"
+    assert renderer.main(["--json", str(path), "--out", str(out)]) == 0
+    text = out.read_text(encoding="utf-8")
+    assert "nan" not in text.lower()
+    assert "无数据（无法判定是否 > 3s）" in text
+    assert "未越线" not in text

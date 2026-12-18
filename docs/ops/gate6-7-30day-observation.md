@@ -318,3 +318,38 @@ TTFT 性能专项票由协调方另开，不在此闭环里开 GitHub issue 或�
 **自动化与证据 worktree**：新 automation（独立单职责、每周一 09:30 CST）与专用证据 worktree 的创建
 步骤、prompt 约束与失败通知口径见 [observation-automation.md](observation-automation.md)；automation 由
 协调方在 Verifier PASS / owner 签收后创建，不由实现 PR 创建。
+
+---
+
+## 9. TTFT 观测口径补强（B28-SLO-OBS，2026-12-18 追加）
+
+> 本节仅追加诊断口径说明与 Q1–Q5 裁决摘要；上文 §0–§8 的旧判据、模板、旧证据纪律与关单条件**零改动**。
+
+### 9.1 裁决摘要（Q1–Q5，owner 2026-12-18 全取推荐项）
+
+- **Q1 仅增诊断列**：旧 `sli.ttft_p50/p95/p99` 的查询、键、值、渲染行与 `P95 < 3s` 判据**零改动**；新增字段只作诊断行/诊断字段，历史周报可比性不变。
+- **Q2 精确 3.0s 桶并列诊断**：新增 `aiops_ttft_slo_seconds_count` 与 `aiops_ttft_slo_seconds_bucket{le="3.0"}` 分子诊断查询，报告展示“窗口内 ≤3.0s 占比（n=…）”，明确标注诊断/参考、**非 30d 看板 SLI**；`count=0` 或桶缺失写“无数据/口径不可用”，不回退旧直方图近似桶；不改 ADR-0055、`OPS.md` 承诺行、`plans/o-p1-monitoring-slo.md` 的 `≤ vs <` 说明。
+- **Q3 采样脚本机器标记 + 报告侧归因**：`scripts/live_concurrency.py` 输出顶层 `traffic_source: "live_concurrency"`，并可选把 `aiops_ttft_seconds_count`/`aiops_ttft_slo_seconds_count` 加入样本内计数器；报告侧用既有 `aiops_llm_calls_total` 与样本 `metrics_delta`/`started_at` 做解释性归因。不改 OpsMetrics 标签、`ChatRequest.source` 枚举、AuditService、Java 代码。
+- **Q4 关单边界零改动**：`scripts/check_observation.py` 零 diff、不读 `sli`、退出码语义不变；诊断标注放在周报/月报 §1 紧邻 TTFT 行；§5 仍是人工结论与签收位，机器不自动写 §5；TTFT 口径不足既不授予也不阻断 #56 关单，关单仍按 B26 Q5 四条件。
+- **Q5 向后兼容 schema 1.1**：加法式字段；旧周报 JSON（含 `12-03` 的 NaN、缺新字段）不修改、仍可被 `check_observation.py` 读取且判定/退出码不变；缺字段/非有限 → 渲染“无数据”、JSON 写 `null`（或字段缺省），不补 0、不估算、不改退出码；新输出为标准 JSON（不含 `NaN`/`Infinity` token）；回退 = revert 单个生成器变更，无数据迁移。
+
+### 9.2 新增诊断字段（`sli.*`，schema 1.1 加法式）
+
+| 字段 | 含义 | 缺失/非有限 |
+|---|---|---|
+| `ttft_samples` | `sum(increase(aiops_ttft_seconds_count[{w}]))`，窗口内 TTFT 观测数 | `null`（不补 0） |
+| `ttft_bucket_lower` / `ttft_bucket_upper` | 旧直方图占用桶区间（按 `le` 累积桶增量差分推导，下界为前一桶边） | `null` |
+| `ttft_single_bucket` | 是否只有一个占用桶（渲染标“单桶插值”） | `null` |
+| `ttft_sample_note` | 样本量诊断标注（N < 1000 时“样本不足，仅作诊断”，阈值对应 `SloProperties.minSamplesForConfidence=1000`） | 说明“无数据” |
+| `ttft_slo_count` | `sum(increase(aiops_ttft_slo_seconds_count[{w}]))`，精确 ≤3.0s 口径分母 | `null` |
+| `ttft_slo_le_3s_count` | `sum(increase(aiops_ttft_slo_seconds_bucket{le="3.0"}[{w}]))`，分子 | `null` |
+| `ttft_slo_le_3s_ratio` | `within / count`；`count<=0` 或桶缺失 → `null`（“口径不可用”） | `null` |
+| `llm_calls` | 窗口内 `aiops_llm_calls_total` 增量（解释性归因） | `null` |
+| `ttft_sample_llm_calls` / `ttft_sample_sources` | 窗口内样本 `metrics_delta.aiops_llm_calls_total` 合计与 `traffic_source` 标记集合（旧样本记“未记录”） | `null` / `[]` |
+| `ttft_source_note` | 报告侧来源归因说明（解释性，非精确对账、非判据） | 无样本时仍给出说明 |
+
+### 9.3 渲染口径
+
+- §1 在旧 `TTFT P50 / P95 / P99` 行（判据 `P95 < 3s`，逐字保留）之后紧跟两行诊断：观测数 N / 样本状态 / 桶区间（单桶标“单桶插值”）；窗口内 ≤3.0s 占比（n=…）。两者均标注“诊断/参考，非 30d 看板 SLI”。
+- 报告内固定输出“**TTFT 观测口径说明（机器生成，非判据）**”，写明：本报告窗口（周报 7 天 / 月报整月）≠ 看板 30d；新直方图 `aiops_ttft_slo_seconds` 自 2026-12-09 起才有数据；`le="3.0"` 按 PromQL 包含边界统计，与承诺口径 `< 3s` 存在既有边界差（由 5% 预算吸收，见 `plans/o-p1-monitoring-slo.md`）。
+- 本诊断行不进入 `check_observation.py`、不改变 `gate6`/`gate7` 判定与退出码，不作为 #56 关单授予或阻断条件。

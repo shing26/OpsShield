@@ -363,3 +363,221 @@ class _Resp:
 
     def __exit__(self, *exc):
         return False
+
+
+# ---- B28-SLO-OBS：TTFT 诊断列 / 精确 3.0s 桶 / NaN 防护 -------------------------
+
+class BucketProm(FakeProm):
+    """在 FakeProm 基础上支持 query_series（桶增量分布）。"""
+
+    def __init__(self, buckets=None, **kw):
+        super().__init__(**kw)
+        self.buckets = buckets or []
+        self.series_exprs = []
+
+    def query_series(self, expr, at):
+        self.series_exprs.append(expr)
+        if self.fail:
+            raise sr.PrometheusError("boom")
+        return self.buckets
+
+
+def test_sli_queries_include_b28_diagnostic_queries_without_changing_legacy():
+    exprs = {key: expr for key, expr, _ in sr.SLI_QUERIES}
+    assert exprs["ttft_p50"] == "histogram_quantile(0.50, sum(rate(aiops_ttft_seconds_bucket[{w}])) by (le))"
+    assert exprs["ttft_p95"] == "histogram_quantile(0.95, sum(rate(aiops_ttft_seconds_bucket[{w}])) by (le))"
+    assert exprs["ttft_p99"] == "histogram_quantile(0.99, sum(rate(aiops_ttft_seconds_bucket[{w}])) by (le))"
+    assert exprs["ttft_samples"] == "sum(increase(aiops_ttft_seconds_count[{w}]))"
+    assert exprs["ttft_slo_count"] == "sum(increase(aiops_ttft_slo_seconds_count[{w}]))"
+    assert exprs["ttft_slo_le_3s_count"] == 'sum(increase(aiops_ttft_slo_seconds_bucket{le="3.0"}[{w}]))'
+    assert exprs["llm_calls"] == "sum(increase(aiops_llm_calls_total[{w}]))"
+    assert sr.TTFT_MIN_SAMPLES == 1000
+
+
+def test_collect_sli_single_bucket_range_and_slo_ratio():
+    buckets = [
+        ({"le": "0.5"}, 0.0),
+        ({"le": "3.579139411"}, 0.0),
+        ({"le": "3.937053352"}, 2.0),
+        ({"le": "+Inf"}, 2.0),
+    ]
+    client = BucketProm(
+        buckets=buckets,
+        values={
+            "aiops_ttft_seconds_count": 2.0,
+            "aiops_ttft_slo_seconds_count": 4.0,
+            "aiops_ttft_slo_seconds_bucket": 3.0,
+            "aiops_llm_calls_total": 5.0,
+        })
+    sli, warnings = sr.collect_sli(client, date(2026, 12, 9), date(2026, 12, 15), 7)
+    assert warnings == []
+    assert sli["ttft_samples"] == 2.0
+    assert sli["ttft_bucket_lower"] == 3.579139411
+    assert sli["ttft_bucket_upper"] == 3.937053352
+    assert sli["ttft_single_bucket"] is True
+    assert sli["ttft_slo_count"] == 4.0
+    assert sli["ttft_slo_le_3s_count"] == 3.0
+    assert sli["ttft_slo_le_3s_ratio"] == 0.75
+    assert "样本不足，仅作诊断" in sli["ttft_sample_note"]
+    assert sli["llm_calls"] == 5.0
+    assert any("sum by (le)" in e and "aiops_ttft_seconds_bucket" in e for e in client.series_exprs)
+    # 旧三键仍在且由旧查询求得（无对应值时 None，不补 0）
+    assert sli["ttft_p50"] is None and sli["ttft_p95"] is None and sli["ttft_p99"] is None
+
+
+def test_collect_sli_multi_bucket_is_not_marked_single():
+    buckets = [
+        ({"le": "0.5"}, 0.0),
+        ({"le": "1.0"}, 1.0),
+        ({"le": "2.0"}, 1.0),
+        ({"le": "3.0"}, 4.0),
+        ({"le": "+Inf"}, 4.0),
+    ]
+    lower, upper, single = sr.infer_bucket_range(buckets)
+    assert (lower, upper, single) == (0.5, 3.0, False)
+    first_bucket = [({"le": "1.0"}, 2.0), ({"le": "+Inf"}, 2.0)]
+    assert sr.infer_bucket_range(first_bucket) == (None, 1.0, True)
+
+
+def test_tTFT_sample_threshold_boundary_999_is_insufficient_1000_is_ok():
+    sli_999, _ = sr.collect_sli(FakeProm(values={"aiops_ttft_seconds_count": 999.0}),
+                                date(2026, 12, 9), date(2026, 12, 15), 7)
+    assert "样本不足，仅作诊断" in sli_999["ttft_sample_note"]
+    sli_1000, _ = sr.collect_sli(FakeProm(values={"aiops_ttft_seconds_count": 1000.0}),
+                                 date(2026, 12, 9), date(2026, 12, 15), 7)
+    assert "样本不足" not in sli_1000["ttft_sample_note"]
+    assert "样本量达标" in sli_1000["ttft_sample_note"]
+
+
+def test_slo_count_zero_or_bucket_missing_is_null_not_zero():
+    zero, _ = sr.collect_sli(
+        FakeProm(values={"aiops_ttft_slo_seconds_count": 0.0, "aiops_ttft_slo_seconds_bucket": 0.0}),
+        date(2026, 12, 9), date(2026, 12, 15), 7)
+    assert zero["ttft_slo_count"] == 0.0
+    assert zero["ttft_slo_le_3s_ratio"] is None
+    missing_bucket, _ = sr.collect_sli(
+        FakeProm(values={"aiops_ttft_slo_seconds_count": 5.0}),
+        date(2026, 12, 9), date(2026, 12, 15), 7)
+    assert missing_bucket["ttft_slo_count"] == 5.0
+    assert missing_bucket["ttft_slo_le_3s_count"] is None
+    assert missing_bucket["ttft_slo_le_3s_ratio"] is None
+    text = sr.render(_payload_with_sli(missing_bucket), "weekly")
+    assert "口径不可用" in text
+    assert "2.863" not in text, "禁止回退旧直方图的近似 3.0s 桶"
+
+
+def _payload_with_sli(sli: dict) -> dict:
+    payload = _payload()
+    payload["sli"] = sli
+    return payload
+
+
+def test_non_finite_values_become_none_and_warn():
+    client = FakeProm(values={"aiops_ttft_seconds_bucket": float("nan"),
+                              "aiops_requests_total": float("inf")})
+    sli, warnings = sr.collect_sli(client, date(2026, 12, 9), date(2026, 12, 15), 7)
+    assert sli["ttft_p50"] is None and sli["ttft_p95"] is None and sli["ttft_p99"] is None
+    assert sli["requests_total"] is None
+    assert any("requests_total" in w and "非有限值" in w for w in warnings)
+
+
+def test_fmt_maps_nan_and_inf_to_no_data():
+    assert sr._fmt(float("nan")) == "无数据"
+    assert sr._fmt(float("inf")) == "无数据"
+    assert sr._fmt(None) == "无数据"
+    assert sr._fmt(1.2345, 2) == "1.23"
+    assert sr._fmt(2.0, 0) == "2"
+
+
+def test_render_diagnostic_rows_single_bucket_and_legacy_ttft_line_verbatim():
+    payload = _payload()
+    payload["sli"].update({
+        "ttft_samples": 2.0,
+        "ttft_bucket_lower": 3.579139411,
+        "ttft_bucket_upper": 3.937053352,
+        "ttft_single_bucket": True,
+        "ttft_sample_note": "样本不足，仅作诊断（N=2 < 1000）",
+        "ttft_slo_count": 2.0,
+        "ttft_slo_le_3s_count": 2.0,
+        "ttft_slo_le_3s_ratio": 1.0,
+    })
+    text = sr.render(payload, "weekly")
+    assert "| TTFT P50 / P95 / P99 | 1.000 / 2.000 / 2.500 s | P95 < 3s |" in text
+    assert "N=2" in text and "样本不足，仅作诊断" in text
+    assert "(3.579, 3.937]（单桶插值）" in text
+    assert "100.00%（n=2）" in text
+    assert "诊断/参考，非 30d 看板 SLI" in text
+    assert "TTFT 观测口径说明（机器生成，非判据）" in text
+    assert "不是 30d 看板 SLI" in text
+    assert "2026-12-09" in text
+    assert "le" in text and "< 3s" in text
+
+
+def test_render_old_payload_without_diagnostic_keys_uses_no_data():
+    text = sr.render(_payload(), "weekly")
+    assert "| TTFT P50 / P95 / P99 | 1.000 / 2.000 / 2.500 s | P95 < 3s |" in text
+    assert "TTFT 诊断：观测数 / 桶区间 | N=无数据；无数据；桶区间：无数据" in text
+    assert "TTFT 诊断：≤3.0s 占比（窗口内） | 无数据" in text
+
+
+def test_render_payload_with_nan_renders_no_data_not_nan():
+    payload = _payload()
+    payload["sli"]["ttft_p50"] = float("nan")
+    payload["sli"]["ttft_p95"] = float("inf")
+    payload["sli"]["ttft_samples"] = float("nan")
+    text = sr.render(payload, "weekly")
+    assert "nan" not in text.lower()
+    assert "无数据" in text
+
+
+def test_main_json_output_is_standard_json_without_nan_token(tmp_path, monkeypatch):
+    values = {
+        "aiops_requests_total": 10.0,
+        "aiops_ttft_seconds_bucket": float("nan"),
+        "sum_over_time": 5760.0,
+    }
+    code, text = _run(["--end", "2026-11-09", "--stdout", "--json",
+                       "--samples-dir", str(tmp_path)], monkeypatch, FakeProm(values=values))
+    assert code == 0
+    assert "NaN" not in text and "Infinity" not in text
+    payload = json.loads(text)
+    assert payload["schema"] == 1
+    sli = payload["sli"]
+    assert sli["ttft_p50"] is None and sli["ttft_p95"] is None and sli["ttft_p99"] is None
+    assert "ttft_samples" in sli and sli["ttft_samples"] is None
+    assert sli["ttft_slo_le_3s_ratio"] is None
+    assert sli["ttft_bucket_lower"] is None and sli["ttft_bucket_upper"] is None
+
+
+def test_load_samples_tolerates_new_optional_fields_without_changing_verdict(tmp_path):
+    new = sample(started_at="2026-11-05T10:00:00+0800", traffic_source="live_concurrency",
+                 metrics_delta={"aiops_llm_calls_total": 2.0, "aiops_ttft_seconds_count": 2.0})
+    write_sample(tmp_path, "live-concurrency-2026-11-05-c20.json", new)
+    old = sample(started_at="2026-11-06T10:00:00+0800")
+    write_sample(tmp_path, "live-concurrency-2026-11-06-c20.json", old)
+    rows = sr.load_samples(tmp_path, date(2026, 11, 3), date(2026, 11, 9))
+    assert [r["verdict"] for r in rows] == ["PASS", "PASS"]
+    assert rows[0]["traffic_source"] == "live_concurrency"
+    assert rows[0]["llm_calls_delta"] == 2.0
+    assert rows[1]["traffic_source"] is None
+    assert rows[1]["llm_calls_delta"] is None
+    assert sr.judge_sample(new) == ("PASS", [])
+
+
+def test_report_side_ttft_attribution_uses_sample_metrics_and_traffic_source(tmp_path, monkeypatch):
+    write_sample(tmp_path, "live-concurrency-2026-11-05-c20.json",
+                 sample(started_at="2026-11-05T10:00:00+0800", traffic_source="live_concurrency",
+                        metrics_delta={"aiops_llm_calls_total": 2.0}))
+    write_sample(tmp_path, "live-concurrency-2026-11-06-c20.json",
+                 sample(started_at="2026-11-06T10:00:00+0800"))
+    values = {"aiops_llm_calls_total": 3.0, "sum_over_time": 5760.0}
+    code, text = _run(["--end", "2026-11-09", "--stdout", "--json",
+                       "--samples-dir", str(tmp_path)], monkeypatch, FakeProm(values=values))
+    assert code == 0
+    sli = json.loads(text)["sli"]
+    assert sli["llm_calls"] == 3.0
+    assert sli["ttft_sample_llm_calls"] == 2.0
+    assert sli["ttft_sample_sources"] == ["live_concurrency", "未记录"]
+    assert "aiops_llm_calls_total" in sli["ttft_source_note"]
+    rendered = sr.render(json.loads(text), "weekly")
+    assert "TTFT 来源归因（解释性）" in rendered

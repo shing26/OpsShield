@@ -58,3 +58,68 @@ def test_malformed_line_does_not_crash_and_later_value_wins():
         "aiops_llm_calls_total{reason=\"x\"} not-a-number\n"
         "aiops_llm_calls_total{reason=\"y\"} 4.0\n")
     assert m["aiops_llm_calls_total"] == 4.0
+
+
+# ---- B28-SLO-OBS：traffic_source 机器标记与 TTFT _count 增量 ---------------------
+
+def test_ttft_count_counters_are_summed_and_buckets_ignored():
+    scrape = """\
+# TYPE aiops_ttft_seconds_count counter
+aiops_ttft_seconds_count{code="200"} 1.0
+aiops_ttft_seconds_count{code="200"} 1.0
+aiops_ttft_seconds_count_created 1.7e9
+# TYPE aiops_ttft_slo_seconds_count counter
+aiops_ttft_slo_seconds_count 4.0
+aiops_ttft_slo_seconds_bucket{le="3.0"} 3.0
+aiops_ttft_slo_seconds_sum 1.2
+"""
+    m = lc.parse_metrics(scrape)
+    assert m["aiops_ttft_seconds_count"] == 2.0
+    assert m["aiops_ttft_slo_seconds_count"] == 4.0
+    assert "aiops_ttft_seconds_bucket" not in m
+    assert "aiops_ttft_slo_seconds_bucket" not in m
+    assert "aiops_ttft_seconds_count_created" not in m
+
+
+def test_main_writes_traffic_source_and_refuses_overwrite(tmp_path, monkeypatch):
+    import contextlib
+    import io
+    import json
+
+    monkeypatch.setattr(lc, "login", lambda user: "tok")
+    snapshot_values = {
+        "aiops_requests_total": 10.0,
+        "aiops_requests_failed_total": 0.0,
+        "aiops_admission_rejected_total": 0.0,
+        "aiops_llm_calls_total": 2.0,
+        "aiops_llm_rate_limited_total": 0.0,
+        "aiops_ttft_seconds_count": 5.0,
+        "aiops_ttft_slo_seconds_count": 4.0,
+        "aiops_degradation_state": 0.0,
+    }
+    monkeypatch.setattr(lc, "snapshot", lambda: dict(snapshot_values))
+    out = tmp_path / "live-concurrency-2026-12-18-c1.json"
+    monkeypatch.setattr(sys, "argv", ["live_concurrency.py", "--seconds", "0",
+                                      "--concurrency", "1", "--out", str(out)])
+    with contextlib.redirect_stdout(io.StringIO()):
+        lc.main()
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["traffic_source"] == "live_concurrency"
+    assert data["schema"] == 2
+    for key in ("started_at", "elapsed_s", "load_user", "load_tenant", "control_user",
+                "control_tenant", "concurrency", "seconds", "load", "control", "metrics",
+                "metrics_before", "metrics_delta", "degradation", "raw"):
+        assert key in data, f"旧字段缺失：{key}"
+    assert data["metrics_delta"]["aiops_requests_total"] == 0.0
+    assert data["metrics_delta"]["aiops_llm_calls_total"] == 0.0
+    assert data["metrics_delta"]["aiops_ttft_seconds_count"] == 0.0
+    assert data["metrics_delta"]["aiops_ttft_slo_seconds_count"] == 0.0
+    before = out.read_bytes()
+    with contextlib.redirect_stdout(io.StringIO()):
+        try:
+            lc.main()
+        except SystemExit as exc:
+            assert "产物已存在" in str(exc)
+        else:
+            raise AssertionError("同名产物必须拒绝覆盖（默认不传 --force）")
+    assert out.read_bytes() == before

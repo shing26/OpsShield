@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import urllib.parse
@@ -54,6 +55,10 @@ REQUIRED_RECORDS = 24
 REQUIRED_DAYS = 30
 WEEK_DAYS = 7
 
+# 诊断阈值：与 SloProperties.minSamplesForConfidence（application.yml:
+# SLO_MIN_SAMPLES_FOR_CONFIDENCE:1000）保持一致。仅用于诊断标注，不进入门禁判定。
+TTFT_MIN_SAMPLES = 1000
+
 # (键, PromQL, 说明)。一律在窗口末端求值，窗口长度写进区间选择器。
 SLI_QUERIES = [
     ("requests_total", "sum(increase(aiops_requests_total[{w}]))", "请求总数"),
@@ -66,7 +71,27 @@ SLI_QUERIES = [
     ("req_p99", "histogram_quantile(0.99, sum(rate(aiops_request_seconds_bucket[{w}])) by (le))", "请求耗时 P99（s）"),
     ("degradation_max", "max_over_time(aiops_degradation_state[{w}])", "降级档位峰值（0=L0/1=L1/2=L2）"),
     ("inflight_max", "max_over_time(aiops_inflight[{w}])", "在途峰值"),
+    # B28 诊断查询（仅诊断字段，不改变旧三键与门禁判据）：
+    ("ttft_samples", "sum(increase(aiops_ttft_seconds_count[{w}]))", "TTFT 观测数（诊断）"),
+    ("ttft_slo_count", "sum(increase(aiops_ttft_slo_seconds_count[{w}]))", "TTFT ≤3.0s 口径分母（诊断）"),
+    ("ttft_slo_le_3s_count", 'sum(increase(aiops_ttft_slo_seconds_bucket{le="3.0"}[{w}]))',
+     "TTFT ≤3.0s 分子（诊断；le 含边界）"),
+    ("llm_calls", "sum(increase(aiops_llm_calls_total[{w}]))", "LLM 调用增量（诊断归因）"),
 ]
+
+# 旧直方图桶增量分布（按 le 聚合），只用于诊断桶区间；不用于旧 P50/P95/P99。
+TTFT_BUCKET_RANGE_QUERY = "sum by (le) (increase(aiops_ttft_seconds_bucket[{w}]))"
+
+
+def _finite(value) -> float | None:
+    """非有限数（NaN/Inf）与 None 一律归一为 None：报表写"无数据"/null，不补 0。"""
+    if value is None:
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None
 
 
 def _iso_day(d: date) -> str:
@@ -126,6 +151,21 @@ class PromClient:
                 continue
         return None  # 没有序列 ≠ 0：报表里要显示"无数据"
 
+    def query_series(self, expr: str, at: datetime) -> list[tuple[dict, float]]:
+        """读取 instant vector 的全部序列（用于按 le 聚合的桶增量分布，仅诊断）。"""
+        data = self._get("/api/v1/query", {"query": expr, "time": str(int(at.timestamp()))})
+        if data.get("resultType") != "vector":
+            raise PrometheusError(f"{expr!r} 结果不是 instant vector：{data.get('resultType')!r}")
+        out: list[tuple[dict, float]] = []
+        for series in data.get("result") or []:
+            try:
+                value = float(series["value"][1])
+            except (KeyError, IndexError, TypeError, ValueError):
+                continue
+            metric = series.get("metric") if isinstance(series.get("metric"), dict) else {}
+            out.append((metric, value))
+        return out
+
     def retention_days(self) -> float | None:
         flags = self._get("/api/v1/status/flags", {})
         raw = flags.get("storage.tsdb.retention.time")
@@ -161,18 +201,108 @@ def window_for(kind: str, end: date, month: str | None) -> tuple[date, date, int
     return start, end, WEEK_DAYS
 
 
+def infer_bucket_range(series: list) -> tuple[float | None, float | None, bool | None]:
+    """从 `sum by (le)(increase(aiops_ttft_seconds_bucket[...]))` 推导占用桶区间。
+
+    `_bucket` 是累积计数（每个 le 含更小桶），故先按 le 排序再对相邻桶求差得到每桶增量。
+    返回 (lower, upper, single_bucket)：下界取占用最低桶的前一个 `le`（首桶为 None），
+    上界取占用最高桶的 `le`；只有一个占用桶时 single_bucket=True。
+    无序列/全零增量 → (None, None, None)，不估算、不补 0。
+    """
+    points: list[tuple[float, float]] = []
+    for item in series or []:
+        try:
+            metric, value = item
+        except (TypeError, ValueError):
+            continue
+        raw_le = str((metric or {}).get("le", ""))
+        try:
+            le_val = float(raw_le)
+        except ValueError:
+            continue
+        val = _finite(value)
+        if val is None:
+            continue
+        points.append((le_val if math.isfinite(le_val) else math.inf, val))
+    if not points:
+        return None, None, None
+    points.sort(key=lambda p: p[0])
+    occupied: list[int] = []
+    prev = 0.0
+    for i, (_, cumulative) in enumerate(points):
+        bucket_delta = cumulative - prev
+        prev = cumulative
+        if bucket_delta > 1e-9:
+            occupied.append(i)
+    if not occupied:
+        return None, None, None
+    lo_idx, hi_idx = occupied[0], occupied[-1]
+
+    def _json_bound(bound: float) -> float | None:
+        return bound if math.isfinite(bound) else None
+
+    lower = _json_bound(points[lo_idx - 1][0]) if lo_idx > 0 else None
+    upper = _json_bound(points[hi_idx][0])
+    return lower, upper, len(occupied) == 1
+
+
 def collect_sli(client: PromClient, start: date, end: date, days: int) -> tuple[dict, list[str]]:
-    """在窗口末端求值。读不到的序列记 `None`（渲染成"无数据"），不补 0。"""
+    """在窗口末端求值。读不到的序列记 `None`（渲染成"无数据"），不补 0。
+
+    旧 `ttft_p50/p95/p99` 的查询、键名与语义保持不变；B28 新增的键均为诊断字段。
+    非有限值（NaN/Inf）归一为 None 并记 warning，不改变退出码。
+    """
     at = _window_end(end)
     window = f"{days}d"
-    sli: dict[str, float | None] = {}
+    sli: dict = {}
     warnings: list[str] = []
     for key, expr, _ in SLI_QUERIES:
         try:
-            sli[key] = client.query(expr.format(w=window), at)
+            raw = client.query(expr.replace("{w}", window), at)
         except PrometheusError as exc:
             warnings.append(f"{key}: {exc}")
             sli[key] = None
+            continue
+        value = _finite(raw)
+        if raw is not None and value is None:
+            warnings.append(f"{key}: 非有限值 {raw!r} 已按无数据 (null) 处理")
+        sli[key] = value
+
+    # 桶区间（诊断）：仅在客户端支持多序列读取时查询；失败仍记 warning，不硬失败。
+    bucket_lower = bucket_upper = single_bucket = None
+    query_series = getattr(client, "query_series", None)
+    if callable(query_series):
+        try:
+            series = query_series(TTFT_BUCKET_RANGE_QUERY.replace("{w}", window), at)
+        except PrometheusError as exc:
+            warnings.append(f"ttft_bucket_range: {exc}")
+            series = None
+        if series is not None:
+            bucket_lower, bucket_upper, single_bucket = infer_bucket_range(series)
+    sli["ttft_bucket_lower"] = bucket_lower
+    sli["ttft_bucket_upper"] = bucket_upper
+    sli["ttft_single_bucket"] = single_bucket
+
+    # ≤3.0s 占比（诊断）：count<=0 或 count 缺失 → None；count>0 但 le="3.0" 桶缺失 → None
+    # （"口径不可用"），绝不回退旧直方图的近似桶（见 ADR-0055 / SloService）。
+    slo_count = sli.get("ttft_slo_count")
+    within = sli.get("ttft_slo_le_3s_count")
+    if slo_count is None or slo_count <= 0 or within is None:
+        ratio = None
+    else:
+        ratio = _finite(within / slo_count)
+    sli["ttft_slo_le_3s_ratio"] = ratio
+
+    # 样本量诊断标注（N < 1000 与 SloProperties.minSamplesForConfidence 口径一致）。
+    samples_n = sli.get("ttft_samples")
+    if samples_n is None:        sample_note = "无数据（TTFT 观测数缺失）"
+    elif samples_n <= 0:
+        sample_note = "无数据（窗口内 TTFT 观测数 0）"
+    elif samples_n < TTFT_MIN_SAMPLES:
+        sample_note = f"样本不足，仅作诊断（N={samples_n:g} < {TTFT_MIN_SAMPLES}）"
+    else:
+        sample_note = f"样本量达标（N≥{TTFT_MIN_SAMPLES}），仍仅作诊断"
+    sli["ttft_sample_note"] = sample_note
     return sli, warnings
 
 
@@ -224,10 +354,37 @@ def load_samples(samples_dir: Path, start: date, end: date) -> list[dict]:
         if not (start <= day <= end):
             continue
         verdict, reasons = judge_sample(data)
+        delta = data.get("metrics_delta") if isinstance(data.get("metrics_delta"), dict) else {}
         out.append({"file": path.name, "concurrency": data.get("concurrency"),
                     "started_at": data.get("started_at"), "schema": data.get("schema", 1),
-                    "verdict": verdict, "reasons": reasons})
+                    "verdict": verdict, "reasons": reasons,
+                    # B28 加法式可选字段：仅用于报告侧解释性归因，不参与判定。
+                    "traffic_source": data.get("traffic_source"),
+                    "llm_calls_delta": _finite(delta.get("aiops_llm_calls_total"))})
     return out
+
+
+def attribute_ttft_samples(sli: dict, samples: list[dict]) -> None:
+    """报告侧解释性归因：样本 metrics_delta 的 LLM 调用增量 + traffic_source 标记。
+
+    旧样本缺 `traffic_source`/`metrics_delta` 时记"未记录"/null，不补 0、不参与门禁判定。
+    """
+    deltas = [_finite(s.get("llm_calls_delta")) for s in samples]
+    deltas = [d for d in deltas if d is not None]
+    sli["ttft_sample_llm_calls"] = round(sum(deltas), 3) if deltas else None
+    sources = [str(s.get("traffic_source")) if s.get("traffic_source") else "未记录"
+               for s in samples]
+    sli["ttft_sample_sources"] = sorted(set(sources)) if sources else []
+    if samples:
+        sli["ttft_source_note"] = (
+            f"窗口内样本 {len(samples)} 个（按 started_at 过滤）；样本内 aiops_llm_calls_total "
+            f"增量合计 {_fmt(sli['ttft_sample_llm_calls'], 2)}；traffic_source："
+            f"{'、'.join(sli['ttft_sample_sources']) or '未记录'}。样本增量为压测期解释性归因，"
+            "与 Prometheus increase 外推口径非精确对账；TTFT 观测仅由 LLM 成功流式路径写入"
+            "（缓存回放/单飞 follower 等不写）。")
+    else:
+        sli["ttft_source_note"] = ("窗口内无并发样本；无法按样本 traffic_source 做来源归因；"
+                                   "TTFT 观测仅由 LLM 成功流式路径写入。")
 
 
 def _sample_day(data: dict, path: Path) -> date | None:
@@ -299,11 +456,50 @@ def gate7(covered: list[str], missing: list[str], retention: float | None) -> di
 # ---- 渲染 ---------------------------------------------------------------------
 
 def _fmt(value: float | None, digits: int = 3, suffix: str = "") -> str:
-    if value is None:
+    num = _finite(value)
+    if num is None:
         return "无数据"
     if digits == 0:
-        return f"{int(round(value))}{suffix}"
-    return f"{value:.{digits}f}{suffix}"
+        return f"{int(round(num))}{suffix}"
+    return f"{num:.{digits}f}{suffix}"
+
+
+def _ttft_sample_cell(sli: dict) -> str:
+    samples_n = _finite(sli.get("ttft_samples"))
+    lower = _finite(sli.get("ttft_bucket_lower"))
+    upper = _finite(sli.get("ttft_bucket_upper"))
+    single = sli.get("ttft_single_bucket")
+    if samples_n is None:
+        n_text, status = "N=无数据", "无数据"
+    else:
+        n_text = f"N={_fmt(samples_n, 0)}"
+        if samples_n <= 0:
+            status = "无数据（观测数 0）"
+        elif samples_n < TTFT_MIN_SAMPLES:
+            status = "样本不足，仅作诊断"
+        else:
+            status = f"样本量达标（≥{TTFT_MIN_SAMPLES}），仍仅作诊断"
+    if lower is None and upper is None and single is None:
+        bucket_text = "无数据"
+    else:
+        lo = f"{lower:.3f}" if lower is not None else "0"
+        hi = f"{upper:.3f}" if upper is not None else "+Inf"
+        suffix = "（单桶插值）" if single else ""
+        bucket_text = f"({lo}, {hi}]{suffix}"
+    return f"{n_text}；{status}；桶区间：{bucket_text}"
+
+
+def _ttft_slo_cell(sli: dict) -> str:
+    count = _finite(sli.get("ttft_slo_count"))
+    within = _finite(sli.get("ttft_slo_le_3s_count"))
+    ratio = _finite(sli.get("ttft_slo_le_3s_ratio"))
+    if count is None or count <= 0:
+        return "无数据"
+    if ratio is None:
+        if within is None:
+            return '口径不可用（le="3.0" 桶缺失）'
+        return "无数据"
+    return f"{ratio * 100:.2f}%（n={_fmt(count, 0)}）"
 
 
 def _verdict_cn(verdict: str) -> str:
@@ -343,8 +539,19 @@ def render(payload: dict, kind: str) -> str:
     add(f"| 失败请求 / 可用性（剔除 429） | {_fmt(failed, 0)} / {_fmt(avail * 100 if avail is not None else None, 2, '%')} | ≥ 99.5% |")
     add(f"| 准入拒绝（429） | {_fmt(sli.get('admission_rejected'), 0)} | 受控背压，非故障 |")
     add(f"| TTFT P50 / P95 / P99 | {_fmt(sli.get('ttft_p50'))} / {_fmt(sli.get('ttft_p95'))} / {_fmt(sli.get('ttft_p99'))} s | P95 < 3s |")
+    add(f"| TTFT 诊断：观测数 / 桶区间 | {_ttft_sample_cell(sli)} | 诊断项，非判据（样本不足阈值 {TTFT_MIN_SAMPLES}） |")
+    add(f"| TTFT 诊断：≤3.0s 占比（窗口内） | {_ttft_slo_cell(sli)} | 诊断/参考，非 30d 看板 SLI |")
     add(f"| 请求耗时 P95 / P99 | {_fmt(sli.get('req_p95'))} / {_fmt(sli.get('req_p99'))} s | 观测项 |")
     add(f"| 降级档位峰值 / 在途峰值 | {_fmt(sli.get('degradation_max'), 0)} / {_fmt(sli.get('inflight_max'), 0)} | 事件驱动 |")
+    add("")
+    add(f"> **TTFT 观测口径说明（机器生成，非判据）**：诊断行仅反映本报告窗口（{w['days']} 天，UTC）"
+        "内的读数，**不是 30d 看板 SLI**；新直方图 `aiops_ttft_slo_seconds` 自 2026-12-09 起才有数据；"
+        "`≤3.0s` 按 PromQL `le` 包含边界统计，与既有承诺口径 `< 3s` 的边界差见 "
+        "`plans/o-p1-monitoring-slo.md`（由 5% 错误预算吸收）；观测数 < 1000"
+        "（`SloProperties.minSamplesForConfidence`）时样本不足，旧 `P50/P95/P99` 可能为单桶线性插值，"
+        "仅作诊断；不改变 `P95 < 3s` 判据与 `sli.ttft_p50/p95/p99` 旧键含义。")
+    if sli.get("ttft_source_note"):
+        add(f"> TTFT 来源归因（解释性）：{sli['ttft_source_note']}")
     add("")
 
     add("## 2. 抓取连续性")
@@ -432,6 +639,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"warn: 末日未完结，窗口裁到 {end}（请求末日 {requested_end}）", file=sys.stderr)
 
     samples = load_samples(Path(args.samples_dir), start, end)
+    attribute_ttft_samples(sli, samples)
     payload = {
         "schema": 1, "kind": args.kind,
         "window": {"start": start.isoformat(), "end": end.isoformat(), "days": days,
@@ -446,7 +654,7 @@ def main(argv: list[str] | None = None) -> int:
         "gate7": gate7(covered, missing, retention),
     }
     md = render(payload, args.kind)
-    js = json.dumps(payload, ensure_ascii=False, indent=2)
+    js = json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False)
 
     if args.stdout:
         sys.stdout.write((js if args.json else md) + "\n")

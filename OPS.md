@@ -472,6 +472,8 @@ Docker Desktop 重启（升级/崩溃自恢复）会给本机留下三类**看�
 | TTFT P95 | < 3s | 待 live 补 | 同上；热点命中口径另见 `offline/load/reports/l1_hit_latency.md` |
 | 可用性 | ≥ 99.5% | 待 live 补 | 同上（失败请求数 / 总请求数） |
 
+> 观测口径备注（B28-SLO-OBS）：周报/月报 §1 的 TTFT 观测数、桶区间、样本不足标注与窗口内 ≤3.0s 占比均为**诊断项**（非 30d 看板 SLI，不改本表 `TTFT P95 < 3s` 承诺线）；新直方图 `aiops_ttft_slo_seconds` 自 2026-12-09 起才有数据，`le="3.0"` 含边界与 `< 3s` 的既有边界差见 `plans/o-p1-monitoring-slo.md`。
+
 **核色前置（每次核色前先跑，不通过就别开始）**：
 
 ```bash

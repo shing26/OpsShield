@@ -50,7 +50,7 @@
 | `offline/eval/observed_probe.py` | **真实输入探测（G4）**：在系统自己跑出的 query 上测三件**无需真值**的事（零召回率 / 快路径命中率 / 门控拒答率）。query 集不入库，报告只含聚合 | ✅ |
 | `offline/provenance.py` | **报告↔语料同代判据**（面一）：CI 门闩 `--check` + 出处登记 `--stamp`（内容摘要，非 mtime） | ✅ |
 | `offline/doc_numbers.py` | **文档数字↔产物同代判据**（面二）：按 `doc_numbers.json` 每次**现算**产物真值比对文档字面量（不存快照、无 `--stamp`） | ✅ |
-| `offline/slo_report.py` | **门禁 6/7 周报/月报生成器**：读 Prometheus + `live-concurrency-*.json`，把抓取连续性与逐样本判定固化成可提交的 `.md/.json`。读不到写"无数据"、证明不了写 `UNPROVEN`——连续性靠周报固化，不赌 30 天后 Prometheus 还记得。**覆盖口径（2026-11-16 修订）**：单日 ≥240 个 **up=1** 抓取点才算覆盖——旧口径把 `up=0` 也计入，实测让停摆 6 天的一周拿到 7/7。**末日防呆（2026-11-16 R2）**：窗口末日裁到最后一个已满 24h 的 UTC 日、`window.requested_end` 记原始请求——Prometheus 把未来求值钳到"现在"，未完结的日子写进周报后数小时就翻 | ✅ |
+| `offline/slo_report.py` | **门禁 6/7 周报/月报生成器**：读 Prometheus + `live-concurrency-*.json`，把抓取连续性与逐样本判定固化成可提交的 `.md/.json`。读不到写"无数据"、证明不了写 `UNPROVEN`——连续性靠周报固化，不赌 30 天后 Prometheus 还记得。**覆盖口径（2026-11-16 修订）**：单日 ≥240 个 **up=1** 抓取点才算覆盖——旧口径把 `up=0` 也计入，实测让停摆 6 天的一周拿到 7/7。**末日防呆（2026-11-16 R2）**：窗口末日裁到最后一个已满 24h 的 UTC 日、`window.requested_end` 记原始请求——Prometheus 把未来求值钳到"现在"，未完结的日子写进周报后数小时就翻。**TTFT 诊断（B28-SLO-OBS）**：§1 在旧 TTFT 行后追加观测数/桶区间（单桶标“单桶插值”）/样本不足/窗口内 ≤3.0s 占比诊断行（非 30d 看板 SLI、非判据）；`_fmt` 与 JSON 序列化对 NaN/Inf 写“无数据”/`null`（标准 JSON） | ✅ |
 | `offline/load/` | Locust 压测脚本与报告 | ✅ |
 | `offline/load/sweep.py` | **并发-延迟曲线**：扫 25/50/100/200/300/500 六档出 P50/P95/P99 + 失败率 + RPS，标出**首次 L1 触发档**与各档**实到并发/在途峰值**。原始 locust 产物留本地（`.gitignore`），只入汇总报告 | ✅ |
 | `offline/load/cache_savings.py` | **缓存节省账**：受控混合负载 → 命中/未命中延迟差 × 命中率 = 单请求平均节省。归因靠本脚本自己的负载（`hits/total_requests` 的分母含 Single-Flight follower，是浑的） | ✅ |
@@ -103,7 +103,7 @@
 | `check_panel_contract.sh` | 面板↔后端字面量契约（CI 零依赖，后端改名即红） |
 | `check_public_copy.py` | **对外面用词门闩**（[ADR-0023](adr/0023-public-surface-terminology.md)）：canonical 词不得漏到 README + 页面文案；词表**从 `CONTEXT.md` 的 `_对外_` 行现取**（不手写，登记表空了即红）；反向启发式只报不闸。判据极性由 `tests/test_public_copy.py` 逐词变异钉住 |
 | `check_domain_words.py` | **领域词词法门闩**（[ADR-0029](adr/0029-reuse-boundary-trust-base-vs-domain-plugins.md) R1）：扫干净底座包（`storm`/`auth`/`cache`/`store`/`metrics`/`llm/VerbatimGuard`/`resilience` 除 `SopFallbackService`）里的 SRE 命令/服务/主体/错误码词；标识符边界匹配（`redistribute` 不命中 `redis`），代码/字符串字面量命中 `file:line: word` 退 1，路径/IO 错或扫描面为空退 2。`action/` 按 R1 暂不纳入；注释命中默认同样退 1，只有 `EXEMPTIONS` 里具体行文本仍匹配的既有举例才降为 `EXEMPT`（`--strict` 可忽略例外做审计）。判据极性由 `tests/test_check_domain_words.py` 用 tmp_path 镜像钉住 |
-| `live_concurrency.py` | **门禁 6 活体采样（schema 2）**：单租户 N 并发 + 另一租户对照，记录 429 的 `Retry-After`、`aiops_degradation_state` 与计数器增量（旧 schema 1 缺后两项，样本不可自证）；产物按日期命名，同名默认拒绝覆盖，避免重跑改写历史证据 |
+| `live_concurrency.py` | **门禁 6 活体采样（schema 2）**：单租户 N 并发 + 另一租户对照，记录 429 的 `Retry-After`、`aiops_degradation_state` 与计数器增量（旧 schema 1 缺后两项，样本不可自证）；产物按日期命名，同名默认拒绝覆盖，避免重跑改写历史证据；B28 起输出顶层 `traffic_source: "live_concurrency"` 并采样两个 TTFT `_count` 增量（加法式，不改判定） |
 | `check_observation.py` | **门禁 6/7 收口判定**（只读、不触网，可进 CI）：对已提交的 `docs/ops/slo-*.json` 求覆盖天数与样本并集——0 两条绿 / 1 有硬失败 / 2 观察期未满 |
 | `py.sh` | Python 解释器三档探测（跨平台单点，被多个脚本复用） |
 | `daily_stack.sh` | **门禁 6/7 时钟自动化**（2026-11-16 起）：Docker/ compose/ 网关幂等拉起 → readiness、`up=1`、保留期校验 → 周报到期则生成并提交推送；退出码分段定位失败环节，日志 `logs/daily-stack.log` |

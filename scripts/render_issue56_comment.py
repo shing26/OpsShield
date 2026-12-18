@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -32,13 +33,21 @@ from pathlib import Path
 REPORT_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _fmt(value, digits: int = 3, suffix: str = "") -> str:
-    """与 offline/slo_report.py 保持同一显示口径：None 写无数据，不补 0。"""
+def _finite(value):
+    """非有限值（NaN/Inf）与 None 一律视为缺失：写"无数据"，不补 0、不猜。"""
     if value is None:
-        return "无数据"
+        return None
     try:
         num = float(value)
     except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None
+
+
+def _fmt(value, digits: int = 3, suffix: str = "") -> str:
+    """与 offline/slo_report.py 保持同一显示口径：None/非有限写无数据，不补 0。"""
+    num = _finite(value)
+    if num is None:
         return "无数据"
     if digits == 0:
         return f"{int(round(num))}{suffix}"
@@ -86,17 +95,14 @@ def _required(reports: list[dict], container: str, key: str):
     for report in reports:
         block = report.get(container) or {}
         val = block.get(key)
-        if isinstance(val, (int, float)):
+        if isinstance(val, (int, float)) and _finite(val) is not None:
             vals.append(int(val))
     return max(vals) if vals else None
 
 
 def _availability(total, failed):
-    if total is None or failed is None:
-        return None
-    try:
-        total_f, failed_f = float(total), float(failed)
-    except (TypeError, ValueError):
+    total_f, failed_f = _finite(total), _finite(failed)
+    if total_f is None or failed_f is None:
         return None
     if total_f <= 0:
         return None
@@ -156,7 +162,7 @@ def effective_verdicts(reports: list[dict], agg: dict) -> tuple[str, str]:
     retention = None
     for report in reports:
         val = (report.get("coverage") or {}).get("retention_days")
-        if isinstance(val, (int, float)):
+        if isinstance(val, (int, float)) and _finite(val) is not None:
             retention = max(retention or 0, float(val))
     required_days = _required(reports, "gate7", "required_days")
     if retention is not None and required_days is not None and retention < required_days:
@@ -213,18 +219,19 @@ def render_comment(report: dict, reports: list[dict], json_name: str,
         availability_text = f"{availability * 100:.2f}%"
         availability_verdict = "达标" if availability >= 0.995 else "未达标"
 
-    if failed is None:
+    failed_num = _finite(failed)
+    if failed_num is None:
         failed_verdict = "无数据"
-    elif float(failed) == 0:
+    elif failed_num == 0:
         failed_verdict = "=0 达标"
     else:
         failed_verdict = "未达标（有失败请求）"
 
-    if ttft_p95 is None:
+    p95 = _finite(ttft_p95)
+    if p95 is None:
         ttft_boundary = "无数据（无法判定是否 > 3s）"
         ttft_verdict = "无数据"
     else:
-        p95 = float(ttft_p95)
         if p95 > 3.0:
             ttft_boundary = f"{_fmt(ttft_p95)} s > 3s → 越线，记边界项/事件（不改 SLO 判据）"
             ttft_verdict = ">3s 越线，记边界项/事件"
@@ -250,7 +257,7 @@ def render_comment(report: dict, reports: list[dict], json_name: str,
     add(f"| 请求总数 | {_fmt(total, 0)} | 未在 JSON 中记录 | — | — |")
     add(f"| 5xx / 连接错误 | {_fmt(failed, 0)} | 未在 JSON 中记录 | =0 | {failed_verdict} |")
     add(f"| 429（准入拒绝） | {_fmt(rejected, 0)} | 未在 JSON 中记录 | 有背压、非故障 | "
-        f"{'受控背压' if rejected is not None else '无数据'} |")
+        f"{'受控背压' if _finite(rejected) is not None else '无数据'} |")
     add(f"| 可用性（剔除 429） | {availability_text} | 未在 JSON 中记录 | ≥ 99.5% | "
         f"{availability_verdict} |")
     add(f"| TTFT P50 / P95 / P99 | {_fmt(ttft_p50)} / {_fmt(ttft_p95)} / {_fmt(ttft_p99)} s | "
