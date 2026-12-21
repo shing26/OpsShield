@@ -1,0 +1,6 @@
+# OS-RERANK-1 optional BGE dependencies. Model weights are NOT vendored;
+# they are downloaded to an external HF_HOME / --cache-dir at runtime.
+torch>=2.2,<3
+transformers>=4.40,<6
+sentencepiece>=0.2
+safetensors>=0.4

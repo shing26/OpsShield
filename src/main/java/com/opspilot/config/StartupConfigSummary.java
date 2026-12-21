@@ -58,7 +58,10 @@ public class StartupConfigSummary implements ApplicationRunner {
                 "qdrant=" + qdrantOf() + " qdrant.apiKey=" + qdrantState,
                 "redis=" + env.getProperty("spring.data.redis.host", env.getProperty("spring.redis.host", "?"))
                         + " redis.password=" + redisState,
-                "retrieval: legTimeout=" + props.retrieval().legTimeoutMs() + "ms minRelevance=" + props.retrieval().minRelevance(),
+                "retrieval: legTimeout=" + props.retrieval().legTimeoutMs() + "ms minRelevance=" + props.retrieval().minRelevance()
+                        + " bgeRerank=" + props.retrieval().bgeRerankActive()
+                        + " alpha=" + props.retrieval().bgeRerankAlpha()
+                        + " candidates=" + props.retrieval().bgeRerankTopK(),
                 "degrade: inflight=" + props.degrade().inflightThreshold() + " llmFail=" + props.degrade().llmFailureThreshold()
                         + " cooldown=" + props.degrade().llmOpenSeconds() + "s",
                 "cache: l1Ttl=" + props.cache().l1TtlHours() + "h | quota=" + quota.dailyLimit() + "/day | jwt.ttl="

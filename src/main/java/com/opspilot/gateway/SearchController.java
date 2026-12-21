@@ -82,7 +82,8 @@ public class SearchController {
                 "es_score", c.esScore(),
                 "vector_score", c.vectorScore(),
                 "rrf_score", c.rrfScore(),
-                "rerank_score", c.rerankScore())).toList());
+                "rerank_score", c.rerankScore(),
+                "fusion_score", c.fusionScore())).toList());
         return resp;
     }
 }

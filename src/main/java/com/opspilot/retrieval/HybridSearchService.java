@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import com.opspilot.action.ReadOnlyActionExtractor;
 import com.opspilot.config.OpsPilotProperties;
 import com.opspilot.domain.DomainPack;
+import com.opspilot.llm.BgeRerankClient;
 import com.opspilot.llm.RerankClient;
 import com.opspilot.metrics.OpsMetrics;
 
@@ -35,6 +36,7 @@ public class HybridSearchService {
     private final RetrievalLeg lexicalLeg;
     private final RetrievalLeg vectorLeg;
     private final RerankClient rerank;
+    private final BgeRerankClient bgeRerank;
     private final OpsMetrics metrics;
     private final ExecutorService vt;
     private final OpsPilotProperties props;
@@ -47,9 +49,19 @@ public class HybridSearchService {
                                RerankClient rerank,
                                OpsMetrics metrics, ExecutorService virtualThreadExecutor,
                                OpsPilotProperties props, DomainPack domain) {
+        this(lexicalLeg, vectorLeg, rerank, new BgeRerankClient(props), metrics,
+                virtualThreadExecutor, props, domain);
+    }
+
+    /** 包内构造：供 OS-RERANK-1 测试注入 BGE 客户端；生产仍走上面的 Spring 构造器。 */
+    HybridSearchService(RetrievalLeg lexicalLeg, RetrievalLeg vectorLeg, RerankClient rerank,
+                        BgeRerankClient bgeRerank, OpsMetrics metrics,
+                        ExecutorService virtualThreadExecutor, OpsPilotProperties props,
+                        DomainPack domain) {
         this.lexicalLeg = lexicalLeg;
         this.vectorLeg = vectorLeg;
         this.rerank = rerank;
+        this.bgeRerank = bgeRerank;
         this.metrics = metrics;
         this.vt = virtualThreadExecutor;
         this.props = props;
@@ -129,7 +141,8 @@ public class HybridSearchService {
             RerankResult rr = rerankStage(query, fused, cfg);
             rerankMs = (System.nanoTime() - rrStart) / 1_000_000;
             candidatePool = rr.candidates();   // rerank 路径：候选池是进 rerank 的前 20
-            List<ScoredChunk> decayed = applyDecay(rr.chunks(), rr.applied(), today, citation);
+            List<ScoredChunk> decayed = applyDecay(
+                    rr.chunks(), rr.applied(), rr.fusionApplied(), today, citation);
             top = decayed.subList(0, Math.min(cfg.finalTopK(), decayed.size()));
             // rerank 不可用时不门控（避免误杀），置 1.0；正常则用 Top-1 相关度
             topRelevance = rr.applied() && !top.isEmpty() ? top.get(0).rerankScore() : 1.0;
@@ -142,7 +155,8 @@ public class HybridSearchService {
         return new SearchOutcome(top, effectiveMode, fastPath, degraded, topRelevance, tookMs, legs);
     }
 
-    private record RerankResult(List<ScoredChunk> chunks, List<ScoredChunk> candidates, boolean applied) {}
+    private record RerankResult(List<ScoredChunk> chunks, List<ScoredChunk> candidates,
+                                boolean applied, boolean fusionApplied) {}
 
     private record Decayed(ScoredChunk chunk, double base, double penalized) {}
 
@@ -155,9 +169,16 @@ public class HybridSearchService {
      */
     static List<ScoredChunk> applyDecay(List<ScoredChunk> chunks, boolean rerankApplied,
                                         LocalDate today, OpsPilotProperties.Citation citation) {
+        return applyDecay(chunks, rerankApplied, false, today, citation);
+    }
+
+    static List<ScoredChunk> applyDecay(List<ScoredChunk> chunks, boolean rerankApplied,
+                                        boolean fusionApplied, LocalDate today,
+                                        OpsPilotProperties.Citation citation) {
         List<Decayed> ranked = new ArrayList<>(chunks.size());
         for (ScoredChunk c : chunks) {
-            double base = rerankApplied ? c.rerankScore() : c.rrfScore();
+            double base = fusionApplied ? c.fusionScore()
+                    : rerankApplied ? c.rerankScore() : c.rrfScore();
             double factor = CitationFreshness.rankFactor(c.reviewedAt(), today,
                     citation.staleAfterDays(), citation.staleRankFactor(), citation.unknownRankFactor());
             ranked.add(new Decayed(c, base, base * factor));
@@ -198,24 +219,91 @@ public class HybridSearchService {
 
     private RerankResult rerankStage(String query, List<ScoredChunk> fused,
                                      OpsPilotProperties.Retrieval cfg) {
-        List<ScoredChunk> candidates = fused.subList(0, Math.min(cfg.rerankTopK(), fused.size()));
-        if (candidates.isEmpty()) return new RerankResult(candidates, candidates, false);
+        int depth = cfg.bgeRerankActive() ? cfg.bgeRerankTopK() : cfg.rerankTopK();
+        List<ScoredChunk> candidates = fused.subList(0, Math.min(depth, fused.size()));
+        if (candidates.isEmpty()) return new RerankResult(candidates, candidates, false, false);
+        List<String> docs = candidates.stream().map(ScoredChunk::text).toList();
+        boolean bgeFailed = false;
+        if (cfg.bgeRerankActive()) {
+            try {
+                List<RerankClient.Ranked> ranked =
+                        bgeRerank.rerank(query, docs, candidates.size());
+                return fuseBge(candidates, ranked, cfg.bgeRerankAlpha());
+            } catch (Exception e) {
+                // OS-RERANK-1：二阶段服务不可用不改变可用性，回退改造前精排路径。
+                bgeFailed = true;
+                metrics.rerankFailed();
+            }
+        }
         try {
-            List<String> docs = candidates.stream().map(ScoredChunk::text).toList();
             // 请求候选池大小（不是 finalTopK）：先拿完整精排，再降权、再截断。
             List<RerankClient.Ranked> ranked = rerank.rerank(query, docs, candidates.size());
             List<ScoredChunk> out = new ArrayList<>();
             for (RerankClient.Ranked r : ranked) {
                 out.add(candidates.get(r.index()).withRerank(r.score()));
             }
-            return new RerankResult(out, candidates, true);
+            return new RerankResult(out, candidates, true, false);
         } catch (Exception e) {
             // Rerank 失败不致命：回退 RRF 顺序，标记未应用（不触发置信度门控）。
             // G1：必须计数——否则"门控被静默关闭"这件事在指标上不可见（ADR-0012 未登记这条代价）。
-            metrics.rerankFailed();
+            if (!bgeFailed) metrics.rerankFailed();
             // 失败时按 fused 的 RRF 分降权排序后再截断（不能先截断，否则新鲜文档无法反超）。
-            return new RerankResult(fused, candidates, false);
+            return new RerankResult(fused, candidates, false, false);
         }
+    }
+
+    private RerankResult fuseBge(List<ScoredChunk> candidates,
+                                 List<RerankClient.Ranked> ranked, double alpha) {
+        if (ranked.size() != candidates.size()) {
+            throw new IllegalStateException("BGE 候选分数不完整");
+        }
+        double[] rerank = new double[candidates.size()];
+        double[] base = new double[candidates.size()];
+        boolean[] seen = new boolean[candidates.size()];
+        for (int i = 0; i < candidates.size(); i++) {
+            base[i] = candidates.get(i).rrfScore();
+        }
+        for (RerankClient.Ranked r : ranked) {
+            if (r.index() < 0 || r.index() >= candidates.size() || seen[r.index()]
+                    || !Double.isFinite(r.score())) {
+                throw new IllegalStateException("BGE 候选分数非法: index=" + r.index());
+            }
+            seen[r.index()] = true;
+            rerank[r.index()] = r.score();
+        }
+        for (boolean ok : seen) {
+            if (!ok) throw new IllegalStateException("BGE 候选分数不完整");
+        }
+        double[] rrfNorm = minMax(base);
+        double[] rerankNorm = minMax(rerank);
+        List<ScoredChunk> out = new ArrayList<>(candidates.size());
+        for (int i = 0; i < candidates.size(); i++) {
+            double fused = alpha * rerankNorm[i] + (1.0 - alpha) * rrfNorm[i];
+            out.add(candidates.get(i).withRerank(rerank[i]).withFusion(fused));
+        }
+        out.sort(Comparator.comparingDouble(ScoredChunk::fusionScore).reversed()
+                .thenComparing(Comparator.comparingDouble(ScoredChunk::rrfScore).reversed())
+                .thenComparing(Comparator.comparingDouble(ScoredChunk::rerankScore).reversed())
+                .thenComparing(ScoredChunk::chunkId));
+        return new RerankResult(out, candidates, true, true);
+    }
+
+    private static double[] minMax(double[] values) {
+        double min = Double.POSITIVE_INFINITY;
+        double max = Double.NEGATIVE_INFINITY;
+        for (double v : values) {
+            min = Math.min(min, v);
+            max = Math.max(max, v);
+        }
+        double[] out = new double[values.length];
+        double span = max - min;
+        if (span <= 1e-12) {
+            return out;
+        }
+        for (int i = 0; i < values.length; i++) {
+            out[i] = (values[i] - min) / span;
+        }
+        return out;
     }
 
     /**

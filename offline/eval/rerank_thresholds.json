@@ -1,0 +1,19 @@
+{
+  "_comment": "OS-RERANK-1 判据在模型运行前冻结。融合低于基线或超过延迟预算必须如实 FAIL 并建议默认关闭，不得改本文件换绿。",
+  "alpha": 0.7,
+  "candidate_depth": 50,
+  "recall_k": 5,
+  "fusion": {
+    "recall@5_min_delta": 0.0,
+    "mrr_min_delta": 0.0
+  },
+  "exact": {
+    "top1_no_regression": true
+  },
+  "latency": {
+    "queries": 8,
+    "concurrency": 4,
+    "single_query_p95_budget_ms": 800,
+    "concurrent_p95_budget_ms": 2500
+  }
+}
