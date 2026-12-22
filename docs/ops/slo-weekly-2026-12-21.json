@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "kind": "weekly",
+  "window": {
+    "start": "2026-12-15",
+    "end": "2026-12-21",
+    "days": 7,
+    "requested_end": "2026-12-22"
+  },
+  "prometheus": {
+    "url": "http://127.0.0.1:9090",
+    "job": "opspilot"
+  },
+  "coverage": {
+    "covered": [
+      "2026-12-15",
+      "2026-12-20"
+    ],
+    "missing": [
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-21"
+    ],
+    "notes": [
+      "2026-12-16: 仅 141 个 up=1 抓取点（门槛 240）",
+      "2026-12-17: 仅 42 个 up=1 抓取点（门槛 240）",
+      "2026-12-18: 仅 0 个 up=1 抓取点（门槛 240）",
+      "2026-12-19: 仅 0 个 up=1 抓取点（门槛 240）",
+      "2026-12-21: 仅 0 个 up=1 抓取点（门槛 240）",
+      "末日未完结：请求末日 2026-12-22，本次只判到 2026-12-21（UTC 日须满 24h 才可判定）"
+    ],
+    "retention_days": 30.0,
+    "min_scrapes_per_day": 240,
+    "scrape_metric": "up{job=\"opspilot\"}==1"
+  },
+  "sli": {
+    "requests_total": 0.0,
+    "requests_failed": 0.0,
+    "admission_rejected": 0.0,
+    "ttft_p50": null,
+    "ttft_p95": null,
+    "ttft_p99": null,
+    "req_p95": null,
+    "req_p99": null,
+    "degradation_max": 0.0,
+    "inflight_max": 0.0,
+    "ttft_samples": 0.0,
+    "ttft_slo_count": null,
+    "ttft_slo_le_3s_count": null,
+    "llm_calls": 0.0,
+    "ttft_bucket_lower": null,
+    "ttft_bucket_upper": null,
+    "ttft_single_bucket": null,
+    "ttft_slo_le_3s_ratio": null,
+    "ttft_sample_note": "无数据（窗口内 TTFT 观测数 0）",
+    "ttft_sample_llm_calls": null,
+    "ttft_sample_sources": [],
+    "ttft_source_note": "窗口内无并发样本；无法按样本 traffic_source 做来源归因；TTFT 观测仅由 LLM 成功流式路径写入。"
+  },
+  "samples": [],
+  "gate6": {
+    "samples": 0,
+    "passing_samples": 0,
+    "records": 0,
+    "passing_records": 0,
+    "required_records": 24,
+    "verdict": "INCOMPLETE"
+  },
+  "gate7": {
+    "days_covered": 2,
+    "days_missing": 5,
+    "required_days": 30,
+    "retention_days": 30.0,
+    "verdict": "INCOMPLETE"
+  }
+}
