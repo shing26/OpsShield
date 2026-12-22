@@ -201,6 +201,14 @@ opspilot:
     qdrant-top-k: 50
     rrf-k: 60
     rerank-top-k: 20
+    # OS-RERANK-1：默认关闭，关闭时仍走既有 DashScope/mock 精排，行为与改造前一致。
+    # 开启后调用可选 BGE sidecar（默认 http://127.0.0.1:8077/rerank），对 50 个候选做
+    # alpha * minmax(BGE) + (1-alpha) * minmax(RRF) 融合；服务超时/异常时回退既有精排。
+    bge-rerank-enabled: ${BGE_RERANK_ENABLED:false}
+    bge-rerank-alpha: ${BGE_RERANK_ALPHA:0.7}
+    bge-rerank-top-k: ${BGE_RERANK_TOP_K:50}
+    bge-rerank-url: ${BGE_RERANKER_URL:http://127.0.0.1:8077}
+    bge-rerank-timeout-ms: ${BGE_RERANKER_TIMEOUT_MS:800}
     final-top-k: 3
     leg-timeout-ms: ${LEG_TIMEOUT_MS:4500}   # mock 时代 800ms；live 实测 DashScope embedding 2.2-3.7s，取观测 P99+检索余量
     min-relevance: ${MIN_RELEVANCE:0.2}   # Top-1 相关度低于此值→空态拒答（快路径豁免）

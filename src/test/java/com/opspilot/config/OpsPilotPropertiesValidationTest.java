@@ -63,6 +63,11 @@ class OpsPilotPropertiesValidationTest {
             "opspilot.retrieval.final-top-k=3",
             "opspilot.retrieval.leg-timeout-ms=4500",
             "opspilot.retrieval.min-relevance=0.2",
+            "opspilot.retrieval.bge-rerank-enabled=false",
+            "opspilot.retrieval.bge-rerank-alpha=0.7",
+            "opspilot.retrieval.bge-rerank-top-k=50",
+            "opspilot.retrieval.bge-rerank-url=http://127.0.0.1:8077",
+            "opspilot.retrieval.bge-rerank-timeout-ms=800",
             "opspilot.degrade.inflight-threshold=40",
             "opspilot.degrade.llm-failure-threshold=3",
             "opspilot.degrade.llm-open-seconds=60",
@@ -101,6 +106,10 @@ class OpsPilotPropertiesValidationTest {
             // 压测收口（2026-11-02）：池上限同走绑定路径，且不得退回库默认 per-route=10
             assertThat(props.es().poolMaxTotal()).isEqualTo(100);
             assertThat(props.es().poolMaxPerRoute()).isEqualTo(100);
+            assertThat(props.retrieval().bgeRerankActive()).isFalse();
+            assertThat(props.retrieval().bgeRerankAlpha()).isEqualTo(0.7);
+            assertThat(props.retrieval().bgeRerankTopK()).isEqualTo(50);
+            assertThat(props.retrieval().bgeRerankTimeoutMs()).isEqualTo(800);
         });
     }
 
@@ -277,6 +286,37 @@ class OpsPilotPropertiesValidationTest {
                 "opspilot.citation.unknown-rank-factor=0.97").run(ctx -> {
             assertThat(ctx).hasNotFailed();
             assertThat(ctx.getBean(OpsPilotProperties.class).citation().staleRankFactor()).isEqualTo(0.97);
+        });
+    }
+
+    @Test
+    void bgeFusionAlphaOutsideUnitIntervalIsRejectedAtStartup() {
+        for (String v : new String[]{"-0.01", "1.01", "NaN"}) {
+            runnerWith("opspilot.retrieval.bge-rerank-alpha=" + v).run(ctx -> {
+                assertThat(ctx).hasFailed();
+                assertThat(ctx.getStartupFailure())
+                        .hasStackTraceContaining("retrieval.bge-rerank-alpha");
+            });
+        }
+    }
+
+    @Test
+    void bgeFusionAlphaEndpointsAreAccepted() {
+        for (String v : new String[]{"0", "1"}) {
+            runnerWith("opspilot.retrieval.bge-rerank-alpha=" + v,
+                    "opspilot.retrieval.bge-rerank-enabled=true").run(ctx -> {
+                assertThat(ctx).hasNotFailed();
+                assertThat(ctx.getBean(OpsPilotProperties.class)
+                        .retrieval().bgeRerankActive()).isTrue();
+            });
+        }
+    }
+
+    @Test
+    void zeroBgeTimeoutIsRejectedAtStartup() {
+        runnerWith("opspilot.retrieval.bge-rerank-timeout-ms=0").run(ctx -> {
+            assertThat(ctx).hasFailed();
+            assertThat(ctx.getStartupFailure()).hasStackTraceContaining("bgeRerankTimeoutMs");
         });
     }
 }

@@ -33,19 +33,32 @@ public record ScoredChunk(
                 docDigest, reviewedAt, null, null, scores);
     }
 
-    /** ES BM25 / 向量余弦 / RRF 融合 / Rerank 精排；0 表示该路未打分（如 es_only 无 rerank）。 */
-    public record Scores(double es, double vector, double rrf, double rerank) {}
+    /**
+     * ES BM25 / 向量余弦 / RRF 融合 / Rerank 原始分 / 融合重排分。
+     * 0 表示该路未打分；fusion 仅在 OS-RERANK-1 开启时写入，关闭路径恒为 0。
+     */
+    public record Scores(double es, double vector, double rrf, double rerank, double fusion) {
+        public Scores(double es, double vector, double rrf, double rerank) {
+            this(es, vector, rrf, rerank, 0.0);
+        }
+    }
 
     public ScoredChunk withRrf(double s) {
         return new ScoredChunk(chunkId, docId, type, text, breadcrumb, service, errorCodes,
                 authLevel, docDigest, reviewedAt, docVersion, docStatus,
-                new Scores(scores.es(), scores.vector(), s, scores.rerank()));
+                new Scores(scores.es(), scores.vector(), s, scores.rerank(), scores.fusion()));
     }
 
     public ScoredChunk withRerank(double s) {
         return new ScoredChunk(chunkId, docId, type, text, breadcrumb, service, errorCodes,
                 authLevel, docDigest, reviewedAt, docVersion, docStatus,
-                new Scores(scores.es(), scores.vector(), scores.rrf(), s));
+                new Scores(scores.es(), scores.vector(), scores.rrf(), s, scores.fusion()));
+    }
+
+    public ScoredChunk withFusion(double s) {
+        return new ScoredChunk(chunkId, docId, type, text, breadcrumb, service, errorCodes,
+                authLevel, docDigest, reviewedAt, docVersion, docStatus,
+                new Scores(scores.es(), scores.vector(), scores.rrf(), scores.rerank(), s));
     }
 
     // 便捷读取（消费侧口径稳定：调用方无需关心 Scores 的包装结构）
@@ -53,4 +66,5 @@ public record ScoredChunk(
     public double vectorScore() { return scores.vector(); }
     public double rrfScore() { return scores.rrf(); }
     public double rerankScore() { return scores.rerank(); }
+    public double fusionScore() { return scores.fusion(); }
 }

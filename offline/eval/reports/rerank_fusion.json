@@ -1,0 +1,153 @@
+{
+  "measured_at": "2026-12-21T19:41:26+00:00",
+  "backend": {
+    "embedding": "BAAI/bge-large-zh-v1.5",
+    "reranker": "BAAI/bge-reranker-base",
+    "device": "cpu",
+    "model_class": "transformers+torch"
+  },
+  "golden_sha256": "8e6b7584254b1008f530be2d19bb231e35e61dfcacc3babb12b7ab2742a64d27",
+  "chunks_sha256": "9024ee4e9c4f0ec57bfe089562ef0c844eb2ddd4e1d2e40b200acde779c11418",
+  "thresholds_sha256": "2179bd6bb7e41477fcff6da111214015e97ac9f08e211dd3e1c23368c462dc46",
+  "metric_definition": {
+    "recall": "per-query |expected_docs ∩ top-K doc_ids| / |expected_docs|，对 golden 全量取均值；不改分母",
+    "mrr": "首个命中 expected_docs 的排名倒数；全候选排名，均值",
+    "latency": "候选已定后的单查询/并发排序；重排档包含 BGE 50 对推理"
+  },
+  "golden_samples": 68,
+  "chunks": 459,
+  "thresholds_path": "offline\\eval\\rerank_thresholds.json",
+  "alpha": 0.7,
+  "candidate_depth": 50,
+  "recall_k": 5,
+  "arms": {
+    "baseline": {
+      "overall": {
+        "n": 68,
+        "hit@1": 0.8676,
+        "recall@5": 0.7056,
+        "mrr": 0.9092
+      },
+      "exact": {
+        "n": 34,
+        "hit@1": 1.0,
+        "recall@5": 0.6858,
+        "mrr": 1.0
+      },
+      "semantic": {
+        "n": 34,
+        "hit@1": 0.7353,
+        "recall@5": 0.7255,
+        "mrr": 0.8184
+      }
+    },
+    "pure_rerank": {
+      "overall": {
+        "n": 68,
+        "hit@1": 0.8529,
+        "recall@5": 0.8181,
+        "mrr": 0.8933
+      },
+      "exact": {
+        "n": 34,
+        "hit@1": 1.0,
+        "recall@5": 0.8716,
+        "mrr": 1.0
+      },
+      "semantic": {
+        "n": 34,
+        "hit@1": 0.7059,
+        "recall@5": 0.7647,
+        "mrr": 0.7866
+      }
+    },
+    "fusion": {
+      "overall": {
+        "n": 68,
+        "hit@1": 0.8529,
+        "recall@5": 0.7581,
+        "mrr": 0.9065
+      },
+      "exact": {
+        "n": 34,
+        "hit@1": 1.0,
+        "recall@5": 0.7368,
+        "mrr": 1.0
+      },
+      "semantic": {
+        "n": 34,
+        "hit@1": 0.7059,
+        "recall@5": 0.7794,
+        "mrr": 0.8129
+      }
+    }
+  },
+  "latency": {
+    "single": {
+      "baseline": {
+        "n": 68,
+        "mean_ms": 323.36,
+        "p50_ms": 282.29,
+        "p95_ms": 599.42
+      },
+      "pure_rerank": {
+        "n": 68,
+        "mean_ms": 33295.18,
+        "p50_ms": 17092.23,
+        "p95_ms": 25744.93
+      },
+      "fusion": {
+        "n": 68,
+        "mean_ms": 33295.26,
+        "p50_ms": 17092.25,
+        "p95_ms": 25744.98
+      }
+    },
+    "concurrent": {
+      "concurrency": 4,
+      "queries": 8,
+      "fusion": {
+        "n": 8,
+        "mean_ms": 62685.55,
+        "p50_ms": 60463.93,
+        "p95_ms": 76981.38
+      }
+    }
+  },
+  "gate": {
+    "pass": false,
+    "recommended_default": "off",
+    "verdicts": [
+      {
+        "check": "exact_top1_no_regression",
+        "pass": true,
+        "observed": "no_regression",
+        "threshold": "no_regression"
+      },
+      {
+        "check": "fusion_recall@5_delta",
+        "pass": true,
+        "observed": 0.0525,
+        "threshold": ">= 0.0"
+      },
+      {
+        "check": "fusion_mrr_delta",
+        "pass": false,
+        "observed": -0.0027,
+        "threshold": ">= 0.0"
+      },
+      {
+        "check": "single_query_p95_ms",
+        "pass": false,
+        "observed": 25744.98,
+        "threshold": "<= 800"
+      },
+      {
+        "check": "concurrent_p95_ms",
+        "pass": false,
+        "observed": 76981.38,
+        "threshold": "<= 2500"
+      }
+    ]
+  }
+}

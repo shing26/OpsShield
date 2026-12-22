@@ -1,6 +1,8 @@
 package com.opspilot.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -164,7 +166,38 @@ public record OpsPilotProperties(
 
     public record Retrieval(@Min(1) int esTopK, @Min(1) int qdrantTopK, @Min(1) int rrfK,
                             @Min(1) int rerankTopK, @Min(1) int finalTopK,
-                            @Min(1) int legTimeoutMs, @Min(0) @Max(1) double minRelevance) {}
+                            @Min(1) int legTimeoutMs, @Min(0) @Max(1) double minRelevance,
+                            Boolean bgeRerankEnabled,
+                            @DecimalMin("0.0") @DecimalMax("1.0") Double bgeRerankAlpha,
+                            @Min(1) Integer bgeRerankTopK,
+                            String bgeRerankUrl,
+                            @Min(1) Integer bgeRerankTimeoutMs) {
+        /** 旧 7 参兼容：新字段按“关闭 + 实验默认值”归一，关闭路径保持旧行为。 */
+        public Retrieval(int esTopK, int qdrantTopK, int rrfK, int rerankTopK, int finalTopK,
+                         int legTimeoutMs, double minRelevance) {
+            this(esTopK, qdrantTopK, rrfK, rerankTopK, finalTopK, legTimeoutMs, minRelevance,
+                    false, 0.7, 50, "http://127.0.0.1:8077", 800);
+        }
+
+        @org.springframework.boot.context.properties.bind.ConstructorBinding
+        public Retrieval {
+            if (bgeRerankEnabled == null) bgeRerankEnabled = false;
+            if (bgeRerankAlpha == null) bgeRerankAlpha = 0.7;
+            if (!Double.isFinite(bgeRerankAlpha) || bgeRerankAlpha < 0.0 || bgeRerankAlpha > 1.0) {
+                throw new IllegalArgumentException(
+                        "retrieval.bge-rerank-alpha 必须在 [0,1] 区间，实际=" + bgeRerankAlpha);
+            }
+            if (bgeRerankTopK == null) bgeRerankTopK = 50;
+            if (bgeRerankUrl == null || bgeRerankUrl.isBlank()) {
+                bgeRerankUrl = "http://127.0.0.1:8077";
+            }
+            if (bgeRerankTimeoutMs == null) bgeRerankTimeoutMs = 800;
+        }
+
+        public boolean bgeRerankActive() {
+            return Boolean.TRUE.equals(bgeRerankEnabled);
+        }
+    }
 
     public record Degrade(@Min(1) int inflightThreshold, @Min(1) int llmFailureThreshold,
                           @Min(1) int llmOpenSeconds) {}

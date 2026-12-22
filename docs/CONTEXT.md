@@ -41,10 +41,18 @@ Reciprocal Rank Fusion，倒数排名融合（k=60），将双路排名无量纲
 新鲜度加权（暗示按任意权重混排）
 
 **精排（Rerank）**:
-对 RRF Top-20 调用云端 Reranker 二次过滤，裁剪至 Top-3 上下文。_对外_: 无对外别名。_Avoid_: 重排序
+对 RRF Top-20 调用云端 Reranker 二次过滤，裁剪至 Top-3 上下文；OS-RERANK-1 开启后改用
+BGE 融合重排（50 候选）。_对外_: 无对外别名。_Avoid_: 重排序
+
+**融合重排（Rerank Fusion）**:
+OS-RERANK-1 的可选二阶段：对 RRF 前 50 候选调用 BGE reranker，按
+`alpha * minmax(BGE) + (1-alpha) * minmax(RRF)` 排序（默认 `alpha=0.7`），再由既有
+时效降权与 Top-K 裁剪收口；默认关闭（`BGE_RERANK_ENABLED=false`），关闭时沿用既有精排。
+精确错误码快路径不重排；BGE 不可用时回退既有精排，再失败回退 RRF。_对外_: 无对外别名。
+_Avoid_: 纯重排（那是 `alpha=1` 的特例，实验显示伤 MRR）
 
 **快路径（Fast Path）**:
-查询含错误码且 ES keyword 精确命中 Top-1 时跳过 Rerank 的捷径。_对外_: 无对外别名。
+查询含错误码且 ES keyword 精确命中 Top-1 时跳过既有 Rerank 与 BGE 融合重排的捷径。_对外_: 无对外别名。
 
 **强标识符（Strong Identifier）**:
 错误码或全限定名（FQCN）——形状判据非查表判据。词法单一事实源=EsSearchService 的 ERROR_CODE/FQCN 两个形状常量；但两个消费方的**组合判据不同**：快路径只认错误码（+keyword 精确命中 Top-1），FQCN 不参与其判定；防断言语态门认错误码∨FQCN（`hasStrongIdentifier`），query 含强标识符才允许结论式锚定具体事故，否则假设语态作答。_对外_: 无对外别名。_Avoid_: 关键词、特征码（词表会随语料漂移）
@@ -246,6 +254,14 @@ H2 主库中的一行用户记录（sub + bcrypt 口令 + tenant + auth_level + 
 
 **同代门闩（Same-Generation Gate）**:
 "文档里的数字必须等于随附产物算出来的数字"这一约束的机器判据，分两个面：**面一**「报告↔语料」——对语料字节集、切分产物、评测集取内容摘要，与登记比对（判据是**内容**不是 mtime：CI 的 `git checkout` 会把所有 mtime 刷成检出时刻，时间戳判据在那里恒真、等于空转）；**面二**「文档数字↔产物」——按登记表**每次现算**产物真值，与文档里的字面量比对，不存数值快照。面一同代**不等于**面二同代：报告是对的，人把它抄进 README 时抄错或改了产物忘了改文档，面一完全看不见。_对外_: 无对外别名。_Avoid_: 数字校验、metrics 校验（门闩只对登记过的数字负责，不做全文扫描）
+
+**三档对照（Three-Arm Rerank Evaluation）**:
+OS-RERANK-1 的离线复跑口径：在原始 68 golden / 459 chunks 上比较 `baseline`（bge embedding
+向量余弦）、`pure_rerank`（Top-50 按 BGE 原始分排序）与 `fusion`（`alpha=0.7` 融合）三档；
+输出整体与 exact/semantic 分组的 Recall@5、MRR（Recall@5 = 每题 Top-5 命中期望 doc 数 /
+期望 doc 数，再对 68 题取均值；MRR 为首个命中排名倒数均值），以及单查询与 4 并发延迟。
+门槛预先冻结在 `offline/eval/rerank_thresholds.json`，不得为变绿修改 gold、分母或判据。
+_对外_: 无对外别名。_Avoid_: A/B 测试（这里是离线三档对照，不含在线分流）
 
 **变异验证**:
 关键判据的验收方法：把被测面**改坏**必须变红、**复原**必须变绿——红不了说明这道闸是空的。它是**方法**，不是某一组用例（命令安全那组只是它的一个应用）。_对外_: 安全回归测试（改坏必红、复原必绿）。_Avoid_: 变异测试（那是通用的测试技术名，本词指本仓对关键判据的验收纪律）、防空跑

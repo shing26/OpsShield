@@ -31,6 +31,7 @@ README 的定位口径已改成「单机可复现的生产级机制参考实现�
 | | `scripts/check_coverage.py` | 覆盖率棘轮（CI-only：本机目录名含长破折号量不了） |
 | | `offline/doc_numbers.py` / `offline/provenance.py` | 文档数字现算比对 / 报告↔语料同代门闩 |
 | | `scripts/check_public_copy.py` | 对外面用词门闩（canonical 词不得漏到 README + 页面文案；词表从 CONTEXT.md 现取，见 §15） |
+| | `scripts/rerank_eval.sh` | OS-RERANK-1 三档离线复跑与门禁（459 chunks / 68 golden；输出 baseline/pure_rerank/fusion 与延迟；缺依赖/权重非零退出，详见 [docs/ops/rerank-fusion.md](docs/ops/rerank-fusion.md)） |
 | | `scripts/pack_evidence.py` | 证据一键打包（逐项注明出处） |
 | **故障注入与演示** | `scripts/demo.sh` / `scripts/demo_self_alert.sh` | 演示预检（全 PASS 才开演）/ 自举闭环一幕到底 |
 | | `scripts/watchdog_alerts.py` | 真实 Docker 告警源（容器翻转 → source=alert） |
@@ -774,3 +775,50 @@ ADR-0023 决策 4 写的是"宁可漏报不误报"——实测严格过滤仍有
 字面量渲染（如"在途合并组"），整段剥 `<script>` 会把页面黑话放行。canonical 词全是中文、代码标识符
 全是 ASCII，故保留 script 不引入误报；代价是脚本里的中文**注释**若含 canonical 词也会被算作违规。
 HTML 注释同理（非可见文本但会被扫到）——**fail-closed 是刻意的**，改写一句注释比放行一条黑话便宜。
+
+## 16. 可选 BGE 融合重排（OS-RERANK-1）
+
+> 决策与权衡见 [ADR-0057](docs/adr/0057-rerank-fusion.md)；当前复跑结论、负结果与延迟证据见
+> [docs/ops/rerank-fusion.md](docs/ops/rerank-fusion.md) 与 `offline/eval/reports/rerank_fusion.{json,md}`。
+
+**默认关闭**。`BGE_RERANK_ENABLED=false` 时完全不调用 BGE，检索仍走既有 DashScope/mock 精排；
+这是当前唯一经过全量回归的默认路径。开启前先读 [docs/ops/rerank-fusion.md](docs/ops/rerank-fusion.md)
+里的三档实测与门禁结论，不要仅凭 2026-12-13 Colab 的历史数字开启。
+
+| 环境变量 / 属性 | 默认 | 说明 |
+| --- | --- | --- |
+| `BGE_RERANK_ENABLED` / `opspilot.retrieval.bge-rerank-enabled` | `false` | 总开关；关闭即回到改造前路径 |
+| `BGE_RERANK_ALPHA` | `0.7` | `alpha*minmax(BGE)+(1-alpha)*minmax(RRF)`，范围 `[0,1]`，非法启动失败 |
+| `BGE_RERANK_TOP_K` | `50` | 送 BGE 的 RRF 候选数（关闭时仍用既有 `rerank-top-k=20`） |
+| `BGE_RERANKER_URL` | `http://127.0.0.1:8077` | sidecar 基址，`POST /rerank`；只应指向本机/受控内网 |
+| `BGE_RERANKER_TIMEOUT_MS` | `800` | sidecar 连接与请求超时；超时即回退既有精排 |
+
+**启动 sidecar（权重不入库，缓存放仓库外）**：
+
+```bash
+python -m pip install -r offline/rerank/requirements-bge.txt
+HF_HOME=D:/model-cache/huggingface python offline/rerank/server.py \
+  --host 127.0.0.1 --port 8077 --cache-dir D:/model-cache/huggingface
+curl http://127.0.0.1:8077/healthz   # {"status":"ok","model":"BAAI/bge-reranker-base","loaded":true}
+```
+
+依赖或权重缺失时 sidecar 返回 `503 model_unavailable`，主服务按失败回退；不会用 mock 冒充 BGE。
+
+**降级与回滚**：
+
+- BGE 超时 / 非 2xx / 响应不完整 / 非数值 → 回退既有 `RerankClient`（DashScope 或 mock）；
+  既有精排再失败 → 回退 RRF 顺序。同一次请求最多记一次 `aiops.rerank.fail`，不返回 5xx。
+- 精确错误码快路径在重排之前，开启 BGE 不会让它变慢或改变 Top-1 排序。
+- 紧急回滚优先 `BGE_RERANK_ENABLED=false` 并重启（回到全量回归覆盖的默认路径）；
+  也可临时 `BGE_RERANK_ALPHA=0`（排序等价 RRF，但仍有 BGE 调用，不推荐替代关闭）。
+
+**复跑与门禁**（实现方自检用，不替代独立验收）：
+
+```bash
+bash scripts/rerank_eval.sh --device cpu --cache-dir D:/model-cache/huggingface
+# 产物：offline/eval/reports/rerank_fusion.json / rerank_fusion.md
+# 门槛：offline/eval/rerank_thresholds.json（预先冻结；不禁为变绿修改）
+```
+
+复跑缺失依赖/权重时非零退出且**不写报告**；产物里包含 golden / chunks / thresholds 的 sha256，
+便于确认没有改 gold 或分母。
