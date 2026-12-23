@@ -25,7 +25,7 @@
 <style>
   :root{
     color-scheme:dark;
-    --top-h:56px; --status-h:28px; --rail:264px; --facts:288px; --drawer:360px;
+    --top-h:50px; --status-h:28px; --rail:286px; --facts:330px; --drawer:360px;
     --bg:#0a0d0c; --surface:#111514; --surface-2:#161c1a; --surface-3:#1d2522;
     --line:#28312d; --line-soft:#1e2723;
     --txt:#e9eee9; --txt-2:#aab7b0; --muted:#6f7d76;
@@ -559,6 +559,7 @@
 
   /* 运行面板 */
   #v-panel{flex:1 1 auto;min-height:0;overflow:auto}
+  #v-slo{flex:1 1 auto;min-height:0;overflow:auto}
   .panel-main{max-width:1560px;margin:0 auto;padding:14px 24px 28px;display:flex;flex-direction:column;gap:14px}
   .panel-main .pagehead{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:0}
   .panel-main .pagehead h1{margin:0;font-size:20px;font-weight:650;letter-spacing:.1px}
@@ -724,8 +725,202 @@
              white-space:nowrap;overflow:hidden}
   .statusbar #fingerprint{overflow:hidden;text-overflow:ellipsis;max-width:46vw}
 
+  /* ==================== 视觉对齐（item 271） ==================== */
+  /* 三栏主体：左栏保持深色墨绿底，选中卡左绿边；不把告警流升格为主栏 */
+  .rail{background:#0d1210}
+  .inc.on{background:#111815;border-color:#2a3832}
+  .inc.on::before{background:var(--ok)}
+  /* 顶栏右侧胶囊 */
+  .inc-id{border:1px solid var(--line);border-radius:999px;padding:4px 11px;background:var(--surface-2);font-size:11px}
+  .inc-id b{color:var(--txt);font-weight:600}
+  .top .pillbtn{max-width:180px}
+  .top .health{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+  .top .tabs{gap:26px}
+  .tabs button{font-size:12.5px;padding:0 4px}
+  /* livebar：单行紧凑（≥1181px），各格可省略 */
+  .livebar{flex-wrap:nowrap;min-height:34px;gap:6px 14px;padding:6px 16px}
+  .livebar .lb-cell{max-width:280px}
+  .livebar .lb-cell .v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .livebar .lb-steps i{font-size:10px;padding:2px 5px}
+  .livebar .lb-more{flex:0 0 auto}
+  /* 三栏比例 左1 : 中2.2 : 右1.2 */
+  .wk-head{background:var(--surface);flex-wrap:wrap;align-items:center;gap:8px 12px;padding:7px 20px 6px}
+  .wk-main{flex:1 1 220px}
+  .wk-main .crumb{display:none}
+  .wk-main .wk-sub{display:flex;gap:3px 6px;font-size:10px;margin-top:3px;flex-wrap:wrap}
+  .wk-main .wk-sub .tag{font-size:10px;padding:0 5px}
+  .wk-main .wk-sub .sel{padding:2px 5px;font-size:10px}
+  @media(min-width:901px){ .wk-main .wk-sub .dup{display:none} }
+  .wk-main .queryline{display:flex;margin-top:3px;font-size:10px}
+  .wk-main .queryline code{padding:2px 6px;font-size:9.5px}
+  .wk-title{flex-wrap:nowrap;min-width:0}
+  .wk-title h1{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .wk-actions{flex:0 0 auto;flex-wrap:nowrap;justify-content:flex-end;min-width:0}
+  .wk-actions .btn{height:26px;font-size:10.5px;padding:0 8px}
+  .wk-actions .note{display:inline-block;max-width:110px;overflow:hidden;text-overflow:ellipsis;
+                    white-space:nowrap;font-size:10px}
+  .canvas{max-width:1120px}
+  /* 事故单卡：SLA 临期琥珀提示 */
+  .inc .sla-due{color:var(--warn-fg);font-family:var(--mono);font-size:10px;flex:0 0 auto}
+  .inc .foot .st{flex:0 0 auto}
+  /* 新建事故单：浅色主按钮（不占红色主色） */
+  .newbtn{background:var(--accent);border:0;color:var(--on-accent);font-weight:600}
+  .newbtn:hover{background:#f2ede2;color:var(--on-accent)}
+  /* 诊断分析：本轮 meta 行 + 反馈按钮行 */
+  .diag-meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft);
+             font-size:10.5px;color:var(--muted)}
+  .diag-meta .m{display:inline-flex;gap:5px;align-items:baseline}
+  .diag-meta b{font-family:var(--mono);color:var(--txt-2);font-weight:500}
+  .fb-row{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)}
+  .fb-row .linkbtn{font-size:11px}
+  .fb-row .linkbtn{border:1px solid var(--line);border-radius:7px;padding:4px 10px;background:var(--surface-2)}
+  .fb-row .linkbtn.up{color:var(--ok-fg)}
+  .fb-row .linkbtn.down{color:var(--err-fg)}
+  /* 引用 chip：绿（状态语义=可核对依据） */
+  .ref-badge{color:var(--ok-fg);border-color:rgba(127,191,143,.45);background:rgba(127,191,143,.08);padding:0 6px}
+  /* 诊断正文压缩：对齐样板密度；完整小标题保留在 title 中 */
+  .md{font-size:12px;line-height:1.55}
+  .md .md-h{font-size:12px;margin:8px 0 3px}
+  .md .md-gap{height:4px}
+  .md .md-trunc{font-size:10px;color:var(--muted);line-height:1.45;margin-top:1px}
+  .md-code{margin:5px 0;padding:6px 8px;font-size:10.5px;line-height:1.5}
+  .diag-meta{margin-top:6px;padding-top:6px}
+  .fb-row{margin-top:6px;padding-top:6px}
+  .canvas .card-hd{padding:7px 12px}
+  .canvas .card-bd{padding:10px 12px}
+  .askbar{padding:9px 12px}
+  /* 右栏事实与协作压缩，首屏露出评论输入 */
+  .facts{padding:10px}
+  .facts h2{margin:0 0 6px}
+  .facts > h3{margin:12px 0 6px}
+  .facts .contrast h3{margin:0 0 4px}
+  .facts .fact{padding:2px 0}
+  .facts .act-row{margin:2px 0 4px}
+  .facts .contrast{padding:6px 8px;margin-top:2px}
+  .facts .contrast .row{font-size:10px}
+  .facts .contrast .sub{font-size:9.5px;line-height:1.5;margin-top:3px}
+  .facts .tl-row{padding-bottom:8px}
+  .facts .cm-form{padding:6px 10px}
+  .facts .cm-form textarea{min-height:40px}
+  /* 只读命令清单下方的追问输入区 */
+  .askbar{padding:12px 14px;border-top:1px solid var(--line-soft);background:var(--surface-2)}
+  .askbar .ask-row{display:flex;gap:8px}
+  .askbar textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:7px;
+                   padding:8px 10px;font:inherit;font-size:11.5px;resize:vertical;min-height:42px;line-height:1.55}
+  .askbar .acts{display:flex;gap:7px;align-items:center;margin-top:8px;flex-wrap:wrap}
+  .askbar .note{font-size:10.5px;color:var(--muted);line-height:1.55}
+  /* 右栏协作：动作按钮行 / 双身份对照卡 / 复盘入口 */
+  .facts .act-row{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px}
+  .facts .act-row .btn{padding:5px 10px;font-size:11px}
+  .facts .contrast{border:1px solid rgba(127,191,143,.4);border-left:3px solid var(--ok);border-radius:8px;
+                   background:var(--surface-2);padding:10px 11px;margin-top:4px}
+  .facts .contrast .row{display:flex;gap:8px;flex-wrap:wrap;font-size:10.5px;color:var(--txt-2)}
+  .facts .contrast .row .who{font-family:var(--mono)}
+  .facts .contrast .sub{font-size:10px;color:var(--muted);line-height:1.6;margin-top:5px}
+  .facts .reviewline{display:flex;justify-content:flex-end;margin:0 0 4px}
+  .facts .reviewline .linkbtn{font-size:10.5px}
+  .facts .reviewline .note{font-size:10px;color:var(--muted)}
+  /* 覆盖上文同名规则：右栏/追问区最终压缩（均在本区块之后生效） */
+  .facts .contrast{padding:6px 8px;margin-top:2px}
+  .facts .contrast .row{font-size:10px}
+  .facts .contrast .sub{font-size:9.5px;line-height:1.5;margin-top:3px}
+  .facts .tl-row{padding-bottom:4px}
+  .facts .tl-c .t,.facts .tl-c .m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .facts .cm-form{padding:6px 10px}
+  .facts .cm-form textarea{height:30px;min-height:30px;resize:none;padding:5px 8px;line-height:1.4}
+  .facts .cm-actions{margin-top:4px}
+  .facts .cm-actions .hint{font-size:9px}
+  .askbar{padding:7px 12px}
+  .askbar textarea{padding:6px 8px;min-height:36px}
+  .askbar .acts{margin-top:5px}
+  .canvas .cmd{padding:8px 0}
+  .canvas .cmd .step{font-size:11.5px;margin-bottom:3px}
+  .canvas .cmd pre{font-size:10.5px;padding:6px 8px}
+  .canvas .cmd .ref{font-size:9.5px;margin-top:3px}
+  .note-ro{padding:6px 12px;font-size:10px}
+  /* 页脚状态条 */
+  .statusbar{font-size:10.5px;gap:16px;padding:0 16px}
+  .statusbar .spacer{flex:1}
+  .demo-mark{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;color:var(--muted);
+             border:1px dashed var(--line);border-radius:999px;padding:1px 7px;white-space:nowrap}
+  /* 维护者面板 */
+  .panel-main{gap:8px;padding:8px 20px 14px}
+  .panel-main .pagehead h1{font-size:19px}
+  .panel-main .pagehead p{margin:2px 0 0}
+  .panel-main section{padding:8px 12px}
+  .panel-main h2{margin-bottom:6px}
+  .panel-main .kpi{padding:8px 12px}
+  .panel-main .kpi.good{border-left:3px solid var(--ok)}
+  .panel-main .kpi.amber{border-left:3px solid var(--warn)}
+  .panel-main .kpi .value{font-size:22px}
+  .panel-main #alertnote{display:none}
+  .panel-main .alerts-t th,.panel-main .alerts-t td{padding:2px 8px;font-size:10.5px;line-height:1.35;vertical-align:middle}
+  .panel-main .alerts-t td.sum{max-width:340px}
+  .panel-main #alertMore[disabled]{display:none}
+  .panel-main .row.split{gap:10px}
+  .panel-main .panel-col{display:flex;flex-direction:column;gap:10px;min-width:0}
+  @media(min-width:1100px){ .panel-main .row.split{grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr)} }
+  .panel-main table.res th,.panel-main table.res td{padding:5px 6px;font-size:10.5px}
+  .panel-main table.res td.q{max-width:260px}
+  .panel-main #results{max-height:128px;overflow:auto}
+  .panel-main .req{padding:6px 8px}
+  .panel-main .dep{padding:4px 8px}
+  .panel-main .deps{gap:5px 8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .panel-main #events{max-height:96px}
+  .alerts-t .chip.linked{color:var(--ok-fg);border-color:rgba(127,191,143,.4);background:rgba(127,191,143,.08)}
+  .panel-main .l1card{border-left:3px solid var(--ok)}
+  .panel-main .l1card .ritual{font-size:10.5px;color:var(--txt-2);line-height:1.55;margin-bottom:4px}
+  .panel-main .l1card .ritual b{color:var(--txt)}
+  .panel-main .l1card .ritual code{font-size:10.5px;color:var(--ok-fg);background:var(--bg);padding:1px 4px;border-radius:4px}
+  .panel-main .l1card .l1line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+  .panel-main .l1card .l1line .btn{height:28px;font-size:10.5px;padding:0 10px}
+  .panel-main .sec-lockrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:10px 12px;
+                           border:1px solid var(--line-soft);border-left:3px solid var(--warn);border-radius:8px;
+                           background:var(--surface-2);font-size:10.5px;color:var(--txt-2);line-height:1.6}
+  .panel-main .sec-lockrow .lbl{color:var(--warn-fg);font-weight:600;white-space:nowrap}
+  .panel-main .sec-lockrow .grow{flex:1;min-width:220px}
+  .panel-main .step{font-size:10.5px;padding:6px 0;cursor:default;background:var(--surface-2)}
+  .panel-main .step.on{background:rgba(214,164,74,.14);border-color:var(--warn);color:var(--warn-fg);font-weight:600}
+  /* SLO：范围条 / 双卡 / 告警联动锁定条 */
+  .slo-bar{font-size:10.5px;padding:6px 12px;gap:6px 12px;background:var(--surface-2)}
+  .slo-bar b{font-size:10.5px}
+  .slo-cards{grid-template-columns:1fr 1fr}
+  .slo-card{padding:8px 12px;background:var(--surface-2);border-color:var(--line)}
+  .slo-card{position:relative}
+  .slo-card-hd{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+  .slo-card-hd h3{margin:0;flex:1}
+  .slo-card-hd details{position:relative;margin:0;font-size:10.5px}
+  .slo-card-hd summary{cursor:pointer;color:var(--muted);white-space:nowrap;list-style:none}
+  .slo-card-hd summary::-webkit-details-marker{display:none}
+  .slo-card-hd summary::before{content:"▸ ";}
+  .slo-card-hd details[open] summary::before{content:"▾ ";}
+  .slo-card-hd details > .calbody{position:absolute;right:0;top:20px;z-index:8;width:330px;max-width:70vw;
+    background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;
+    box-shadow:0 12px 28px rgba(0,0,0,.4);font-size:10.5px;line-height:1.55;color:var(--txt-2)}
+  .slo-card details code{display:block;margin-top:4px;word-break:break-all;background:var(--bg);
+    padding:4px 6px;border-radius:5px;font-size:10px;color:var(--txt-2)}
+  .slo-big{font-size:21px}
+  .panel-main .slo-kv{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 8px;margin-top:6px}
+  .panel-main .slo-kv.kv6{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .slo-kv .v{font-size:12px}
+  .slo-table th,.slo-table td{padding:1px 8px;font-size:10.5px;line-height:1.3}
+  .slo-alert{gap:8px}
+  .slo-alert .chip{flex:1;justify-content:center;padding:3px 9px;font-size:10.5px}
+  .slo-alert .chip.firing{flex:1.35}
+  .slo-alert .slo-link{margin-left:auto;font-size:10.5px;color:var(--accent);white-space:nowrap;text-decoration:none}
+  .slo-foot{display:none}
+  .slo-lockstrip{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px;padding:5px 10px;
+                 border:1px solid var(--line-soft);border-left:3px solid var(--warn);border-radius:8px;
+                 background:var(--surface-2);font-size:10.5px;color:var(--txt-2);line-height:1.6}
+  .slo-lockstrip .lbl{color:var(--warn-fg);font-weight:600;white-space:nowrap}
+  .slo-lockstrip .grow{flex:1;min-width:220px}
+  #slo-main{gap:5px}
+  #slo-main section{padding:7px 12px}
+
   /* 响应式 */
   @media(max-width:1180px){
+    .livebar{flex-wrap:wrap}
+    .livebar .lb-cell{max-width:none}
     .shell,.shell.with-drawer{grid-template-columns:216px minmax(0,1fr) 236px 0}
     .facts{padding:14px 12px}
     .facts .fact{grid-template-columns:52px minmax(0,1fr);gap:8px}
@@ -910,7 +1105,7 @@
 </header>
 
 <section class="livebar" id="livebar" aria-label="运行态与降级状态机">
-  <span class="lb-lv" title="L0 全链路 · L1 纯 ES（摘向量+Rerank）· L2 熔断 LLM（直出 SOP）；来源：/api/v1/admin/state → runtime.degradation.level">
+    <span class="lb-lv" title="L0 全链路 · L1 纯 ES（摘向量）· L2 熔断 LLM（直出 SOP）；来源：/api/v1/admin/state → runtime.degradation.level">
     <span class="lb-steps" id="lbSteps" aria-hidden="true"><i data-l="L0">L0</i><i data-l="L1">L1</i><i data-l="L2">L2</i></span>
     <b id="lbLevel">未采集</b>
   </span>
@@ -972,7 +1167,7 @@
   <div id="panel-lock" hidden></div>
   <div class="panel-main" id="panel-main">
     <div class="pagehead">
-      <div><h1>维护者面板 · 运行态与审计</h1><p>维护者视角 · 数据源 /admin/state 与审计行 · 仅平台身份可见</p></div>
+      <div><h1>维护者面板 · 运行态与审计</h1><p>维护者视角 · 数据源 /admin/state 与审计行 · 仅平台身份可见，非平台身份看锁定态</p></div>
       <span class="win">进程内累计</span>
     </div>
     <div class="kpis" id="kpis"></div>
@@ -982,24 +1177,53 @@
       <div id="alerts"></div>
     </section>
     <div class="row split">
-      <section>
-        <h2>排障成果流 <span class="tag">最近请求 · 依据/动作条数取自审计行 refs/actions</span></h2>
-        <div id="results"></div>
-        <h2 style="margin-top:18px">请求处理轨迹 <span class="tag">每笔请求实际走的路与时间去向（数据源：审计行，非推断）</span></h2>
-        <div class="tracks" id="tracks"></div>
-        <div class="legend" id="stagelegend"></div>
-      </section>
-      <section>
-        <h2>运行状态 <span class="tag" id="reingest"></span></h2>
-        <div class="deps" id="lights"></div>
-        <h2 style="margin-top:18px">降级状态机 <span class="tag" id="degtag"></span></h2>
-        <div class="steps" id="deg"></div>
-        <div id="degfacts"></div>
-        <div class="meter">
-          <div class="cap"><span id="quotalab">当日配额</span><span class="num" id="quotaval"></span></div>
-          <div class="track"><i id="quotabar"></i></div>
-        </div>
-      </section>
+      <div class="panel-col">
+        <section>
+          <h2>排障成果流 <span class="tag">最近请求 · 依据/动作条数取自审计行 refs/actions</span></h2>
+          <div id="results"></div>
+        </section>
+        <section>
+          <h2>审计事件流 <span class="tag">只读 · 游标增量 · 可复制 JSON</span></h2>
+          <div id="events"></div>
+          <details class="rawjson"><summary>原始 JSON（按需导出）</summary>
+            <button type="button" class="ghost" id="copy">复制最近 50 条 JSON</button>
+          </details>
+        </section>
+        <section>
+          <h2>请求处理轨迹 <span class="tag">每笔请求实际走的路与时间去向（数据源：审计行，非推断）</span></h2>
+          <div class="tracks" id="tracks"></div>
+          <div class="legend" id="stagelegend"></div>
+        </section>
+      </div>
+      <div class="panel-col">
+        <section>
+          <h2>运行状态 <span class="tag" id="reingest"></span></h2>
+          <div class="deps" id="lights"></div>
+          <h2 style="margin-top:14px">降级状态机 <span class="tag" id="degtag"></span></h2>
+          <div class="steps" id="deg"></div>
+          <div id="degfacts"></div>
+        </section>
+        <section id="l1sec" class="l1card" hidden>
+          <h2>受控恢复动作 · L1
+            <span class="tag">需不同确认人 · 一次性凭据 · 15 分钟窗口 · 命令逐字来自手册</span>
+          </h2>
+          <div class="ritual">恢复申请必须由不同确认人核对、凭一次性凭据在 15 分钟窗口内确认；命令逐字来自手册，<code>网关不代执行</code>。</div>
+          <div class="l1line">
+            <button type="button" class="btn pri" data-act="l1request">发起恢复申请</button>
+            <span class="sub" id="l1hint" style="margin:0"></span>
+          </div>
+          <div id="l1pending"></div>
+          <details style="margin-top:10px">
+            <summary style="cursor:pointer;color:var(--txt-2)">粘贴 op_id 与一次性凭据确认（凭据来自提案人转交）</summary>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+              <input id="l1op" placeholder="op_id (act_…)" style="flex:1;min-width:140px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:7px 9px">
+              <input id="l1tok" placeholder="一次性凭据（64 位十六进制）" style="flex:2;min-width:200px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:7px 9px">
+              <button type="button" class="btn pri" id="l1confirm">确认执行</button>
+            </div>
+            <div class="sub" id="l1msg" style="margin-top:6px"></div>
+          </details>
+        </section>
+      </div>
     </div>
     <div class="row split">
       <section>
@@ -1018,32 +1242,13 @@
         <h2>数据流 · 累计计数 <span class="tag">右上角为本次轮询增量</span></h2>
         <div class="tiles" id="tiles"></div>
         <div class="sub" id="sfrow"></div>
+        <div class="meter">
+          <div class="cap"><span id="quotalab">当日配额</span><span class="num" id="quotaval"></span></div>
+          <div class="track"><i id="quotabar"></i></div>
+        </div>
       </section>
-      <section id="l1sec" hidden>
-        <h2>受控恢复动作 · L1
-          <span class="tag">需不同确认人 · 一次性凭据 · 15 分钟窗口 · 命令逐字来自文档</span>
-        </h2>
-        <div class="sub" id="l1hint" style="margin-bottom:8px"></div>
-        <div id="l1pending"></div>
-        <details style="margin-top:10px">
-          <summary style="cursor:pointer;color:var(--txt-2)">粘贴 op_id 与一次性凭据确认（凭据来自提案人转交）</summary>
-          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-            <input id="l1op" placeholder="op_id (act_…)" style="flex:1;min-width:140px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:7px 9px">
-            <input id="l1tok" placeholder="一次性凭据（64 位十六进制）" style="flex:2;min-width:200px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:7px 9px">
-            <button type="button" class="btn pri" id="l1confirm">确认执行</button>
-          </div>
-          <div class="sub" id="l1msg" style="margin-top:6px"></div>
-        </details>
-      </section>
-    </div>
-    <section>
-      <h2>审计事件流 <span class="tag">只读 · 游标增量 · 最近事件直接可见</span></h2>
-      <div id="events"></div>
-      <details class="rawjson"><summary>原始 JSON（按需导出）</summary>
-        <button type="button" class="ghost" id="copy">复制最近 50 条 JSON</button>
-      </details>
-    </section>
   </div>
+</div>
 </div>
 
 <div id="v-slo" role="tabpanel" aria-labelledby="tab-slo" hidden>
@@ -1067,6 +1272,11 @@
     <section>
       <h2>告警联动 <span class="tag">只读 · 三条固定告警 · 不确认/不静默/不建单</span></h2>
       <div id="slo-alerts"></div>
+      <div class="slo-lockstrip">
+        <span class="lbl">🔒 非平台身份 · 锁定态</span>
+        <span class="grow">仅 role=platform 且 auth_level ≥ 3 可见；密级高不等于可信，不以空数据代替锁定。</span>
+        <button type="button" class="btn gho" data-popbtn="acctpop" aria-haspopup="dialog" aria-expanded="false">身份接入</button>
+      </div>
     </section>
     <footer class="slo-foot" id="slo-foot"></footer>
   </div>
@@ -1079,6 +1289,7 @@
   <span id="storestat" class="muted"></span>
   <span id="fingerprint" class="num"></span>
   <span id="lastts" class="num"></span>
+  <span class="demo-mark" id="demoMark" hidden>演示数据</span>
 </footer>
 
 <dialog class="modal" id="incDialog" aria-labelledby="incDialogTitle">
@@ -1187,6 +1398,7 @@ const S = {
   coverage: null, covErr: null, covOpen: false,
   a: side('sre-full'), b: side('sre-limited'),
   incidents: [], activeId: null, filter: 'open', search: '',
+  askDraft: '',
   // 列表三态（O2）：idle 未发起 / loading 飞行中 / error 失败可重试 / ready 已有响应。
   // 空态只允许在 ready 且列表为空时出现，见 renderIncidentList。
   incidentLoad: 'idle', incidentErr: null,
@@ -1266,10 +1478,18 @@ function md(s) {
         + '</tbody></table>');
       continue;
     }
-    if ((m = line.match(/^\s*#{2,4}\s+(.+)$/))) out.push('<div class="md-h">' + inline(m[1]) + '</div>');
+    if ((m = line.match(/^\s*#{2,4}\s+(.+)$/))) {
+      const raw = m[1];
+      const seg = raw.split(/\s*(?:&gt;|>)\s*/);
+      const first = raw.split('·')[0].trim();
+      const shown = seg.length > 1 && first && seg[seg.length - 1]
+        ? first + ' · ' + seg[seg.length - 1] : raw;
+      out.push('<div class="md-h" title="' + raw + '">' + inline(shown) + '</div>');
+    }
     else if ((m = line.match(/^\s*&gt;\s?(.*)$/))) out.push('<div class="md-quote">' + inline(m[1]) + '</div>');
     else if ((m = line.match(/^\s*[-*]\s+(.+)$/))) out.push('<div class="md-li">· ' + inline(m[1]) + '</div>');
     else if ((m = line.match(/^\s*(\d+)[.)]\s+(.+)$/))) out.push('<div class="md-li md-oli"><span class="md-no">' + m[1] + '.</span> ' + inline(m[2]) + '</div>');
+    else if (/^（此处原文较长/.test(line.trim())) out.push('<div class="md-trunc">' + inline(line) + '</div>');
     else if (!line.trim()) out.push('<div class="md-gap"></div>');
     else out.push('<div>' + inline(line) + '</div>');
   }
@@ -1298,6 +1518,17 @@ function relTime(iso) {
 function shortFp(fp) {
   if (!fp) return '—';
   return fp.length > 14 ? fp.slice(0, 8) + '…' + fp.slice(-4) : fp;
+}
+/* 身份 chip 的密级来自 JWT 载荷（真实声明，非前端编造）；解析失败只回落账号名。 */
+function tokenClaims(k) {
+  const t = S[k] && S[k].token;
+  if (!t) return null;
+  try {
+    const p = String(t).split('.')[1];
+    const b = p.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b.length % 4 ? 4 - (b.length % 4) : 0;
+    return JSON.parse(decodeURIComponent(escape(atob(b + '='.repeat(pad)))));
+  } catch (e) { return null; }
 }
 function titleFromQuery(q) {
   const one = String(q || '').replace(/\s+/g, ' ').trim();
@@ -2635,8 +2866,18 @@ function verdict(r, k, inc) {
     + (refused ? nearMissBlock(r, k, closed) : '')
     + (!closed && clarify && canArchive(inc) ? '<div style="margin-top:12px"><button type="button" class="btn gho" data-act="editinc">补充标识符后重试</button></div>' : '')
     + (!closed && err && !streaming ? '<div style="margin-top:12px"><button type="button" class="btn pri" data-act="diag">↻ 重试诊断</button></div>' : '')
-    + (!closed && !streaming && !err && !refused ? '<div style="margin-top:10px"><button type="button" class="linkbtn" data-act="reportdown" data-k="' + k + '">结论不可用？上报</button></div>' : '')
+    + (!closed && !streaming && !err && !refused ? feedbackRow(r, k) : '')
     + '</div></section>';
+}
+
+function feedbackRow(r, k) {
+  return '<div class="fb-row"><span class="muted">本轮结论：</span>'
+    + '<button type="button" class="linkbtn up" data-act="reportup" data-k="' + k + '">结论有用</button>'
+    + '<button type="button" class="linkbtn down" data-act="reportdown" data-k="' + k + '">不准确</button>'
+    + (r.meta && r.meta.fingerprint
+      ? '<button type="button" class="linkbtn" data-act="reportgap" data-k="' + k + '">上报覆盖缺口</button>' : '')
+    + '<button type="button" class="linkbtn" data-act="diag">重试诊断</button>'
+    + '<span class="spacer"></span></div>';
 }
 
 function nearMissBlock(r, k, closed) {
@@ -2700,18 +2941,58 @@ async function reportGap(btn) {
   }
 }
 
-function analysisCard(r, k) {
+function cacheHitLabel(h) {
+  return h === 'L1' ? 'L1 命中' : h === 'L2' ? 'L2 命中' : (h && h !== 'none' ? String(h) : '未命中');
+}
+
+/* 本轮 meta：权限上限/主体/租户来自审计行真实字段（tracks），检索模式同源；无字段显示 —。 */
+function latestTrackFor(q) {
+  if (!q) return null;
+  for (let i = tracks.length - 1; i >= 0; i--) {
+    if (tracks[i].q === q) return tracks[i];
+  }
+  return tracks.length ? tracks[tracks.length - 1] : null;
+}
+
+function analysisCard(r, k, inc) {
   const g = (r.meta && r.meta.gate) || 'none';
   if (g === 'clarify' || g === 'refuse') return '';
   const at = r.at ? fmtHM(r.at) : '';
+  const met = r.meta || {};
+  const trk = latestTrackFor(r.q);
+  const deg = met.degradation_level || '';
+  const streaming = r.state === 'streaming';
+  const closed = !!(inc && inc.status === 'closed');
+  const headChip = streaming ? '<span class="pill acc">生成中</span>'
+    : ((at || deg)
+      ? '<span class="pill' + (deg && deg !== 'L0' ? ' warn' : '') + '">'
+        + (at ? '生成于 ' + esc(at) : '') + (at && deg ? ' · ' : '')
+        + (deg ? esc(deg) + (deg === 'L0' ? ' 全链路' : ' 降级') : '') + '</span>'
+      : '');
+  const metaRow = '<div class="diag-meta"><span class="m"><b>本轮 meta</b></span>'
+    + '<span class="m">检索 <b>' + esc(trk && trk.mode ? trk.mode : '—') + '</b></span>'
+    + '<span class="m">缓存 <b>' + esc(cacheHitLabel(met.cache_hit)) + '</b></span>'
+    + '<span class="m">降级 <b>' + esc(met.degradation_level || '—') + '</b></span>'
+    + '<span class="m">权限上限 <b>' + (trk && trk.max_level != null ? 'L' + trk.max_level : '—') + '</b></span>'
+    + '<span class="m">主体 <b>' + esc(trk && trk.sub ? trk.sub : (S.a.tokenUser || '—')) + '</b></span>'
+    + '<span class="m">租户 <b>' + esc(trk && trk.tenant ? trk.tenant : '—') + '</b></span>'
+    + '</div>';
   const body = r.answer
-    ? md(r.answer) + (r.state === 'streaming' ? '<span class="cursor"></span>' : '')
+    ? md(r.answer) + (streaming ? '<span class="cursor"></span>' : '')
     : '<div class="empty">' + (r.state === 'error' ? '异常前未生成正文。' : '等待首个 token…') + '</div>';
-  return '<section class="card"><div class="card-hd"><span class="k">诊断分析</span>'
+  return '<section class="card diagcard" data-testid="diagnosis" aria-label="诊断结论">'
+    + '<div class="card-hd"><span class="k">诊断分析</span>'
     + '<span class="spacer"></span>'
-    + (r.state === 'streaming' ? '<span class="pill acc">生成中</span>' : (at ? '<span class="pill">生成于 ' + esc(at) + '</span>' : ''))
+    + (streaming ? '<button type="button" class="ghost" data-act="stop" data-k="' + k + '">停止</button>' : '')
+    + headChip
+    + (!streaming && r.answer
+      ? '<button type="button" class="copy" data-act="copymd" data-k="' + k + '">⧉ 复制为工单</button>' : '')
     + '</div><div class="card-bd md" id="ans-' + k + '" aria-live="polite" aria-atomic="false"'
-    + (r.state === 'streaming' ? ' aria-busy="true"' : '') + '>' + body + '</div></section>';
+    + (streaming ? ' aria-busy="true"' : '') + '>' + body
+    + metaRow
+    + (!streaming && !closed ? feedbackRow(r, k) : '')
+    + '<div class="sub" style="margin-top:8px">证据不足时拒答并说明缺口，不拼凑结论。</div>'
+    + '</div></section>';
 }
 
 function commandsCard(r) {
@@ -2721,13 +3002,26 @@ function commandsCard(r) {
     return '<section class="card"><div class="cmdempty">'
       + '<span class="ic">ℹ</span><span>本轮引用不含可执行代码围栏 · 0 条只读命令</span>'
       + '<span class="spacer"></span>'
-      + '<button type="button" class="linkbtn" data-act="cmdwhy">为什么</button></div></section>';
+      + '<button type="button" class="linkbtn" data-act="cmdwhy">为什么</button></div>'
+      + followupBar() + '</section>';
   }
   return '<section class="card"><div class="card-hd"><span class="k">只读命令清单</span>'
     + '<span class="pill acc">' + (r.actions || []).length + ' 条</span>'
     + '<span class="spacer"></span><span class="pill">网关不执行</span></div>'
     + '<div class="card-bd">' + contract(r) + '</div>'
-    + '<div class="note-ro">命令逐字摘自本轮引用；网关只读，不执行任何命令。需要写操作时由值班人核对后自行执行。</div></section>';
+    + '<div class="note-ro">命令逐字摘自本轮引用；网关只读，不执行任何命令。需要写操作时由值班人核对后自行执行。</div>'
+    + followupBar() + '</section>';
+}
+
+function followupBar() {
+  return '<div class="askbar"><div class="ask-row">'
+    + '<textarea id="askBox" maxlength="2048" aria-label="追问"'
+    + ' placeholder="追问只检索本租户、L3 及以下语义块…">' + esc(S.askDraft) + '</textarea></div>'
+    + '<div class="acts">'
+    + '<button type="button" class="btn gho" data-act="agentask">Agent Run</button>'
+    + '<button type="button" class="btn pri" data-act="sendask">发送</button>'
+    + '<span class="note">追问沿用本单上下文；有界排障启动后可看运行轨迹，写操作一律人工确认。</span>'
+    + '</div></div>';
 }
 
 function evidenceCard(r) {
@@ -2740,9 +3034,11 @@ function evidenceCard(r) {
 function diagnosisSections(r, k, inc) {
   if (!r) return '';
   const g = (r.meta && r.meta.gate) || 'none';
-  let h = verdict(r, k, inc);
-  if (g === 'clarify' || g === 'refuse' || (r.meta && r.meta.refused === true)) return h;
-  h += analysisCard(r, k);
+  const refused = g === 'refuse' || (r.meta && r.meta.refused === true);
+  const clarify = g === 'clarify';
+  const err = r.state === 'error' || !!r.error;
+  if (clarify || refused || err) return verdict(r, k, inc);
+  let h = analysisCard(r, k, inc);
   h += commandsCard(r);
   h += evidenceCard(r);
   return h;
@@ -2761,8 +3057,9 @@ function timelineCard(inc) {
         : ev.kind === 'feedback' ? 'done'
         : ev.kind === 'closed' ? 'done' : 'done';
       return '<div class="tl-row"><span class="tl-dot ' + cls + '"></span><div class="tl-c">'
-        + '<div class="t">' + esc(ev.text) + '</div>'
-        + '<div class="m">' + esc(fmtDT(ev.at)) + (ev.meta ? ' · ' + esc(ev.meta) : '') + '</div>'
+        + '<div class="t" title="' + esc(ev.text) + '">' + esc(ev.text) + '</div>'
+        + '<div class="m" title="' + esc(fmtDT(ev.at) + (ev.meta ? ' · ' + ev.meta : '')) + '">'
+        + esc(fmtDT(ev.at)) + (ev.meta ? ' · ' + esc(ev.meta) : '') + '</div>'
         + '</div></div>';
     }).join('') + '</div></section>';
 }
@@ -2800,7 +3097,7 @@ function discussionCard(inc) {
     + '<span class="spacer"></span><span class="vsub">最近 '
     + (all.length > 20 ? recent.length : 20) + ' 条 · 倒序</span></div>'
     + '<div class="cm-list">' + (rows
-      || '<div class="empty" style="padding:14px 16px">还没有评论。输入 @ 可点名同租户同事。</div>')
+      || '<div class="empty" style="padding:4px 10px;font-size:10px">暂无评论；输入 @ 可点名同租户同事。</div>')
     + '</div>'
     + (earlier > 0
       ? '<div class="cm-more" style="padding:0 16px 12px"><button type="button" class="btn gho"'
@@ -2853,19 +3150,49 @@ function factsPanel(inc) {
   const st = incidentStatus(inc);
   const closed = inc.status === 'closed';
   const rows = factRows(inc);
-  box.innerHTML = '<h2>本单事实</h2><dl style="margin:0">'
-    + rows.map(([k, v]) => '<div class="fact"><dt>' + esc(k) + '</dt><dd'
-      + factClass(inc, k) + (k === '时限' ? ' data-sla-fact' : '') + '>' + esc(v) + '</dd></div>').join('')
-    + '</dl>'
-    + '<h3>处置记录</h3>'
+  const manage = canArchive(inc);
+  const actRow = (!closed && manage)
+    ? '<div class="act-row">'
+      + '<button type="button" class="btn gho" data-act="assignfact">分配负责人</button>'
+      + '<button type="button" class="btn gho" data-act="transfer">转交</button>'
+      + '<button type="button" class="btn pri" data-act="closeinc">结单并记录处置</button>'
+      + '</div>' : '';
+  const clA = tokenClaims('a'), clB = tokenClaims('b');
+  const both = S.compare && S.a.r && S.b.r;
+  const lvl = (cl, k) => (cl && cl.auth_level != null) ? cl.auth_level : '?';
+  const contrast = '<div class="contrast"><h3>权限隔离演练 · 双身份对照</h3>'
+    + (both
+      ? '<div class="row"><span class="who">' + esc(S.a.tokenUser || S.a.user) + ' · L' + lvl(clA, 'a')
+        + '</span><span>引用 ' + (S.a.r.refs || []).length + ' 条</span></div>'
+        + '<div class="row"><span class="who">' + esc(S.b.tokenUser || S.b.user) + ' · L' + lvl(clB, 'b')
+        + '</span><span>引用 ' + (S.b.r.refs || []).length + ' 条</span></div>'
+        + '<div class="sub">差集：低密级侧未下发；密级高不等于可信。</div>'
+      : '<div class="row"><span class="muted">未发起双身份对照；点「打开演练」后显示双身份引用条数与差集。</span></div>')
+    + '<div style="margin-top:6px"><button type="button" class="linkbtn" data-popbtn="advpop" aria-haspopup="dialog" aria-expanded="false">打开演练</button></div>'
+    + '</div>';
+  const reviewLine = '<div class="reviewline">'
+    + (closed
+      ? '<button type="button" class="linkbtn" data-act="previewreport">复盘报告</button>'
+      : '<span class="note">结单后可生成复盘报告</span>')
+    + '</div>';
+  const sideFlow = isNarrowLayout() ? '' : '<h3>处置记录</h3>' + reviewLine
     + ((inc.timeline || []).length
       ? '<div class="tl">' + (inc.timeline || []).slice(-6).map((ev, i, arr) => {
           const last = i === arr.length - 1 && !closed;
           return '<div class="tl-row"><span class="tl-dot ' + (last ? 'now' : 'done') + '"></span>'
-            + '<div class="tl-c"><div class="t">' + esc(ev.text) + '</div>'
-            + '<div class="m">' + esc(fmtDT(ev.at)) + (ev.meta ? ' · ' + esc(ev.meta) : '') + '</div></div></div>';
+            + '<div class="tl-c"><div class="t" title="' + esc(ev.text) + '">' + esc(ev.text) + '</div>'
+            + '<div class="m" title="' + esc(fmtDT(ev.at) + (ev.meta ? ' · ' + ev.meta : '')) + '">'
+            + esc(fmtDT(ev.at)) + (ev.meta ? ' · ' + esc(ev.meta) : '') + '</div></div></div>';
         }).join('') + '</div>'
-      : '<div class="empty">尚无处置记录</div>');
+      : '<div class="empty">尚无处置记录</div>')
+    + discussionCard(inc);
+  box.innerHTML = '<h2>本单事实</h2><dl style="margin:0">'
+    + rows.map(([k, v]) => '<div class="fact"><dt>' + esc(k) + '</dt><dd'
+      + factClass(inc, k) + (k === '时限' ? ' data-sla-fact' : '') + '>' + esc(v) + '</dd></div>').join('')
+    + '</dl>'
+    + actRow
+    + contrast
+    + sideFlow;
 }
 
 /* SLA 显示层（ADR-0033）：剩余时间现算；阈值由服务端配置派生，前端不写死任何分钟数。 */
@@ -3128,6 +3455,13 @@ function incidentItem(inc) {
   const pr = inc.priority
     ? '<span class="sev ' + inc.priority.toLowerCase() + '">' + inc.priority + '</span>'
     : '<span class="sev none">未定</span>';
+  const leftMs = inc.dueAt ? Date.parse(inc.dueAt) - Date.now() : null;
+  const slaCell = slaTone(inc)
+    ? '<span>·</span><span class="' + slaTone(inc) + ' sla-due">'
+      + (inc.slaState === 'breached'
+        ? 'SLA 已超时'
+        : (leftMs != null ? 'SLA 剩 ' + fmtSpan(leftMs) : '临期')) + '</span>'
+    : '';
   return '<button type="button" class="inc ' + (inc.id === S.activeId ? 'on' : '') + '" data-inc="' + esc(inc.id) + '">'
     + '<div class="inc-x">' + pr + '<span class="t">' + esc(inc.title) + '</span>'
     + (commentUnread(inc) ? '<span class="inc-unread" title="有新评论" aria-label="有新评论">新</span>' : '')
@@ -3136,8 +3470,7 @@ function incidentItem(inc) {
     + (inc.errorCode ? '<span>·</span><code>' + esc(inc.errorCode) + '</code>' : '') + '</div>'
     + '<div class="foot"><span class="st ' + st.cls + '"><span class="dot"></span>' + st.label + '</span>'
     + '<span>·</span><span>' + esc(relTime(inc.updatedAt || inc.createdAt)) + '</span>'
-    + (slaTone(inc) ? '<span>·</span><span class="' + slaTone(inc) + '">'
-        + (inc.slaState === 'breached' ? '已超时' : '临期') + '</span>' : '')
+    + slaCell
     + (inc.owner ? '<span>·</span><span>' + esc(inc.owner) + '</span>' : '') + '</div></button>';
 }
 
@@ -3250,12 +3583,12 @@ function incidentHeader(inc) {
     + st.label + '</span></div>'
     + '<div class="wk-sub">'
     + '<span>优先级 ' + prioritySelect(inc, manage) + '</span>'
-    + '<span class="tag">来源 ' + esc(inc.source) + '</span>'
-    + (inc.service ? '<span class="tag">' + esc(inc.service) + '</span>' : '')
-    + (inc.errorCode ? '<span class="tag">' + esc(inc.errorCode) + '</span>' : '')
-    + (inc.env ? '<span class="tag">' + esc(inc.env) + '</span>' : '')
+    + '<span class="tag dup">来源 ' + esc(inc.source) + '</span>'
+    + (inc.service ? '<span class="tag dup">' + esc(inc.service) + '</span>' : '')
+    + (inc.errorCode ? '<span class="tag dup">' + esc(inc.errorCode) + '</span>' : '')
+    + (inc.env ? '<span class="tag dup">' + esc(inc.env) + '</span>' : '')
     + (inc.alertId ? '<span class="tag">告警 ' + esc(inc.alertId) + '</span>' : '')
-    + '<span class="muted">创建 ' + esc(fmtDT(inc.createdAt)) + '</span>'
+    + '<span class="muted dup">创建 ' + esc(fmtDT(inc.createdAt)) + '</span>'
     + (closed || !manage
         ? '<span class="tag">负责 ' + esc(inc.owner || '未分配') + '</span>'
         : (manage && inc.owner
@@ -3334,6 +3667,11 @@ function emptyDiagnosis(inc) {
     + '</div></section>';
 }
 
+function isNarrowLayout() {
+  return typeof window !== 'undefined' && window.matchMedia
+    && window.matchMedia('(max-width: 900px)').matches;
+}
+
 function renderWorkspace() {
   ensureAgentCapability();
   const inc = activeIncident();
@@ -3364,13 +3702,17 @@ function renderWorkspace() {
   $('diff').innerHTML = '';
   ensureSimilar(inc);
   ensureAgentRun(inc);
+  const narrow = isNarrowLayout();
   if (!S.a.r) {
-    cv.innerHTML = agentRunCard(inc) + emptyDiagnosis(inc) + discussionCard(inc) + timelineCard(inc)
-      + similarCasesCard(inc);
+    cv.innerHTML = narrow
+      ? emptyDiagnosis(inc) + discussionCard(inc) + timelineCard(inc) + agentRunCard(inc) + similarCasesCard(inc)
+      : emptyDiagnosis(inc) + agentRunCard(inc) + similarCasesCard(inc);
     return;
   }
-  cv.innerHTML = agentRunCard(inc) + diagnosisSections(S.a.r, 'a', inc) + discussionCard(inc) + timelineCard(inc)
-    + similarCasesCard(inc);
+  cv.innerHTML = narrow
+    ? diagnosisSections(S.a.r, 'a', inc) + discussionCard(inc) + timelineCard(inc)
+      + agentRunCard(inc) + similarCasesCard(inc)
+    : diagnosisSections(S.a.r, 'a', inc) + agentRunCard(inc) + similarCasesCard(inc);
 }
 
 /* ==================== 顶栏 / 弹层 ==================== */
@@ -3382,21 +3724,37 @@ function syncTopbarHeight() {
 
 function renderHeader() {
   const a = S.a;
+  const cl = a.token ? tokenClaims('a') : null;
   $('acct').innerHTML = '<span class="dot' + (a.token ? ' on' : '') + '"></span>'
-    + esc(a.token ? (a.tokenUser || a.user) : '未接入');
+    + esc(a.token
+      ? ((a.tokenUser || a.user) + (cl && cl.auth_level != null ? ' · L' + cl.auth_level + ' 密级' : ''))
+      : '未接入');
   let txt = '未接入', cls = '';
   if (a.token) {
     if (S.platform === false) { txt = '运行态 · 需平台权限'; cls = 'warn'; }
     else if (S.platform === null) { txt = S.platformErr ? '运行态读取失败' : '运行态读取中'; cls = S.platformErr ? 'err' : ''; }
     else if (drawerState && drawerState.health) {
       const h = drawerState.health;
-      txt = h.status === 'UP' ? '系统正常' : '依赖降级';
-      cls = h.status === 'UP' ? 'on' : 'warn';
+      const dg = drawerState.runtime && drawerState.runtime.degradation;
+      const degraded = h.status !== 'UP' || !!(dg && (dg.level === 'L1' || dg.level === 'L2'));
+      txt = degraded ? '依赖降级' : '系统正常';
+      cls = degraded ? 'warn' : 'on';
     } else { txt = '运行态'; }
   }
   $('healthtext').textContent = txt;
   $('healthdot').className = 'dot ' + cls;
-  $('llmchip').hidden = !(S.platform === true && drawerState && drawerState.health && drawerState.health.live_mode === false);
+  if (S.platform === true && drawerState && drawerState.health) {
+    const llm = drawerState.health.backend && drawerState.health.backend.llm;
+    const dg = drawerState.runtime && drawerState.runtime.degradation;
+    const broken = !!(dg && (dg.level === 'L1' || dg.level === 'L2'));
+    $('llmchip').hidden = false;
+    $('llmchip').textContent = broken
+      ? 'LLM 已熔断'
+      : 'LLM ' + (llm || (drawerState.health.live_mode ? 'live' : 'mock'));
+    $('llmchip').className = 'pill ' + (broken ? 'warn' : '');
+  } else {
+    $('llmchip').hidden = true;
+  }
   const ms = $('maintstate');
   if (ms) ms.textContent = !S.a.token ? '未接入'
     : (S.platform === true ? (txt === '依赖降级' ? '依赖降级' : '运行态正常') : '需平台身份');
@@ -3411,10 +3769,11 @@ function renderHeader() {
 let lastDegrade = null;   // 最近一次观察到的档位变更（event ev=degrade_transition）
 const DEG_LEVEL_LABEL = {
   L0: 'L0 全链路',
-  L1: 'L1 纯 ES（摘向量+Rerank）',
+  L1: 'L1 纯 ES 检索',
   L2: 'L2 熔断 LLM（直出 SOP）'
 };
 function degLevelLabel(l) { return DEG_LEVEL_LABEL[l] || l || '未采集'; }
+const DEG_STEP_LABEL = { L0: 'L0 全链路', L1: 'L1 纯 ES', L2: 'L2 直出 SOP' };
 
 /* 「为什么」严格按状态机 auto() 的优先级复述，字段全部来自 /admin/state：
    手动锁优先 → 冷却期 L2 → inflight 超阈 L1 → L0。不新造状态值。 */
@@ -4272,7 +4631,7 @@ function renderDrawer(metricsArg, prev) {
  * 告警面不可达时不得把 inactive 当成事实。 */
 const SLO_REFRESH_MS = 60000;
 let sloTimer = null;
-const SLO_STATUS_LABEL = { ok: '正常', partial: '部分可判定', no_data: '无数据', unavailable: '数据源不可达' };
+const SLO_STATUS_LABEL = { ok: '覆盖通过', partial: '部分可判定', no_data: '无数据', unavailable: '数据源不可达' };
 const SLO_STATUS_CLS = { ok: 'ok', partial: 'warn', no_data: 'warn', unavailable: 'err' };
 const SLO_ALERT_LABEL = { inactive: '未触发', pending: '待触发', firing: '触发中' };
 
@@ -4325,8 +4684,17 @@ function renderSloGate() {
   main.hidden = locked;
   lock.hidden = !locked;
   if (!locked) { renderSlo(); return; }
+  const lockBtn = '<button type="button" class="btn gho" data-popbtn="acctpop"'
+    + ' aria-haspopup="dialog" aria-expanded="false">身份接入</button>';
+  const head = '<div class="pagehead"><div><h1>SLO · 可用性与首 token 延迟</h1>'
+    + '<p>部署级只读视图 · 数据源 Prometheus · 仅平台身份可见 · 不做确认/静默/建单</p></div>'
+    + '<span class="win">30d 滚动 · UTC</span></div>';
+  const lockHead = title => '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+    + '<b>' + title + '</b><span class="pill warn">非平台身份 · 锁定态</span>'
+    + '<span class="spacer" style="flex:1"></span>' + lockBtn + '</div>';
   const body = !S.a.token
-    ? '<div class="locked"><b>未接入</b><br>先在右上角身份胶囊里接入平台身份，再回到 SLO 页签。</div>'
+    ? '<div class="locked">' + lockHead('身份接入')
+      + '<div style="margin-top:6px">先在右上角身份胶囊里接入平台身份，再回到 SLO 页签；锁定态不读取、不发请求。</div></div>'
     : S.platform === null
       ? (S.platformErr
         ? '<div class="state-block error" role="alert" data-state="error"><b>运行态读取失败</b>'
@@ -4335,12 +4703,14 @@ function renderSloGate() {
           + '<br><button type="button" class="btn gho" data-act="retryplatform">重试</button></div>'
         : '<div class="state-block loading" role="status" data-state="loading">'
           + '<span class="spinner" aria-hidden="true"></span><span>正在读取运行态…</span></div>')
-      : '<div class="locked"><b>需要平台凭证</b><br>SLO 汇总是部署级只读数据，端点要求 '
-        + '<code>role=platform</code> 且 <code>auth_level&gt;=3</code>（ADR-0008）。'
-        + '当前身份返回 403，所以这里是锁定态，且不会向端点发请求。用 <code>sre-full</code> 接入即可。</div>';
-  lock.innerHTML = '<div class="panel-main">' + body
-    + '<div class="note" style="margin-top:12px;font-size:10.5px;color:var(--muted);line-height:1.6">'
-    + '锁定态不轮询、不发请求：避免把 403 噪声写进审计，也避免把「无权限」误读成「无数据」。</div></div>';
+      : '<div class="locked">' + lockHead('需要平台凭证')
+        + '<div style="margin-top:6px">SLO 汇总是部署级只读数据，端点要求 <code>role=platform</code> 且 '
+        + '<code>auth_level&gt;=3</code>（ADR-0008）；仅 role=platform 且 auth_level ≥ 3 可见。'
+        + '当前身份返回 403，所以这里是锁定态，且不会向端点发请求——密级高不等于可信，不以空数据代替锁定。'
+        + '用 <code>sre-full</code> 接入即可。</div></div>';
+  lock.innerHTML = '<div class="panel-main">' + head + body
+    + '<div class="note" style="margin-top:8px;font-size:10.5px;color:var(--muted);line-height:1.6">'
+    + '锁定态不轮询、不发请求（不会向端点发请求）：避免把 403 噪声写进审计，也避免把「无权限」误读成「无数据」。</div></div>';
 }
 
 function renderSlo() {
@@ -4369,18 +4739,22 @@ function renderSlo() {
   const d = st.data;
   const blind = d.status === 'no_data' || d.status === 'unavailable';
   const src = d.source || {}, win = d.window || {};
+  const degLevel = (drawerState && drawerState.runtime && drawerState.runtime.degradation
+    && drawerState.runtime.degradation.level) || null;
   bar.dataset.sloState = d.status;
+  const evalTxt = String(d.evaluated_at || '—')
+    .replace(/^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}).*$/, '$1 UTC');
   bar.innerHTML =
     '<span>范围 <b>' + esc(d.scope || '—') + '</b></span>'
     + '<span>窗口 <b>' + esc(win.duration || '—') + ' · ' + esc(win.timezone || '—') + '</b></span>'
     + '<span>覆盖 <b>' + esc((d.coverage && d.coverage.window) || '—') + '</b></span>'
-    + '<span>求值 <b>' + esc(d.evaluated_at || '—') + '</b></span>'
-    + '<span>数据源 <b>' + esc(src.url || '—') + '</b>（' + sloNum(src.query_count, 0) + ' 次查询 · '
-    + sloNum(src.query_latency_ms, 0) + ' ms）</span>'
+    + '<span>求值 <b>' + esc(evalTxt) + '</b></span>'
+    + '<span title="数据源 ' + esc(src.url || '—') + '">Prometheus <b>'
+    + sloNum(src.query_count, 0) + '</b> 次查询 · <b>' + sloNum(src.query_latency_ms, 0) + '</b> ms</span>'
     + sloStatusPill(d.status) + '<span class="grow"></span>'
     + '<button type="button" class="btn gho" data-act="slorefresh">刷新</button>'
     + '<label><input type="checkbox" id="slo-auto"' + (S.sloAuto ? ' checked' : '') + '> 60s 自动刷新</label>';
-  cards.innerHTML = (d.slos || []).map(s => sloCard(s, blind)).join('')
+  cards.innerHTML = (d.slos || []).map(s => sloCard(s, blind, degLevel)).join('')
     + (blind ? '<div class="state-block ' + (d.status === 'unavailable' ? 'error' : '')
       + '" data-state="' + esc(d.status) + '" style="grid-column:1/-1"><b>'
       + (d.status === 'unavailable' ? 'Prometheus 不可达' : 'Prometheus 没有样本')
@@ -4398,39 +4772,43 @@ function renderSlo() {
     + '<span>时区 UTC · 评估口径见 ADR-0055</span>';
 }
 
-function sloCard(s, blind) {
+function sloCard(s, blind, degLevel) {
   const id = s.id || '';
   const tgt = id === 'latency_ttft'
     ? '目标：≥' + sloPct(s.target, 1) + ' 的首 token 观测 ≤ ' + sloNum(s.threshold_seconds, 1) + 's'
     : '目标：' + sloPct(s.target, 1);
   const met = blind ? null : s.slo_met;
-  const metTxt = blind ? '—' : (met === true ? '达标' : met === false ? '未达标' : '暂不可判定');
-  const metCls = blind ? 'warn' : (met === true ? 'ok' : 'warn');
+  const bigTxt = blind ? '—' : (sloIsNum(s.sli) ? sloPct(s.sli, 3) : '—');
+  const noVal = sloIsNum(s.sli) ? false : true;
+  const latNo = id === 'latency_ttft' && noVal;
+  const degraded = degLevel && degLevel !== 'L0';
+  const latChip = latNo ? (degraded ? '降级不统计' : '无观测') : '';
+  const metTxt = blind ? '—'
+    : latNo ? latChip
+      : (met === true ? '达标' : met === false ? '未达标' : '暂不可判定');
+  const metCls = blind ? 'warn'
+    : latNo ? 'warn'
+      : (met === true ? 'ok' : 'warn');
   const eb = s.error_budget || {};
   const remaining = blind ? null : eb.remaining;
   const remTxt = sloIsNum(remaining)
     ? (remaining < 0 ? '超支 ' + sloPct(-remaining) : sloPct(remaining)) : '—';
   const conf = blind ? '—'
     : s.confidence === 'low' ? '低（样本不足）' : (s.confidence === 'high' ? '高' : sloText(s.confidence));
-  const statusNote = (!blind && s.status && s.status !== 'ok')
+  const statusNote = (!blind && !latNo && s.status && s.status !== 'ok')
     ? '<span class="pill warn">' + esc(s.status === 'unsupported'
       ? '不支持：' + sloText(s.reason) : s.status) + '</span>'
     : '';
   const num = s.numerator || {}, den = s.denominator || {}, samples = s.samples || {};
+  const latNote = latNo
+    ? (degraded
+      ? 'LLM 熔断期间无首 token 观测'
+      : '当前无首 token 观测样本，不填 0')
+    : '';
+  const noObs = blind || (id === 'latency_ttft' && latNo);
   return '<div class="slo-card" data-slo-id="' + esc(id) + '">'
-    + '<h3>' + esc(s.title || id) + '</h3>'
-    + '<div class="tgt">' + esc(tgt) + ' · 30d 滚动</div>'
-    + '<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">'
-    + '<span class="slo-big">' + (blind ? '—' : sloPct(s.sli, 3)) + '</span>'
-    + '<span class="pill ' + metCls + '">' + esc(metTxt) + '</span>' + statusNote + '</div>'
-    + '<div class="slo-kv">'
-    + '<div><div class="k">错误预算总额</div><div class="v">' + sloPct(eb.total, 3) + '</div></div>'
-    + '<div><div class="k">已消耗</div><div class="v">' + (blind ? '—' : sloPct(eb.consumed, 3)) + '</div></div>'
-    + '<div><div class="k">剩余</div><div class="v">' + remTxt + '</div></div>'
-    + '<div><div class="k">样本</div><div class="v">' + (blind ? '—' : sloNum(samples.total, 0)) + '</div></div>'
-    + '<div><div class="k">置信</div><div class="v">' + esc(conf) + '</div></div>'
-    + '</div>'
-    + '<details><summary>口径（分子 / 分母 / 缺失语义）</summary>'
+    + '<div class="slo-card-hd"><h3>' + esc(s.title || id) + '</h3>'
+    + '<details><summary>口径</summary><div class="calbody">'
     + '<div>公式 <code>' + esc(s.formula || '—') + '</code></div>'
     + '<div>分子 ' + esc(num.name || '—') + ' = <code>' + (blind ? '—' : sloNum(num.value, 0)) + '</code>'
     + '<code>' + esc(num.query || '—') + '</code></div>'
@@ -4438,7 +4816,19 @@ function sloCard(s, blind) {
     + '<code>' + esc(den.query || '—') + '</code></div>'
     + '<div>缺失语义：空向量 = 无数据（—），不填 0；分子 &gt; 分母 = 口径错误（—）；'
     + '桶缺失 = unsupported，不回退旧直方图。</div>'
-    + '</details></div>';
+    + '</div></details></div>'
+    + '<div class="tgt">' + esc(tgt) + ' · 30d 滚动</div>'
+    + '<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">'
+    + '<span class="slo-big">' + bigTxt + '</span>'
+    + '<span class="pill ' + metCls + '">' + esc(metTxt) + '</span>' + statusNote + '</div>'
+    + (latNote ? '<div class="sub" style="margin-top:5px">' + esc(latNote) + '</div>' : '')
+    + '<div class="slo-kv">'
+    + '<div><div class="k">错误预算总额</div><div class="v">' + sloPct(eb.total, 3) + '</div></div>'
+    + '<div><div class="k">已消耗</div><div class="v">' + (blind ? '—' : sloPct(eb.consumed, 3)) + '</div></div>'
+    + '<div><div class="k">剩余</div><div class="v">' + remTxt + '</div></div>'
+    + '<div><div class="k">样本</div><div class="v">' + (noObs ? '—' : sloNum(samples.total, 0)) + '</div></div>'
+    + '<div><div class="k">置信</div><div class="v">' + esc(noObs ? '—' : conf) + '</div></div>'
+    + '</div></div>';
 }
 
 function sloBurn(d, blind) {
@@ -4455,9 +4845,8 @@ function sloBurn(d, blind) {
       + '</td><td class="num">' + (blind ? '—' : sloNum(l, 2)) + '</td></tr>';
   }
   h += '</tbody></table>'
-    + '<div class="sub" style="margin-top:8px">燃烧率 = (1 − 窗口 SLI) / (1 − 目标)；'
-    + '&gt;1 表示按当前速度会在 30d 内耗尽预算。本页只展示数值，不判定告警——'
-    + '阈值与抑制以 <code>ops/alerting/rules/slo.yml</code> 为准。</div>';
+    + '<div class="sub" style="margin-top:6px">燃烧率 = (1 − 窗口 SLI) / (1 − 目标)；'
+    + '&gt;1 表示按当前速度会在 30d 内耗尽预算。本页只展示数值，不判定告警。</div>';
   return h;
 }
 
@@ -4467,22 +4856,26 @@ function sloCoverage(d) {
     : c.passed === false ? '<span class="pill err">未通过</span>'
       : '<span class="pill warn">不可判定</span>';
   const diag = d.diagnostics || {};
-  let h = '<div class="slo-kv">'
+  const lastRaw = String(c.last_scrape_at || '');
+  const lastTxt = lastRaw.replace(/^.*T(\d{2}:\d{2}:\d{2}).*$/, '$1 UTC');
+  let h = '<div class="slo-kv kv6">'
     + '<div><div class="k">7d 抓取覆盖率</div><div class="v">' + sloPct(c.scrape_ratio, 3) + '</div></div>'
     + '<div><div class="k">up 样本 / 应到样本</div><div class="v">'
     + sloNum(c.up_samples, 0) + ' / ' + sloNum(c.total_samples, 0) + '</div></div>'
     + '<div><div class="k">门禁</div><div class="v">' + sloPct(c.gate, 1) + '</div></div>'
-    + '<div><div class="k">最近抓取</div><div class="v">' + sloText(c.last_scrape_at) + '</div></div>'
+    + '<div><div class="k">最近抓取</div><div class="v" title="' + esc(lastRaw || '—') + '">'
+    + esc(lastTxt || '—') + '</div></div>'
     + '<div><div class="k">HTTP 5xx 占比（旁证）</div><div class="v">'
     + sloPct(diag.http_5xx_ratio, 3) + '</div></div>'
     + '<div><div class="k">结论</div><div class="v">' + badge + '</div></div>'
     + '</div>';
   if ((d.reasons || []).length) {
-    h += '<div class="sub" style="margin-top:8px">原因：' + sloReasonChips(d.reasons) + '</div>';
+    h += '<div class="sub" style="margin-top:6px">原因：' + sloReasonChips(d.reasons) + '</div>';
   }
-  h += '<div class="sub" style="margin-top:8px">覆盖率低于门禁时，两条 SLO 的 '
+  h += '<div class="sub" style="margin-top:6px">覆盖率低于门禁时，两条 SLO 的 '
     + '<code>slo_met</code> 一律为 null（—）：数据面不够完整时不给绿色结论。'
-    + '旁证 5xx 来自 <code>' + esc(diag.query || 'http_server_requests_seconds_count') + '</code>。</div>';
+    + '<span title="' + esc(diag.query || 'http_server_requests_seconds_count') + '">'
+    + '旁证 5xx 取自 HTTP 服务端请求计数。</span></div>';
   return h;
 }
 
@@ -4500,11 +4893,9 @@ function sloAlerts(d) {
       + '<span>' + esc(SLO_ALERT_LABEL[st] || st) + '</span>'
       + (a.active_at ? '<span class="num">' + esc(a.active_at) + '</span>' : '')
       + '<span class="muted">' + esc(a.severity || '') + '</span></span>';
-  }).join('') + '</div>';
-  h += '<div class="sub" style="margin-top:8px">三条固定告警：<code>OpsPilotDown</code> / '
-    + '<code>OpsPilotSloFastBurn</code> / <code>OpsPilotSloSlowBurn</code>。只读展示；'
-    + '本页不确认、不静默、不建单。'
-    + '<a href="' + href + '" target="_blank" rel="noopener">打开 Prometheus 告警页</a></div>';
+  }).join('')
+    + '<a class="slo-link" href="' + href + '" target="_blank" rel="noopener">打开 Prometheus 告警页 ↗</a>'
+    + '</div>';
   return h;
 }
 
@@ -4540,6 +4931,10 @@ function setView(v, opts) {
   renderSloGate();
   if (v === 'slo' && S.a.token && S.platform === true) startSloRefresh();
   else stopSloRefresh();
+  const ps = $('pollstate');
+  if (ps && ps.textContent.indexOf('已连接 · 自动刷新') === 0) {
+    ps.textContent = '已连接 · 自动刷新' + (v === 'slo' ? ' · 只读视图' : '');
+  }
   closePops();
 }
 
@@ -4548,9 +4943,18 @@ function renderPanelGate() {
   $('panel-main').hidden = locked;
   $('panel-lock').hidden = !locked;
   if (!locked) return;
+  const lockBtn = '<button type="button" class="btn gho" data-popbtn="acctpop"'
+    + ' aria-haspopup="dialog" aria-expanded="false">身份接入</button>';
+  const lockHead = title => '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+    + '<b>' + title + '</b><span class="pill warn">非平台身份 · 锁定态</span>'
+    + '<span class="spacer" style="flex:1"></span>' + lockBtn + '</div>';
+  const head = '<div class="pagehead"><div><h1>维护者面板 · 运行态与审计</h1>'
+    + '<p>维护者视角 · 数据源 /admin/state 与审计行 · 仅平台身份可见，非平台身份看锁定态</p></div>'
+    + '<span class="win">进程内累计</span></div>';
   // 读取中是 loading 三态，不是 .locked 警告框（O2 / AC3）；只有凭证不足才用 .locked。
   const body = !S.a.token
-    ? '<div class="locked"><b>未接入</b><br>先在右上角身份胶囊里接入身份，再回到这个视图。</div>'
+    ? '<div class="locked">' + lockHead('身份接入')
+      + '<div style="margin-top:6px">先在右上角身份胶囊里接入平台身份，再回到维护者面板。</div></div>'
     : S.platform === null
     ? (S.platformErr
       ? '<div class="state-block error" role="alert" data-state="error"><b>运行态读取失败</b>'
@@ -4562,12 +4966,13 @@ function renderPanelGate() {
         + '<span class="spinner" aria-hidden="true"></span><span>正在读取运行态…已接入 <code>'
         + esc(S.a.tokenUser || S.a.user) + '</code>，正在用它的凭证请求 '
         + '<code>/api/v1/admin/state</code>。</span></div>')
-    : '<div class="locked"><b>需要平台凭证</b><br>维护者面板读的是 <code>/api/v1/admin/state</code> 与 '
+    : '<div class="locked">' + lockHead('需要平台凭证')
+      + '<div style="margin-top:6px">维护者面板读的是 <code>/api/v1/admin/state</code> 与 '
       + '<code>/api/v1/admin/audit/recent</code>——档位、命中率、配额水位都是<strong>跨租户聚合量</strong>，'
-      + '端点要求 <code>role=platform</code>（密级高不等于可信，ADR-0008）。当前身份的调用返回 403，'
-      + '所以这里显示锁定态而不是空数据。用 <code>sre-full</code> 接入即可。</div>';
-  $('panel-lock').innerHTML = '<div class="panel-main">' + body
-    + '<div class="note" style="margin-top:12px;font-size:10.5px;color:var(--muted);line-height:1.6">'
+      + '端点要求 <code>role=platform</code> 且 <code>auth_level&gt;=3</code>（密级高不等于可信，ADR-0008）。'
+      + '当前身份的调用返回 403，所以这里显示锁定态而不是空数据，不以空数据代替锁定。用 <code>sre-full</code> 接入即可。</div></div>';
+  $('panel-lock').innerHTML = '<div class="panel-main">' + head + body
+    + '<div class="note" style="margin-top:8px;font-size:10.5px;color:var(--muted);line-height:1.6">'
     + '排障台不受影响：任意有效 JWT 都能发起查询。</div></div>';
 }
 
@@ -4576,6 +4981,13 @@ function renderStoreStat() {
   if (!el) return;
   el.textContent = (S.incidents.length || S.incidentOpenCount)
     ? ('已加载 ' + S.incidents.length + ' 条 · 进行中 ' + S.incidentOpenCount) : '';
+  const dm = $('demoMark');
+  if (dm) {
+    // 演示数据标注口径（样板右下角）：后端为 mock 回放形态时才亮，live 形态不标注。
+    const bf = backendFactText();
+    dm.hidden = !(S.a.token && /mock/.test(bf));
+    dm.title = '当前网关为本地 mock 回放形态；演示数据不进生产。';
+  }
 }
 
 function renderAll() {
@@ -4827,7 +5239,8 @@ async function poll() {
     renderHeader(); renderPanelGate();
     // 身份从「未判定/被拒」转为平台：若正停在 SLO 页签，立即补一次读取并挂上 60s 刷新。
     if (S.view === 'slo') { renderSloGate(); if (!sloTimer) startSloRefresh(); }
-    $('pollstate').textContent = '已连接 · 自动刷新'; $('pollstate').style.color = '';
+    $('pollstate').textContent = '已连接 · 自动刷新' + (S.view === 'slo' ? ' · 只读视图' : '');
+    $('pollstate').style.color = '';
     renderState(s); if (a) renderEvents(a);
     loadAlerts();
     refreshActions();
@@ -4851,7 +5264,7 @@ function renderActions(ops) {
   const box = $('l1pending'), hint = $('l1hint');
   if (!box) return;
   clearInterval(l1Timer);
-  if (!ops.length) { box.innerHTML = ''; hint.textContent = '当前无待确认的恢复动作。'; return; }
+  if (!ops.length) { box.innerHTML = ''; hint.textContent = '当前无进行中的恢复窗口'; return; }
   hint.textContent = ops.length + ' 条待确认——确认前逐字核对命令与影响范围；窗口过期须重新提案。';
   const card = o =>
     '<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px">'
@@ -5046,20 +5459,24 @@ function renderAlerts() {
     return;
   }
   const tr = a => {
-    const title = a.summary || a.errorCode || a.alertId;
-    const action = a.incidentId
-      ? '<button type="button" class="ghost" data-act="openalertinc" data-openid="'
-        + esc(a.incidentId) + '">打开事故单</button>'
+    const linked = !!a.incidentId;
+    const action = linked
+      ? '<span class="pill ok linked">已关联</span>'
       : '<button type="button" class="ghost" data-act="alertinc" data-tenant="' + esc(a.tenant)
         + '" data-alert="' + esc(a.alertId) + '">建事故单</button>';
     return '<tr><td class="num">' + esc(fmtDT(new Date(a.lastSeen).toISOString())) + '</td>'
       + '<td><code>' + esc(a.tenant) + '</code></td>'
-      + '<td class="sum">' + esc(title) + '<div class="sub"><code>' + esc(a.alertId) + '</code></div></td>'
-      + '<td class="num">' + (a.seenCount | 0) + '</td>'
+      + '<td><code>' + esc(a.alertId) + '</code></td>'
+      + '<td class="sum">' + esc(a.service || '—')
+        + (a.errorCode ? ' · <code>' + esc(a.errorCode) + '</code>' : '') + '</td>'
+      + '<td>' + (linked
+          ? '<button type="button" class="linkbtn" data-act="openalertinc" data-openid="'
+            + esc(a.incidentId) + '">' + esc(a.incidentId) + '</button>'
+          : '—') + '</td>'
       + '<td>' + action + '</td></tr>';
   };
-  box.innerHTML = '<table class="alerts-t"><thead><tr><th>最近时间</th><th>租户</th><th>告警</th>'
-    + '<th>次数</th><th>关联事故单</th></tr></thead><tbody>'
+  box.innerHTML = '<table class="alerts-t"><thead><tr><th>时间</th><th>租户</th><th>alertId</th>'
+    + '<th>服务 · 错误码</th><th>关联事故单</th><th>行尾动作</th></tr></thead><tbody>'
     + S.alerts.map(tr).join('') + '</tbody></table>' + alertMoreHtml();
 }
 
@@ -5124,19 +5541,37 @@ function renderState(s) {
   $('lastts').textContent = '更新时间 ' + new Date(s.ts).toLocaleTimeString();
 
   const h = s.health;
-  const dep = (k, st, v) =>
-    '<div class="dep"><span class="dot ' + st + '"></span><span class="k">' + k +
-    '</span><span class="v num">' + (v == null ? '—' : v.toLocaleString()) + '</span></div>';
+  const degNow = (s.runtime && s.runtime.degradation) ? s.runtime.degradation.level : null;
+  const stDot = st => st === 'UP' ? 'on' : st === 'DEGRADED' ? 'warn' : (st === 'DOWN' ? 'err' : '');
+  const stWord = st => st === 'UP' ? 'UP' : st === 'DEGRADED' ? '降级' : (st === 'DOWN' ? 'DOWN' : '—');
+  const dep = (k, st, v) => {
+    const val = (v && typeof v === 'object') ? null : v;
+    const txt = val == null || val === ''
+      ? stWord(st)
+      : (typeof val === 'number' ? val.toLocaleString() + ' 块' : String(val));
+    return '<div class="dep"><span class="dot ' + stDot(st) + '"></span><span class="k">' + k +
+      '</span><span class="v num">' + esc(txt) + '</span></div>';
+  };
+  const llmRaw = (h.backend && h.backend.llm) || null;
+  const llmBroken = degNow === 'L1' || degNow === 'L2';
+  const llmSt = llmBroken ? 'DEGRADED' : 'UP';
+  const llmV = llmBroken ? '熔断' : (llmRaw || (h.live_mode ? 'live' : 'mock'));
+  const overallSt = (h.status !== 'UP' || (degNow && degNow !== 'L0')) ? 'DEGRADED' : 'UP';
   $('lights').innerHTML =
-    dep('整体', h.status, null) + dep('Elasticsearch', h.es.status, h.es.value) +
+    dep('整体', overallSt, overallSt === 'UP' ? '正常' : '降级') + dep('Elasticsearch', h.es.status, h.es.value) +
     dep('Qdrant', h.qdrant.status, h.qdrant.value) + dep('Redis', h.redis.status, null) +
-    dep('后端', h.live_mode ? 'UP' : 'DEGRADED', h.live_mode ? 'live' : 'mock');
+    dep('后端 LLM', llmSt, llmV) + dep('聚合网关', h.status, null);
   const ri = s.runtime.reingest;
-  $('reingest').textContent = 'reingest ' + (ri.busy ? '执行中' : '空闲') + ' · last ' + fmtTs(ri.last);
+  const riTxt = fmtTs(ri.last);
+  const riShort = riTxt.replace(/^\D*(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}).*$/, '$2-$3 $4');
+  $('reingest').textContent = 'reingest ' + (ri.busy ? '执行中' : '空闲') + ' · last ' + riShort;
+  $('reingest').title = riTxt;
 
   const d = s.runtime.degradation;
   $('deg').innerHTML = ['L0', 'L1', 'L2'].map(l =>
-    '<div class="step' + (d.level === l ? ' on' : '') + '">' + l + '</div>').join('');
+    '<button type="button" class="step' + (d.level === l ? ' on' : '') + '"'
+      + ' aria-pressed="' + (d.level === l) + '"'
+      + ' title="' + DEG_STEP_LABEL[l] + '">' + DEG_STEP_LABEL[l] + '</button>').join('');
   $('degtag').innerHTML = d.manual ? '<span class="badge">MANUAL LOCK</span>' : '';
   $('degfacts').innerHTML =
     '<span>熔断 K/' + d.llm_failure_threshold + ' = <b>' + d.failures + '</b></span>' +
@@ -5161,6 +5596,7 @@ function renderState(s) {
     ? '在途合并组 ' + sfTop.map(k => '<span class="num">' + esc(maskKey(k)) + '</span>').join(' · ')
     : '无在途合并组';
   renderHeader();
+  renderStoreStat();
 }
 function maskKey(k) { const p = k.split(':'); return p.length > 2 ? p[0] + ':' + p[1].slice(0, 8) + ':' + p[2] : k; }
 
@@ -5178,20 +5614,27 @@ function renderKpis(m) {
   const st = panelStats();
   const total = m ? (m.total_requests | 0) : 0;
   const n = st.items.length;
-  const card = (label, value, foot, lead) =>
-    '<div class="kpi' + (lead ? ' lead' : '') + '"><div class="label">' + label +
+  const card = (label, value, foot, cls) =>
+    '<div class="kpi' + (cls ? ' ' + cls : '') + '"><div class="label">' + label +
     '</div><div class="value num">' + value +
     '</div><div class="foot">' + foot + '</div></div>';
+  // 结论耗时 P50：降级期间不统计（非 L0 时口径不可比），显示 — 并明示口径，避免误读。
+  const degNow = (drawerState && drawerState.runtime && drawerState.runtime.degradation)
+    ? drawerState.runtime.degradation.level : null;
+  const degraded = !!(degNow && degNow !== 'L0');
+  const p50 = (degraded && n) ? null : st.p50;
   $('kpis').innerHTML =
     card('完成排障', n ? st.done.toLocaleString() : '—',
          n ? '最近 <b>' + n + '</b> 次请求中完成 <b>' + st.done + '</b> 次'
-           : '进程内累计 <b>' + total.toLocaleString() + '</b> 次请求', true) +
+           : '进程内累计 <b>' + total.toLocaleString() + '</b> 次请求', 'good') +
     card('命中可核对依据', n ? st.refs.toLocaleString() : '—',
-         n ? '平均 <b>' + (st.refs / n).toFixed(1) + '</b> 条 / 次' : '等待首次请求') +
+         n ? '平均 <b>' + (st.refs / n).toFixed(1) + '</b> 条 / 次' : '等待首次请求', 'good') +
     card('可执行只读动作', n ? st.acts.toLocaleString() : '—',
-         '网关只读 · 不执行') +
-    card('结论耗时 P50', st.p50 != null ? st.p50 + 'ms' : '—',
-         st.p95 != null ? 'P95 <b>' + st.p95 + 'ms</b> · 最近 ' + n + ' 次' : '等待首次请求');
+         '网关只读 · 不执行', 'good') +
+    card('结论耗时 P50', p50 != null ? p50 + 'ms' : '—',
+         degraded ? '降级期间不统计，避免误读'
+           : (st.p95 != null ? 'P95 <b>' + st.p95 + 'ms</b> · 最近 ' + n + ' 次' : '等待首次请求'),
+         degraded ? 'amber' : '');
 }
 
 function renderResults() {
@@ -5206,16 +5649,22 @@ function renderResults() {
   }
   const status = t => t.mode === 'clarify' ? '<span class="pill warn">需澄清</span>'
     : t.refused ? '<span class="pill err">拒答</span>' : '<span class="pill ok">完成</span>';
+  const cache = t => {
+    const label = cacheHitLabel(t.cache_hit);
+    const cls = t.cache_hit === 'L1' ? 'ok' : (t.cache_hit === 'L2' ? 't2' : 'muted');
+    return '<span class="' + cls + '">' + esc(label) + '</span>';
+  };
   box.innerHTML = '<table class="res"><thead><tr><th>时间</th><th>提问</th><th>状态</th>'
-    + '<th class="num">依据</th><th class="num">动作</th><th class="num">耗时</th></tr></thead><tbody>'
+    + '<th class="num">依据</th><th class="num">动作</th><th class="num">缓存</th></tr></thead><tbody>'
     + st.items.map(t => '<tr>'
       + '<td class="rl">' + new Date(t.ts).toLocaleTimeString() + '</td>'
       + '<td class="q">' + esc(t.q || '(无查询文本)') + '</td>'
       + '<td>' + status(t) + '</td>'
       + '<td class="num">' + (t.refs | 0) + '</td>'
       + '<td class="num">' + (t.actions | 0) + '</td>'
-      + '<td class="num">' + (t.took_ms | 0) + 'ms</td></tr>').join('')
-    + '</tbody></table>';
+      + '<td class="num">' + cache(t) + '</td></tr>').join('')
+    + '</tbody></table>'
+    + '<div class="sub" style="margin-top:6px">请求处理轨迹：检索 hybrid → 缓存 → 降级 → 权限上限 → 逐字拦截检查（审计行，非推断）</div>';
 }
 
 function renderTiles(m) {
@@ -5379,6 +5828,7 @@ document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'incSearch') { S.search = e.target.value; renderIncidentList(); return; }
   if (id === 'quickq') { S.quick = e.target.value; return; }
+  if (id === 'askBox') { S.askDraft = e.target.value; return; }
   if (id === 'commentBox') {
     const inc = activeIncident();
     if (inc) S.commentDraft[inc.id] = e.target.value;
@@ -5494,9 +5944,50 @@ document.addEventListener('click', async e => {
     if (act === 'alertmore') { await loadAlertHistory(false); return; }
     if (act === 'editinc') { openIncidentDialog({ mode: 'edit', inc: activeIncident() }); return; }
     if (act === 'assign') { await openAssignPop(); return; }
+    if (act === 'assignfact') { await openAssignPop(); return; }
     if (act === 'transfer') { await openTransferPop(); return; }
+    if (act === 'l1request') {
+      const sec = $('l1sec');
+      if (sec) {
+        sec.hidden = false;
+        const det = sec.querySelector('details');
+        if (det) det.open = true;
+      }
+      toast('受控恢复申请：双人确认、一次性凭据、15 分钟窗口；命令逐字来自手册，网关不代执行。', 'warn');
+      return;
+    }
     if (act === 'dotransfer') { await submitTransfer(); return; }
     if (act === 'sendcomment') { await sendComment(); return; }
+    if (act === 'sendask') {
+      const inc = activeIncident();
+      if (!inc) return;
+      const q = String(S.askDraft || '').trim();
+      if (!q) { toast('先输入追问内容', 'warn'); const el = $('askBox'); if (el) el.focus(); return; }
+      if (await patchIncident(inc, { query: q }, 'updated', '追问', q.slice(0, 120))) {
+        S.askDraft = '';
+        renderAll();
+        await ask(inc);
+      }
+      return;
+    }
+    if (act === 'agentask') {
+      const inc = activeIncident();
+      if (!inc) return;
+      const q = String(S.askDraft || '').trim();
+      if (q && await patchIncident(inc, { query: q }, 'updated', '追问（启动有界排障）', q.slice(0, 120))) {
+        S.askDraft = '';
+        renderAll();
+      }
+      await startAgentRun(t);
+      return;
+    }
+    if (act === 'fb') {
+      const k = t.dataset.k || 'a';
+      const s = S[k];
+      if (!s.r || !s.r.meta || !s.r.meta.fingerprint) { toast('本轮没有可上报的去重键', 'warn'); return; }
+      await reportFeedback(t.dataset.fb === 'up' ? 'up' : 'down', '', t);
+      return;
+    }
     if (act === 'morecomments') {
       // 只扩大渲染窗口并重绘：不重拉评论、不调用 markCommentsSeen，未读水位保持不动（B10-C / AC3）。
       const inc = activeIncident();
@@ -5523,6 +6014,16 @@ document.addEventListener('click', async e => {
     }
     if (act === 'stop') { stopStream(t.dataset.k || 'a'); return; }
     if (act === 'reportgap') { await reportGap(t); return; }
+    if (act === 'reportup') {
+      const inc = activeIncident();
+      const ok = await reportFeedback('up', '人工判定结论有用：' + ((inc && inc.id) || ''), t);
+      if (ok && inc) {
+        inc.updatedAt = new Date().toISOString();
+        addTimeline(inc, 'feedback', '上报结论有用', 'feedback=up');
+        saveIncidents(); renderAll();
+      }
+      return;
+    }
     if (act === 'reportdown') {
       const inc = activeIncident();
       const ok = await reportFeedback('down', '人工判定结论不可用：' + ((inc && inc.id) || ''), t);
