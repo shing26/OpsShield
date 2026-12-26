@@ -36,10 +36,10 @@
 </div>
 
 <p align="center">
-  <img src="docs/assets/readme-workbench.gif" alt="OpsShield 值班排障工作台 18 秒动线：空态三步引导 → 新建事故单 → 诊断与结论 → 引用正文抽屉 → 结单并反馈 → 复盘报告归档 → 案例库 → 维护者面板" width="920">
+  <img src="docs/assets/readme-workbench.gif" alt="OpsShield 值班排障工作台约 28 秒动线：登录接入 → 空态三步引导 → 新建事故单并诊断 → 只读命令与引用 → 引用正文抽屉 → 案例库 → 维护者面板 → SLO 看板" width="920">
 </p>
 
-<p align="center"><sub>18 秒动线（memory + mock 零依赖试跑；画面上的数字用于说明视图结构，不用于复述 live 指标）：空态三步引导 → 新建事故单 → 诊断与结论 → 引用正文抽屉 → 结单并反馈 → 复盘报告归档 → 案例库 → 维护者面板（成果视图）｜静态图：<a href="docs/assets/panel-preview.png">panel-preview.png</a></sub></p>
+<p align="center"><sub>约 28 秒动线（2026-12-27 在 memory + mock 零依赖实例上重录；画面上的数字用于说明视图结构，不用于复述 live 指标；SLO 页读数来自仓内测试夹具 FakePrometheus，仅示意视图结构，页脚「演示数据」如实标注）：登录接入 → 空态三步引导（01 贴报错 → 02 看结论 → 03 拿走动作）→ 新建事故单并诊断 → 只读命令与引用 → 引用正文抽屉 → 案例库 → 维护者面板（成果视图）→ SLO 看板｜静态图：<a href="docs/assets/panel-preview.png">panel-preview.png</a></sub></p>
 
 > [!TIP]
 > **零依赖试跑**：只需 JDK 21 + Maven，三条命令起完整链路（memory + mock，不需要 Docker / Redis / Elasticsearch / Qdrant / API Key）。命令见 [快速开始](#-快速开始) 的「零依赖试跑」。
@@ -71,13 +71,13 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 
 ### 界面一览
 
-<p align="center"><sub>同一份页面、三个页签：<b>排障台</b>是事故单工作区——左栏本租户事故单列表，中栏诊断与证据，右栏本单事实与能力边界；<b>维护者面板</b>是只读审计视角——排障成果流、告警入口、运行状态与降级状态机、到达率、审计事件流；<b>SLO</b> 是部署级只读看板——可用性 / 首 token 延迟、错误预算、多窗口燃烧率、7d 抓取覆盖门禁与既有告警状态（仅平台身份）。页头常显运行态条（L0/L1/L2 与依据、最近变更、手动锁定、依赖），案例库以浮层打开。点击图片查看原图。</sub></p>
+<p align="center"><sub>同一份页面、三个页签：<b>排障台</b>是事故单工作区——左栏本租户事故单列表，中栏诊断与证据，右栏本单事实与能力边界；<b>维护者面板</b>是只读审计视角——排障成果流、告警入口、运行状态与降级状态机、到达率、审计事件流；<b>SLO</b> 是部署级只读看板——可用性 / 首 token 延迟、错误预算、多窗口燃烧率、7d 抓取覆盖门禁与既有告警状态（仅平台身份）。页头常显运行态条（L0/L1/L2 与依据、最近变更、手动锁定、依赖），有界排障入口位于事故单诊断区下方，案例库以浮层打开。下方 6 张静态图与顶部动线均于 2026-12-27 按当前界面重录（含三个页签与有界排障入口）。点击图片查看原图。</sub></p>
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <a href="docs/assets/console-empty-hero.png"><img src="docs/assets/console-empty-hero.png" alt="OpsShield 空态：事故单工作区空态与三步引导" width="100%"></a>
-      <br><sub><b>空态 · 三步引导</b>：事故单工作区空态；01 贴报错 → 02 看结论 → 03 拿动作。</sub>
+      <br><sub><b>空态 · 三步引导</b>：事故单工作区空态；01 贴报错 → 02 看结论 → 03 拿走动作。</sub>
     </td>
     <td width="50%" valign="top">
       <a href="docs/assets/console-verdict.png"><img src="docs/assets/console-verdict.png" alt="OpsShield 诊断结论卡：问题定位、引用与只读命令清单" width="100%"></a>
@@ -96,12 +96,12 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/assets/panel-preview.png"><img src="docs/assets/panel-preview.png" alt="OpsShield 维护者面板成果视图：排障成果流、告警入口、运行状态与降级状态机、到达率、审计事件流" width="100%"></a>
-      <br><sub><b>维护者面板 · 成果视图</b>：排障成果流、告警入口、运行状态 / 降级状态机、到达率；审计事件流位于同页下方。</sub>
+      <a href="docs/assets/panel-preview.png"><img src="docs/assets/panel-preview.png" alt="OpsShield 维护者面板成果视图：排障成果流、告警入口、审计事件流、请求处理轨迹、运行状态与降级状态机" width="100%"></a>
+      <br><sub><b>维护者面板 · 成果视图</b>：排障成果流、告警入口、审计事件流与运行状态 / 降级状态机同页呈现（截图为无告警记录的空态）；请求到达率与累计计数位于同页下方。</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="docs/assets/panel-outcome-mobile.png"><img src="docs/assets/panel-outcome-mobile.png" alt="OpsShield 移动端窄屏：事故单与成果卡片以单列卡片呈现" width="100%"></a>
-      <br><sub><b>移动端 · 窄屏</b>：事故单与成果卡片退化为单列卡片，状态、依据数与耗时仍可读。</sub>
+      <a href="docs/assets/panel-outcome-mobile.png"><img src="docs/assets/panel-outcome-mobile.png" alt="OpsShield 移动端窄屏：顶栏与三页签保留，事故单与详情以单列卡片呈现" width="100%"></a>
+      <br><sub><b>移动端 · 窄屏</b>：顶栏与三页签仍可达，事故单列表与详情退化为单列卡片。</sub>
     </td>
   </tr>
 </table>
