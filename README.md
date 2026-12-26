@@ -148,8 +148,10 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 `BGE_RERANK_ENABLED` 默认 `false`（关闭时与改造前逐位一致，仍走既有 DashScope/mock 精排）；
 开启后对 RRF 前 50 候选调本机 BGE sidecar，按 `alpha * minmax(BGE) + (1-alpha) * minmax(RRF)`
 融合（默认 `alpha=0.7`），精确错误码快路径保持在重排之前，sidecar 超时/不可用时回退既有精排
-并记 `aiops.rerank.fail`。权重不入库；一键复跑 `bash scripts/rerank_eval.sh` 与三档实测、
-负结果和延迟预算见 [docs/ops/rerank-fusion.md](docs/ops/rerank-fusion.md)。
+并记 `aiops.rerank.fail`。权重不入库；2026-12-22 本机 CPU 复跑**离线门禁 FAIL**
+（融合档 MRR 低于基线 `-0.0027`，单查询 P95 `25744.98ms` 超 800ms 预算），按契约默认保持关闭、
+不建议开启；一键复跑 `bash scripts/rerank_eval.sh`，三档实测、负结果与延迟预算见
+[docs/ops/rerank-fusion.md](docs/ops/rerank-fusion.md)。
 
 </details>
 
@@ -163,7 +165,7 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 >
 > **G0 收尾批次（2026-10-22）**已把其中一部分从「没有」推进到「有脚本与门禁、待部署接线/演练」：strict 启动校验、环回默认、占位凭据拒启、1MB 请求上限、面板转义、安全响应头、失败请求审计/堆栈/计数、备份校验与龄期指标、恢复演练脚本、告警人类出口、优雅停机配置、审计 2GB 上限/180 天/异步落盘。**这些仍不等于「可托付」**——下表只保留仍未闭环的部分，状态只认门禁文件的复核记录。
 >
-> **G1 门禁现状（2026-12-18）**：门禁 5 已在 Ubuntu VM 真实回滚、8 已 Trivy 实跑、10 已 A/B/C 实演，门禁 6 仍黄（已提交周报聚合 12/24 条对照记录，未达成）、门禁 7 仍黄（连续覆盖 19/30 天、缺月报；最近周报 TTFT P95 3.919s 越 3s 线，记边界项）；下表「首版」段为历史记录，不代表当前未做到。
+> **G1 门禁现状（2026-12-27）**：门禁 5 已在 Ubuntu VM 真实回滚、8 已 Trivy 实跑、10 已 A/B/C 实演；门禁 6 仍黄（`python scripts/check_observation.py` 聚合：对照记录 12/24、PASS 6/9 样本、UNPROVEN 3，未达成）；门禁 7 未达成（[12-21 周报](docs/ops/slo-weekly-2026-12-21.md)自报黄；聚合脚本判 RED：覆盖 20/30 天、12-16~12-19 断档 4 天、缺月报；最近有读数的周报（12-15）TTFT P95 3.919s 越 3s 线，记边界项）；下表「首版」段为历史记录，不代表当前未做到。
 
 > **G1 首版（2026-10-22）**继续补上了：全局+租户准入与 429/Retry-After、客户端断开取消与优雅排空、L2 TTL/有界 LRU/reingest 清空、SOP TTL 与启动补灌、Redis volatile-lru、H2/backend 健康指示器与 liveness/readiness 分组、TTFT/请求耗时 Timer 与 SLO burn-rate 规则、Flyway schema 版本化、运行时 smoke 与 release/rollback/SBOM 脚本、Spring Boot 3.5.14 升版、按症状拆的 5 分钟 runbook、审计 SHA-256 哈希链与校验器、人类告警多渠道路由（Slack/飞书自定义机器人/企微/Telegram）、**MCP Server**（`scripts/mcp_server.py`，stdio/stdlib，3 个只读工具，见 [docs/ops/mcp-server.md](docs/ops/mcp-server.md)）。门禁 5/6/8/10（发布回滚演练、单人并发压测、SCA 实跑、runbook 演练）仍只有 fast/单测/静态证据。2026-10-22 另跑过一次 **`--full` 运行时冒烟**（memory/mock 真进程 + 真实手动备份）：PASS=68 / WARN=0 / FAIL=0，覆盖 readiness、全部 aiops 指标、审计链、面板身份；`soak.sh` 8 并发 5s：185 请求 / 181 成功 / 4×429 / 0×5xx，审计链正常；`fault_drill.sh` 验证 strict 配置启动即拒（exit 1）与审计链改一行必红（exit 3）。它们证明的是「运行时面与准入背压接线通了」，**不等于十条门禁全绿**；剩余真实环境动作逐项列在 [docs/ops/g1-remaining.md](docs/ops/g1-remaining.md)。
 
@@ -191,8 +193,8 @@ Java 21 虚拟线程 · ES 倒排 + Qdrant 向量双路召回（RRF 融合）· 
 | 部署默认边界 | 已落地 strict 启动校验、环回默认、占位凭据拒启、1MB 请求上限、面板转义、安全响应头；容器加只读根/`cap_drop: ALL`/`no-new-privileges`；部署清单须显式 `OPSPILOT_STRICT=true` | 3 |
 | 失败请求的证据 | **已做真实失败对账**：request_id `a8cf4948` 的 `ev=chat_failed` 审计、`stream error` 日志、`aiops_requests_failed_total{reason="LlmHttpException"}` 三面对齐 | 4 |
 | 优雅停机与发布回滚 | **Ubuntu 24.04 VM systemd 真实停服/换 jar/回滚已通过**：current→v-prev→current，readiness UP，`/state.build.commit` 与 manifest 对齐（969e137/65cc9b3） | 5 |
-| 准入控制 | 全局+租户两级许可、429+Retry-After、admission_rejected 计数已落地（[ADR-0026](docs/adr/0026-admission-control-and-degradation-scope.md)）；**[12-15 周报](docs/ops/slo-weekly-2026-12-15.md)**：12-10 与 12-11 双轮 c4/c8/c20 样本中 c8、c20 PASS、c4 UNPROVEN（并发 4 未触发削峰），已提交周报聚合通过 12/24 条对照记录 → 门禁 6 黄（未达成）。**12-11 live 样本**：c8（[产物](docs/ops/live-concurrency-2026-12-11-c8.json)）加载租户 429 13 个全部带 Retry-After、5xx=0，对照租户 3×200/0×429，降级 L0；c20（[产物](docs/ops/live-concurrency-2026-12-11-c20.json)）加载租户 429 63 个全部带 Retry-After、5xx=0，对照租户 3×200/0×429，降级 L0；c4（[产物](docs/ops/live-concurrency-2026-12-11-c4.json)）未触发削峰（0 个 429），UNPROVEN。门禁 6 仍黄，样本不足 24 条对照记录、无长窗口（补证节奏见 [30 天观察清单](docs/ops/gate6-7-30day-observation.md)） | 6 |
-| 延迟分位与 SLO 测量 | TTFT/请求 Timer、SLO burn-rate 规则已落地；**已用 live 样本生成 [SLO 样本报告](docs/ops/slo-sample-2026-10-23.md)**（0×5xx、TTFT P95 18.1s）；已提交周报累计覆盖 19/30 天、缺月报；最近周报（[slo-weekly-2026-12-15](docs/ops/slo-weekly-2026-12-15.md)）TTFT P95 3.919s 越 3s 线，记边界项（不改 SLO 判据）；补证节奏见 [30 天观察清单](docs/ops/gate6-7-30day-observation.md) | 7 |
+| 准入控制 | 全局+租户两级许可、429+Retry-After、admission_rejected 计数已落地（[ADR-0026](docs/adr/0026-admission-control-and-degradation-scope.md)）；**[12-15 周报](docs/ops/slo-weekly-2026-12-15.md)**：12-10 与 12-11 双轮 c4/c8/c20 样本中 c8、c20 PASS、c4 UNPROVEN（并发 4 未触发削峰），已提交周报聚合通过 12/24 条对照记录 → 门禁 6 黄（未达成）。**12-11 live 样本**：c8（[产物](docs/ops/live-concurrency-2026-12-11-c8.json)）加载租户 429 13 个全部带 Retry-After、5xx=0，对照租户 3×200/0×429，降级 L0；c20（[产物](docs/ops/live-concurrency-2026-12-11-c20.json)）加载租户 429 63 个全部带 Retry-After、5xx=0，对照租户 3×200/0×429，降级 L0；c4（[产物](docs/ops/live-concurrency-2026-12-11-c4.json)）未触发削峰（0 个 429），UNPROVEN。门禁 6 仍黄：聚合后 PASS 6/9 样本、对照记录 12/24 条（[12-21 周报](docs/ops/slo-weekly-2026-12-21.md)窗口 0 新增）、无长窗口（补证节奏见 [30 天观察清单](docs/ops/gate6-7-30day-observation.md)） | 6 |
+| 延迟分位与 SLO 测量 | TTFT/请求 Timer、SLO burn-rate 规则已落地；**已用 live 样本生成 [SLO 样本报告](docs/ops/slo-sample-2026-10-23.md)**（0×5xx、TTFT P95 18.1s）；已提交周报聚合覆盖 20/30 天、12-16~12-19 断档 4 天（`python scripts/check_observation.py` 判 RED）、缺月报；最近有读数的周报（[slo-weekly-2026-12-15](docs/ops/slo-weekly-2026-12-15.md)）TTFT P95 3.919s 越 3s 线，记边界项（不改 SLO 判据）；[12-21 周报](docs/ops/slo-weekly-2026-12-21.md)窗口内无样本/无 SLI 读数；补证节奏见 [30 天观察清单](docs/ops/gate6-7-30day-observation.md) | 7 |
 | 依赖支持窗口 | Spring Boot 4.2.0、Flyway、CycloneDX SBOM 已落地；Trivy：Boot 4 重基线 13→0（Tomcat/Jackson 同主版本补丁）；2026-10-28 新增 1 条 guava 临时豁免（修复版 33.7.2 未发布，补偿：无 Java 反序列化入口），矩阵见 [sca-findings.md](docs/ops/sca-findings.md) | 8 |
 | 审计留存与防篡改 | 2GB 上限/180 天/异步落盘 + SHA-256 链 + `verify_audit_chain.py` 已落地；**本地 MinIO Object Lock 已验**（COMPLIANCE 180d、版本删除被拒、副本验链 PASS）；**用户已确认接受“本地对象锁，非异地”口径** | 9 |
 | 值班 5 分钟动作 | [docs/ops/runbook.md](docs/ops/runbook.md) 已拆三症状；**A/B/C 均已本地实演**：登录 500→恢复、网关停→重启、L2→L0；生产 systemd 形态仍需目标机复跑 | 10 |
@@ -450,6 +452,7 @@ $PY load/l1_latency.py       # L1 回放延迟（热点命中口径）→ load/r
 * **红队与缺陷台账**：五轮黑盒测评的完整缺陷-修复-回归锁记录在 [docs/qa/](docs/qa/)——两处 P0（组键缺租户的跨租户回放、admin 门禁把密级当信任域）都是红队真实触发后修复的，非纸面推演。另有一份 2026-10-27 的控制台功能与展示缺陷审查（[台账](docs/qa/2026-10-27-console-defect-review.md)）：24 条缺陷、9 个修复 PR、判据与残余风险逐条可查。Boot 4 迁移后的 live 中间件 + benchmark 对照验证见 [台账](docs/qa/2026-10-27-boot4-live-verification.md)；四条残余风险的收口（故障切换演练 / 真实 DashScope 复测 / Redisson 弃用清理 / live 阈值）见 [收口记录](docs/qa/2026-10-27-residual-risk-closure.md)。
 * **告警源自举（dogfooding）**：把项目自己的运行史当告警源——容器状态翻转 → 告警走完整编排链 → 检索命中自己写的复盘（[ADR-0011](docs/adr/0011-self-bootstrapped-alert-source.md)），实测"造容器 → SIGKILL → 告警 → 命中 rb-102 止损段"闭环。
 * **证据一键打包**：`python scripts/pack_evidence.py` 产出逐项注明出处的快照（每个数字来自哪个文件、什么命令、当前模式能否复核）。
+* **证据回放演示页（B32-P2 / PR #173，merge `17a408d`）**：`python scripts/evidence_replay_demo.py` 起本地只读页（仅 `127.0.0.1` + 随机路径 token，零外部资源）回放已提交的门禁 6/7 周报与并发样本，判定直接复用 `scripts/check_observation.py`；`--snapshot` 导出自包含 HTML，`--selfcheck` 与 `python scripts/verify_evidence_replay_demo.py` 自检；页面显著标注「已提交证据回放 / 本地复算，非实时抓取」。
 
 ---
 
