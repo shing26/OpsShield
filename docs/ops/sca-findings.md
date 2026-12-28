@@ -107,3 +107,12 @@ CI java/smoke/sbom/static/python    success
 | CVE | 严重度 | 组件 | 当前 | 修复版本 | 处置 | 说明 |
 |---|---|---|---|---|---|---|
 | CVE-2026-102554 | HIGH | `com.google.guava:guava` | 32.1.3-android | 33.7.2 | **豁免（临时）** | guava DoS via Java 原生反序列化（CompactHashMap/Set、MapMakerInternalMap）。**修复版 33.7.2 未发布**（Maven Central/aliyun 均 404，2026-10-28 实测），无可升级目标。补偿控制：本服务无 Java 原生反序列化入口（`ObjectInputStream`/`readObject` 全仓 0 处），外部输入只走 JSON（Jackson 3）；guava 仅由 Qdrant gRPC 客户端内部使用。复核触发：33.7.2 发布后 7 天内升级，或引入反序列化/序列化流输入。到期 **2027-10-28**。 |
+
+## 2026-12-28 Tomcat 补丁（CVE-2026-118028）
+
+> 数据源：`main` CI run `52168629851`（2026-12-27，HEAD `cc007546`）的 `trivy-sbom` artifact，
+> 唯一 HIGH/CRITICAL 为 `CVE-2026-118028`（CRITICAL）。
+
+| CVE | 严重度 | 组件 | 修复前 | 修复版本 | 处置 | 说明 |
+|---|---|---|---|---|---|---|
+| CVE-2026-118028 | CRITICAL | `org.apache.tomcat.embed:tomcat-embed-core` | 11.0.25 | **11.0.29** | 已修复 | pom: `tomcat.version`（11.0.25→11.0.29，同主版本补丁）；数据源 main run `52168629851` 的 `trivy-sbom` artifact（2026-12-27） |
