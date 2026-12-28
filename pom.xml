@@ -25,8 +25,10 @@
     <jjwt.version>0.13.0</jjwt.version>
     <!-- SCA 覆盖（Boot 4 基线，2026-10-27）：Trivy 对 Boot 4.1.1 默认版本报 3 CRITICAL + 10 HIGH；
          按同一主版本补丁升级（不改大版本）：Tomcat 11.0.24→11.0.25、Jackson2 2.21.5→2.22.3、
-         Jackson3 3.1.5→3.2.3。属性名沿用 Boot 4 BOM 的 ${tomcat.version}/${jackson-2-bom.version}/${jackson-bom.version}。 -->
-    <tomcat.version>11.0.25</tomcat.version>
+         Jackson3 3.1.5→3.2.3。属性名沿用 Boot 4 BOM 的 ${tomcat.version}/${jackson-2-bom.version}/${jackson-bom.version}。
+         SCA 覆盖（2026-12-28）：CVE-2026-118028（CRITICAL，main run 52168629851）→
+         Tomcat 11.0.25→11.0.29（同主版本补丁）。 -->
+    <tomcat.version>11.0.29</tomcat.version>
     <jackson-2-bom.version>2.22.3</jackson-2-bom.version>
     <jackson-bom.version>3.2.3</jackson-bom.version>
     <!-- OS-B（2026-12-03）：真栈契约测试默认不跑。默认构建必须零 Docker 依赖（AC1），
