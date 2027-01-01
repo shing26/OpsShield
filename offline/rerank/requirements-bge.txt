@@ -3,4 +3,4 @@
 torch>=2.2,<3
 transformers>=4.40,<6
 sentencepiece>=0.2
-safetensors>=0.4
+safetensors>=0.8.0
