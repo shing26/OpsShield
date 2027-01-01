@@ -376,9 +376,11 @@ TTFT 性能专项票由协调方另开，不在此闭环里开 GitHub issue 或�
 
 ### 10.2 新观察期规则（owner 决定，2026-12-31）
 
-- **新 Day 0**：2027-01-01（UTC），观察窗口 2027-01-01~2027-01-30。
-  前置条件：WSL2/Docker/Prometheus 需在 2027-01-01 00:00 UTC 前恢复并验证
-  `up{job="opspilot"}=1` 与保留期 `30d`；若届时未恢复，停下报告 owner，不自动顺延 Day 0。
+- **暂停**：2026-12-31 曾确定新 Day 0=2027-01-01（UTC），但 2027-01-01 07:30 HKT 前置检查仍失败
+  （Prometheus/gateway 不可达、wslflt.sys 缺失、com.docker.service Stopped、Docker Desktop 进程 0）。
+  owner 决定**暂停观察期**，等待 WSL2/Docker/Prometheus 基础设施稳定。
+- **新 Day 0**：TBD。待基础设施稳定、验证 `up{job="opspilot"}=1` 与保留期 `30d` 后，由 owner 确认；
+  **不自动起算、不自动顺延到固定日期**。
 - **基线清零**：门禁 6 的旧 12 条对照记录**不沿用**，新窗口重新累计（每周 3 组 × 4 周 ≥ 24 条）；
   门禁 7 覆盖天数从新 Day 0 起重新累计。`check_observation.py` 只聚合 `docs/ops` 下非递归
   `slo-*.json`，2026-12 周报归档移出后聚合基线已清零（空聚合退出码 2=证据不足）。
