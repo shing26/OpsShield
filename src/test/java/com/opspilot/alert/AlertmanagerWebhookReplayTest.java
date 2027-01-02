@@ -19,6 +19,9 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -112,6 +115,7 @@ class AlertmanagerWebhookReplayTest {
         assertEquals(1, first.getBody().get("firing"));
         assertEquals(1, first.getBody().get("diagnosisSubmitted"));
         assertEquals(0, first.getBody().get("derivedFingerprint"));
+        assertEquals(false, first.getBody().get("degraded"), "完整正常 payload 不得误标降级");
 
         AlertIntake row1 = store.find(TENANT, ALERT_ID).orElseThrow();
         assertEquals(1, row1.seenCount());
@@ -380,6 +384,168 @@ class AlertmanagerWebhookReplayTest {
             assertEquals("undiagnosed", row.diagnosisStatus(), "L2 SOP 兜底不是诊断结论");
         } finally {
             degrade.manualClear();
+        }
+    }
+
+    // ---------- AC-5 缺失 labels/annotations 的可辨识降级（P1-2） ----------
+
+    @Test
+    void explicitFingerprintWithMissingLabelsOrAnnotationsDegradesWithout500() throws Exception {
+        String missingLabels = """
+                {"version":"4","groupKey":"g-missing-labels","status":"firing","alerts":[
+                  {"status":"firing","annotations":{"summary":"缺 labels"},
+                   "startsAt":"2026-12-30T07:00:00.000Z","fingerprint":"abababababababab"}]}
+                """;
+        String missingAnnotations = """
+                {"version":"4","groupKey":"g-missing-annotations","status":"firing","alerts":[
+                  {"status":"firing","labels":{"alertname":"NoAnn","job":"job-noann"},
+                   "startsAt":"2026-12-30T07:01:00.000Z","fingerprint":"cdcdcdcdcdcdcdcd"}]}
+                """;
+
+        var a = postRaw(missingLabels);
+        assertEquals(HttpStatus.OK, a.getStatusCode(), "显式 fingerprint 缺 labels 不得 500");
+        assertEquals(true, a.getBody().get("degraded"), "缺 labels 必须可辨识降级");
+        assertEquals(0, a.getBody().get("derivedFingerprint"));
+        AlertIntake rowA = store.find(TENANT, "am-abababababababab").orElseThrow();
+        assertEquals("", rowA.service(), "缺 labels 不得写脏值，落空串");
+        assertEquals("缺 labels", rowA.summary());
+        assertEquals("firing", rowA.alertStatus());
+
+        var b = postRaw(missingAnnotations);
+        assertEquals(HttpStatus.OK, b.getStatusCode(), "显式 fingerprint 缺 annotations 不得 500");
+        assertEquals(true, b.getBody().get("degraded"), "缺 annotations 必须可辨识降级");
+        assertEquals(0, b.getBody().get("derivedFingerprint"));
+        AlertIntake rowB = store.find(TENANT, "am-cdcdcdcdcdcdcdcd").orElseThrow();
+        assertEquals("NoAnn", rowB.summary(), "缺 annotations 时 query 回退到 alertname，不落脏值");
+        assertEquals("job-noann", rowB.service());
+        assertEquals("firing", rowB.alertStatus());
+
+        awaitDiagnosis(TENANT, "am-abababababababab", "diagnosed");
+        awaitDiagnosis(TENANT, "am-cdcdcdcdcdcdcdcd", "diagnosed");
+    }
+
+    // ---------- AC-4/AC-6 resolved→refire 独立新世代诊断（P1-3） ----------
+
+    @Test
+    void refireAfterResolvedStartsNewGenerationAndIgnoresStaleSuccess() throws Exception {
+        CountDownLatch oldEntered = new CountDownLatch(1);
+        CountDownLatch releaseOld = new CountDownLatch(1);
+        CountDownLatch newEntered = new CountDownLatch(1);
+        CountDownLatch releaseNew = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        doAnswer(inv -> {
+            int call = calls.incrementAndGet();
+            @SuppressWarnings("unchecked")
+            Consumer<String> onToken = inv.getArgument(1);
+            if (call == 1) {
+                oldEntered.countDown();
+                if (!releaseOld.await(15, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("old generation gate timeout");
+                }
+                onToken.accept("旧世代答案");
+                return "旧世代答案";
+            }
+            newEntered.countDown();
+            if (!releaseNew.await(15, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("new generation gate timeout");
+            }
+            onToken.accept("新世代答案");
+            return "新世代答案";
+        }).when(llm).streamChat(any(), any());
+
+        try {
+            var first = post("duplicate-firing-01.json");
+            assertEquals(HttpStatus.OK, first.getStatusCode());
+            assertTrue(oldEntered.await(10, TimeUnit.SECONDS), "旧 firing 必须进入在途诊断 LLM");
+            assertEquals("undiagnosed", store.find(TENANT, ALERT_ID).orElseThrow().diagnosisStatus());
+
+            var resolved = post("resolved.json");
+            assertEquals("resolved", firstResult(resolved).get("outcome"));
+
+            var refire = post("duplicate-firing-01.json");
+            assertEquals(HttpStatus.OK, refire.getStatusCode());
+            assertEquals(1, refire.getBody().get("diagnosisSubmitted"));
+            assertTrue(newEntered.await(10, TimeUnit.SECONDS),
+                    "refire 必须独立发起新一轮诊断，不能复用旧世代 SingleFlight future");
+            assertEquals(2, calls.get(), "旧世代与 refire 新世代各有一次真实 LLM 调用");
+            AlertIntake reopened = store.find(TENANT, ALERT_ID).orElseThrow();
+            assertEquals("firing", reopened.alertStatus());
+            assertEquals(2, reopened.seenCount());
+            assertEquals("undiagnosed", reopened.diagnosisStatus(), "新世代尚未完成时仍为未诊断");
+
+            // 旧世代先成功：不得把 refire 的新世代行回填成 diagnosed
+            releaseOld.countDown();
+            verify(audit, timeout(5_000).times(1)).log(any(), eq("chat"),
+                    eq("alertmanager-webhook"), eq("alert"), anyString(), anyString(), anyString(),
+                    anyString(), eq(false), anyInt(), anyLong(), any(), any(), any(), any(), any(),
+                    any());
+            assertEquals("undiagnosed", store.find(TENANT, ALERT_ID).orElseThrow().diagnosisStatus(),
+                    "旧世代成功答案不得回填到新世代");
+
+            releaseNew.countDown();
+            AlertIntake diagnosed = awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+            assertEquals("firing", diagnosed.alertStatus());
+            assertEquals(2, diagnosed.seenCount());
+            assertEquals(2, calls.get());
+        } finally {
+            releaseOld.countDown();
+            releaseNew.countDown();
+        }
+    }
+
+    @Test
+    void refireAfterResolvedStartsNewGenerationWhenOldGenerationFails() throws Exception {
+        CountDownLatch oldEntered = new CountDownLatch(1);
+        CountDownLatch releaseOld = new CountDownLatch(1);
+        CountDownLatch newEntered = new CountDownLatch(1);
+        CountDownLatch releaseNew = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        doAnswer(inv -> {
+            int call = calls.incrementAndGet();
+            @SuppressWarnings("unchecked")
+            Consumer<String> onToken = inv.getArgument(1);
+            if (call == 1) {
+                oldEntered.countDown();
+                if (!releaseOld.await(15, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("old generation gate timeout");
+                }
+                throw new LlmClient.LlmHttpException(503);
+            }
+            newEntered.countDown();
+            if (!releaseNew.await(15, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("new generation gate timeout");
+            }
+            onToken.accept("新世代答案");
+            return "新世代答案";
+        }).when(llm).streamChat(any(), any());
+
+        try {
+            post("duplicate-firing-01.json");
+            assertTrue(oldEntered.await(10, TimeUnit.SECONDS), "旧 firing 必须进入在途诊断 LLM");
+            assertEquals("resolved", firstResult(post("resolved.json")).get("outcome"));
+
+            var refire = post("duplicate-firing-01.json");
+            assertEquals(HttpStatus.OK, refire.getStatusCode());
+            assertEquals(1, refire.getBody().get("diagnosisSubmitted"));
+            assertTrue(newEntered.await(10, TimeUnit.SECONDS),
+                    "旧世代在途失败也不得阻断新世代独立诊断");
+            assertEquals(2, calls.get(), "新世代必须真实发起自己的 LLM 调用");
+
+            releaseOld.countDown();
+            verify(audit, timeout(5_000)).logChatFailed(any(), eq("alertmanager-webhook"),
+                    eq("alert"), anyString(), isNull(), any(), anyString());
+            AlertIntake stillPending = store.find(TENANT, ALERT_ID).orElseThrow();
+            assertEquals("firing", stillPending.alertStatus(), "旧世代失败不得丢新世代告警行");
+            assertEquals("undiagnosed", stillPending.diagnosisStatus(),
+                    "新世代尚未完成时，旧世代失败不得冒充本轮结论");
+
+            releaseNew.countDown();
+            AlertIntake diagnosed = awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+            assertEquals("firing", diagnosed.alertStatus());
+            assertEquals(2, diagnosed.seenCount());
+        } finally {
+            releaseOld.countDown();
+            releaseNew.countDown();
         }
     }
 

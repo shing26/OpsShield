@@ -18,7 +18,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p><b>为什么不解析成内部 DTO 后直接信任</b>：这是外部协议面，payload 是不可信输入。
  * 根/数组形状错误是客户端错误（400）；单条 alert 的 labels/annotations/fingerprint 缺失、
  * 类型异常、超长或未知字段必须降级处理而不是 500。文本清洗沿用既有桥的「去控制字符/
- * 折叠空白/截断」口径（分别为 summary 200、error_code 64、service 64、env 32）。
+ * 折叠空白/截断」口径（分别为 summary 200、error_code 64、service 128、env 32）。
  *
  * <p><b>身份映射</b>：firing 与 resolved 必须落在同一个 alertId（否则 resolved 无法关闭
  * firing 行）。因此 status 不参与身份：优先用 Alertmanager 权威 fingerprint → {@code am-<fp>}；
@@ -116,7 +116,7 @@ public class AlertmanagerPayloadParser {
 
             String fingerprint = cleanFingerprint(text(a, "fingerprint"));
             String alertname = label(labels, "alertname", 64);
-            String job = label(labels, "job", 64);
+            String job = label(labels, "job", 128);
             String errorCode = label(labels, "error_code", 64);
             Identity identity = identity(fingerprint, labels, alertname, job, errorCode);
 
@@ -124,12 +124,15 @@ public class AlertmanagerPayloadParser {
             if (summaryRaw == null) summaryRaw = annotation(annotations, "description");
             String summary = cleanText(summaryRaw, 200);
             String query = composeQuery(summary, errorCode, alertname);
-            String service = cleanText(job, 64);
+            String service = job;
             String env = cleanText(label(labels, "env", 32), 32);
 
             out.add(new ParsedAlert(identity.alertId(), status, identity.derivedFingerprint(),
                     traceId, alertname, job, errorCode, query, service, env));
-            degraded |= dirtyTypes || identity.degraded();
+            boolean missingLabels = labels == null || labels.size() == 0;
+            boolean missingAnnotations = summaryRaw == null;
+            degraded |= dirtyTypes || missingLabels || missingAnnotations
+                    || identity.derivedFingerprint() || identity.degraded();
         }
         return new ParsedPayload(List.copyOf(out), skipped, degraded || skipped > 0);
     }

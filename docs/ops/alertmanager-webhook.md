@@ -57,7 +57,9 @@ receivers:
 - **身份**：合法 `fingerprint`（≤64 且 `[A-Za-z0-9]`）→ `alertId = am-<fingerprint>`；
   缺失/非法时按清洗后的 `labels` 字典序派生 SHA-256 前 32 位 → `am-<32hex>`（响应
   `degraded=true`、`derivedFingerprint` 计数）；labels 也为空则退到
-  `alertname/job/error_code`，仍空落 `am-unlabeled` 桶。`status` 不参与身份，
+  `alertname/job/error_code`，仍空落 `am-unlabeled` 桶。显式 `fingerprint` 但
+  `labels` 缺失/为空、`annotations` 缺失摘要（`summary`/`description` 均空）或字段
+  类型异常同样在响应置 `degraded=true`（不 500、不写脏值）。`status` 不参与身份，
   所以 firing/resolved 命中同一 `(tenant, alert_id)` 行。
 - **收敛键**：复用 `FingerprintService.identity(alertId)` 进入既有 L1 / SingleFlight /
   滑窗 / 审计，不新造哈希。
@@ -65,7 +67,9 @@ receivers:
   同组告警共用；不同 groupKey 不共用。
 - **状态**：逐条 `status` 优先，缺失/非法回退组级 `status`；都无法识别则跳过并计入
   `skipped`。`resolved` 只关闭既有行、不新建；重复 resolved 幂等返回
-  `already_resolved`；未知 alertId 返回 `unknown` 零插入；resolved 后再 firing 重开同一行。
+  `already_resolved`；未知 alertId 返回 `unknown` 零插入；resolved 后再 firing 重开同一行，
+  并分配新的诊断世代：世代号进入 SingleFlight 组键，旧世代在途结果（成功或失败）
+  不会回填或阻断新世代，同世代并发重复 firing 仍合流。
 - **文本清洗**：摘要取 `annotations.summary`（缺失取 `description`），去控制字符/折叠空白，
   按既有台账列宽截断（summary 200 / service 128 / env 32 / error_code 64 /
   trace_id 64）；永不因脏字段 500。

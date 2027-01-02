@@ -128,7 +128,7 @@ public class ChatOrchestrator {
 
     /** 兼容旧调用（单测/内部工具）：不占准入许可。 */
     public void submit(ChatRequest req, UserContext user, ChatSink sink, String via) {
-        submit(req, user, sink, via, null, false);
+        submit(req, user, sink, via, null, false, 0L);
     }
 
     /** 异步编排：错误经 Failed 终态收尾（协议各自决定呈现），degrade.enter/exit 维护在飞计数。
@@ -141,7 +141,7 @@ public class ChatOrchestrator {
      */
     public void submit(ChatRequest req, UserContext user, ChatSink sink, String via,
                        AdmissionGate.Permit permit) {
-        submit(req, user, sink, via, permit, false);
+        submit(req, user, sink, via, permit, false, 0L);
     }
 
     /**
@@ -151,7 +151,18 @@ public class ChatOrchestrator {
      */
     public void submit(ChatRequest req, UserContext user, ChatSink sink, String via,
                        AdmissionGate.Permit permit, boolean skipIntakeRecord) {
-        ChatSink effective = diagnosisTrackingSink(req, user, sink);
+        submit(req, user, sink, via, permit, skipIntakeRecord, 0L);
+    }
+
+    /**
+     * OS-ALERT-1 P1-3：webhook 每轮 firing 携带一个世代号（resolved 关闭后作废，refire 重新分配）。
+     * 世代进入 SingleFlight 组键，保证旧世代在途诊断不能被 refire 的新世代复用；诊断终态回填也
+     * 只在世代仍有效时生效。{@code alertGeneration<=0} 时行为与既有路径逐字一致。
+     */
+    public void submit(ChatRequest req, UserContext user, ChatSink sink, String via,
+                       AdmissionGate.Permit permit, boolean skipIntakeRecord,
+                       long alertGeneration) {
+        ChatSink effective = diagnosisTrackingSink(req, user, sink, alertGeneration);
         if (shuttingDown) {
             if (permit != null) permit.release();
             effective.deliver(new DeliveryOutcome.Failed(
@@ -172,7 +183,7 @@ public class ChatOrchestrator {
                 degrade.enter();
                 long startedNano = System.nanoTime();
                 try {
-                    handle(req, user, effective, via, skipIntakeRecord);
+                    handle(req, user, effective, via, skipIntakeRecord, alertGeneration);
                     metrics.requestDuration((System.nanoTime() - startedNano) / 1_000_000, true);
                 } catch (ClientAbortedException aborted) {
                     // 客户端已断：不计 LLM 失败（不是上游的错），不写缓存；审计由 chat_failed 的
@@ -238,7 +249,8 @@ public class ChatOrchestrator {
      * diagnosed；拒答、澄清、L2 SOP 与失败一律不冒充已诊断。只对 source=alert ∧ alertId
      * 生效，人工提问不受影响。台账写失败只 warn，不改变原交付。
      */
-    private ChatSink diagnosisTrackingSink(ChatRequest req, UserContext user, ChatSink sink) {
+    private ChatSink diagnosisTrackingSink(ChatRequest req, UserContext user, ChatSink sink,
+                                           long alertGeneration) {
         String alertId = req.alertIdOrNull();
         if (alertIntake == null || alertId == null || !"alert".equals(req.sourceOrDefault())) {
             return sink;
@@ -270,7 +282,12 @@ public class ChatOrchestrator {
                             && !"clarify".equals(p.mode());
                 }
                 try {
-                    alertIntake.markDiagnosis(user.tenantId(), alertId, diagnosed);
+                    if (alertGeneration > 0) {
+                        alertIntake.markDiagnosisForGeneration(user.tenantId(), alertId,
+                                alertGeneration, diagnosed);
+                    } else {
+                        alertIntake.markDiagnosis(user.tenantId(), alertId, diagnosed);
+                    }
                 } catch (Exception e) {
                     log.warn("alert diagnosis status update failed (best-effort): {}", e.toString());
                 }
@@ -280,7 +297,7 @@ public class ChatOrchestrator {
     }
 
     private void handle(ChatRequest req, UserContext user, ChatSink sink, String via,
-                        boolean skipIntakeRecord) throws Exception {
+                        boolean skipIntakeRecord, long alertGeneration) throws Exception {
         // G1：SSE 客户端可能在首字节前就断开（等待检索/上游时最常见）。入口先判一次，
         // 避免为一个已死的连接跑完检索、精排、LLM 与缓存写。
         if (sink.aborted()) {
@@ -316,7 +333,7 @@ public class ChatOrchestrator {
         // 2026-09-11 QA P0-1：key 曾缺 tenant——跨租户同密级并发风暴下 follower 回放 leader
         // 全文+引用（引擎层过滤管不到"共享在途结果"这条旁路）。权限维度必须完备：
         // 租户×密级（ADR-0008），与 L1 key 的 cache:l1:<tenant>:<level>: 同构。
-        String sfKey = singleFlightKey(user, fp);
+        String sfKey = singleFlightKey(user, fp, alertGeneration);
         SingleFlight.Registration reg = singleFlight.getOrCreate(sfKey);
         if (!reg.leader()) {
             String shared = reg.future().get(90, TimeUnit.SECONDS);
@@ -630,6 +647,15 @@ public class ChatOrchestrator {
     /** Single-Flight 组键 = 租户+指纹+密级（P0-1 修复：租户是第一字段，跨租户永不共组）。 */
     static String singleFlightKey(UserContext user, String fp) {
         return user.tenantId() + ":" + fp + ":" + user.authLevel();
+    }
+
+    /**
+     * 告警诊断世代键：同世代并发重复 firing 仍合流（同 key）；resolved 后 refire 的新世代
+     * 使用不同 key，避免复用旧在途 future。{@code alertGeneration<=0} 不加后缀，既有键不变。
+     */
+    static String singleFlightKey(UserContext user, String fp, long alertGeneration) {
+        String base = singleFlightKey(user, fp);
+        return alertGeneration > 0 ? base + ":gen=" + alertGeneration : base;
     }
 
     /**

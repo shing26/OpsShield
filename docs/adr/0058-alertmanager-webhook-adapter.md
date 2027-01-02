@@ -31,6 +31,9 @@ LLM/RAG 不可用时请求失败，台账无法表达「已落库但未诊断」
      取 SHA-256 前 32 位十六进制 → `alertId = "am-" + 32hex`，响应标记
      `derivedFingerprint` / `degraded`；labels 也为空时退化到
      `alertname/job/error_code`，仍为空则落确定性 `am-unlabeled` 桶；
+     显式 `fingerprint` 但 `labels` 缺失/为空、`annotations` 缺失摘要
+     （`summary` 与 `description` 均空）或字段类型异常时同样置 `degraded=true`，
+     按既有清洗/截断口径落库且不 500；`service` 沿用列宽 128 截断，不提前截成 64；
    - `status` 不参与身份，使 firing 与 resolved 落在同一 `(tenant, alert_id)` 行；
      收敛键继续是既有 `FingerprintService.identity(alertId)`（L1/SingleFlight/滑窗/审计），
      不新造哈希口径。组级关联键沿用 `groupKey + 组内最早 startsAt → am-<32hex>`
@@ -40,6 +43,9 @@ LLM/RAG 不可用时请求失败，台账无法表达「已落库但未诊断」
    `alert_status=resolved`，重复 resolved 幂等返回 `already_resolved` 且不改
    `seen_count/last_seen`；未知 alertId 返回 `unknown` 零插入。已 resolved 后再 firing
    重新置 firing、`seen_count+1` 并重置为未诊断重新走诊断，不自动关闭/改写人工事故单。
+   每轮 firing 分配独立诊断世代并进入 SingleFlight 组键：resolved 清掉旧世代，
+   旧世代在途答案（成功或失败）不得回填或阻断 refire 的新世代，同世代并发重复
+   firing 仍正常合流。
 5. **先落库再诊断，失败保持未诊断**：V17 给 `alert_intake` 增加
    `diagnosis_status VARCHAR(16) NOT NULL DEFAULT 'undiagnosed'`（取值闭集
    `undiagnosed | diagnosed`）。每条 firing 先写入台账（firing + undiagnosed），

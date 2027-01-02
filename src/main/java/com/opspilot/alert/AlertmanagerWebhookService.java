@@ -129,9 +129,9 @@ public class AlertmanagerWebhookService {
                 continue;
             }
             firing++;
-            intake.recordFiring(tenant, a.alertId(), a.traceId(), a.query(), a.service(), a.env(),
-                    a.errorCode());
-            boolean accepted = submitDiagnosis(a, principal);
+            long generation = intake.recordFiring(tenant, a.alertId(), a.traceId(), a.query(),
+                    a.service(), a.env(), a.errorCode());
+            boolean accepted = submitDiagnosis(a, principal, generation);
             if (accepted) submitted++;
             results.add(new Result(a.alertId(), "firing",
                     accepted ? "accepted" : "accepted_undiagnosed"));
@@ -145,7 +145,8 @@ public class AlertmanagerWebhookService {
      * 复用既有准入 + 配额 + 异步编排；任何提前拒绝/提交失败都只返回 false，告警已在台账里
      * 以 undiagnosed 保留，绝不向 Alertmanager 返回 5xx 触发整组重发风暴。
      */
-    private boolean submitDiagnosis(AlertmanagerPayloadParser.ParsedAlert a, UserContext principal) {
+    private boolean submitDiagnosis(AlertmanagerPayloadParser.ParsedAlert a, UserContext principal,
+                                    long generation) {
         AdmissionGate.Permit permit = null;
         String previousTrace = MDC.get(RequestIdFilter.TRACE_KEY);
         try {
@@ -159,7 +160,8 @@ public class AlertmanagerWebhookService {
                 MDC.put(RequestIdFilter.TRACE_KEY, a.traceId());
             }
             ChatRequest req = new ChatRequest(a.query(), "alert", a.service(), a.env(), a.alertId());
-            orchestrator.submit(req, principal, NOOP_SINK, "alertmanager-webhook", permit, true);
+            orchestrator.submit(req, principal, NOOP_SINK, "alertmanager-webhook", permit, true,
+                    generation);
             return true;
         } catch (RuntimeException e) {
             if (permit != null) permit.release();   // Permit.release 幂等；编排异常时兜底归还

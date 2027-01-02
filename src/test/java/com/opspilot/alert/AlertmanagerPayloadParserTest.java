@@ -141,6 +141,69 @@ class AlertmanagerPayloadParserTest {
     }
 
     @Test
+    void serviceKeepsUpToColumnWidth128() {
+        String sixtyFive = "j".repeat(65);
+        String oneTwentyEight = "j".repeat(128);
+        String oneTwentyNine = "j".repeat(129);
+        String payload = """
+                {"status":"firing","alerts":[
+                  {"status":"firing","labels":{"alertname":"Svc","job":"%s"},
+                   "annotations":{"summary":"s1"},"fingerprint":"a111111111111111"},
+                  {"status":"firing","labels":{"alertname":"Svc","job":"%s"},
+                   "annotations":{"summary":"s2"},"fingerprint":"a222222222222222"},
+                  {"status":"firing","labels":{"alertname":"Svc","job":"%s"},
+                   "annotations":{"summary":"s3"},"fingerprint":"a333333333333333"}]}
+                """.formatted(sixtyFive, oneTwentyEight, oneTwentyNine);
+        var parsed = parser.parse(payload);
+        assertEquals(3, parsed.alerts().size());
+        assertEquals(65, parsed.alerts().get(0).service().length(), "65 长 job 不得被截成 64");
+        assertEquals(oneTwentyEight, parsed.alerts().get(1).service(), "128 长 job 原样保留");
+        assertEquals(128, parsed.alerts().get(2).service().length(), "129 长 job 按 service 128 截断");
+    }
+
+    @Test
+    void missingLabelsAnnotationsOrFingerprintIsRecognizableDegraded() {
+        String explicitFpMissingLabels = """
+                {"status":"firing","alerts":[{"status":"firing",
+                  "annotations":{"summary":"s"},"fingerprint":"abcd1234abcd1234"}]}
+                """;
+        var a = parser.parse(explicitFpMissingLabels);
+        assertTrue(a.degraded(), "显式 fingerprint 但缺 labels 必须可辨识降级");
+        assertFalse(a.alerts().get(0).derivedFingerprint());
+        assertEquals("am-abcd1234abcd1234", a.alerts().get(0).alertId());
+
+        String explicitFpMissingAnnotations = """
+                {"status":"firing","alerts":[{"status":"firing",
+                  "labels":{"alertname":"A","job":"j"},"fingerprint":"abcd1234abcd1234"}]}
+                """;
+        var b = parser.parse(explicitFpMissingAnnotations);
+        assertTrue(b.degraded(), "显式 fingerprint 但缺 annotations 必须可辨识降级");
+        assertFalse(b.alerts().get(0).derivedFingerprint());
+
+        String emptyLabelsAndAnnotations = """
+                {"status":"firing","alerts":[{"status":"firing","labels":{},"annotations":{},
+                  "fingerprint":"abcd1234abcd1234"}]}
+                """;
+        assertTrue(parser.parse(emptyLabelsAndAnnotations).degraded(),
+                "空 labels/annotations 也是降级");
+
+        String missingFingerprint = """
+                {"status":"firing","alerts":[{"status":"firing",
+                  "labels":{"alertname":"A","job":"j"},"annotations":{"summary":"s"}}]}
+                """;
+        var d = parser.parse(missingFingerprint);
+        assertTrue(d.degraded(), "缺 fingerprint 派生身份属于降级");
+        assertTrue(d.alerts().get(0).derivedFingerprint());
+
+        String complete = """
+                {"status":"firing","alerts":[{"status":"firing",
+                  "labels":{"alertname":"A","job":"j"},"annotations":{"summary":"s"},
+                  "fingerprint":"abcd1234abcd1234"}]}
+                """;
+        assertFalse(parser.parse(complete).degraded(), "完整正常 payload 不得误标降级");
+    }
+
+    @Test
     void malformedRootOrAlertsShapeThrowsClientError() {
         assertThrows(AlertmanagerPayloadParser.MalformedPayloadException.class,
                 () -> parser.parse(""));
