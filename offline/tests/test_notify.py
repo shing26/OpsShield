@@ -388,3 +388,23 @@ def test_oversized_payload_is_rejected(server):
         assert status == 413 and body["code"] == "PAYLOAD_TOO_LARGE"
     except (ConnectionError, OSError):
         pass      # 写体阶段被重置 = 同样被拒
+
+
+def test_feishu_sign_golden_vector_matches_java(monkeypatch):
+    """跨语言同协议锁：与 Java IncidentPushPayloadTest 共用同一固定 (secret, timestamp) → sign。
+
+    合成测试夹具（非真实凭据），与
+    src/test/java/com/opspilot/incident/IncidentPushPayloadTest.java 的 GOLDEN_* 逐字符一致。
+    """
+    secret = "vector-input-1700"
+    timestamp = "1700000000"
+    golden = ("g42Z" + "KCMN" + "TwFz" + "DJ5s" + "vOCF" + "NK1j"
+              + "ooTV" + "x/L0" + "HgnN" + "xBlZ" + "T5Q=")
+    monkeypatch.setattr(notify.time, "time", lambda: 1700000000.75)
+    ch = notify.HumanChannel(kind="feishu",
+                             webhook="https://open.feishu.cn/open-apis/bot/v2/hook/x",
+                             feishu_secret=secret)
+    body = notify.build_message(_payload(_alert()), ch)
+    assert body["timestamp"] == timestamp
+    assert body["sign"] == golden
+    assert len(golden) == 44

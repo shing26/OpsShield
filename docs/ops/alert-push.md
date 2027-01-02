@@ -1,4 +1,4 @@
-# 告警/事故外发运维手册（ADR-0045）
+# 告警/事故外发运维手册（ADR-0045 / ADR-0059）
 
 本文只讲**外发到 IM 频道**：怎么配、怎么验签、怎么排查死信、怎么手动重试。
 站内通知（铃铛）不受本文配置影响，始终开启。
@@ -33,6 +33,10 @@ URL 为空表示该频道禁用。
 ### 飞书（feishu）
 
 ```yaml
+opspilot:
+  incident:
+    notify:
+      ui-base-url: https://ops.example.com   # 卡片深链基址；空=feishu 卡片构造失败并回落带签名 text
       channels:
         feishu-oncall:
           format: feishu
@@ -40,16 +44,60 @@ URL 为空表示该频道禁用。
           secret: ${FEISHU_SIGN_SECRET}
 ```
 
-飞书载荷是标准文本消息：
+**原生签名（请求体）**：`secret` 非空时，OpsPilot 按飞书自定义机器人协议在请求体顶层写
+`timestamp`（发送时刻 epoch 秒字符串）与
+`sign = base64(HMAC-SHA256(key = timestamp + "\n" + secret, msg = b""))`（标准 Base64）。
+`secret` 为空时请求体不含 `timestamp`/`sign`。Java 出口与 `scripts/notify.py` 同协议，
+由两侧测试的同一固定 golden vector 互锁（[ADR-0059](../adr/0059-alert-incident-feishu-delivery.md)）。
+`secret` 非空时仍会发 OpsPilot 自己的 `X-OpsPilot-Timestamp` / `X-OpsPilot-Signature: sha256=<hex>`
+（按**最终 rawBody** 计算，含飞书 `timestamp`/`sign`），`Idempotency-Key` 不变。
+
+**默认消息形态：interactive 卡片**：
 
 ```json
-{"msg_type":"text","content":{"text":"[OpsPilot] 事故通知 · 新建\n事故：INC-... ..."}}
+{
+  "msg_type": "interactive",
+  "card": { "...": "飞书卡片 JSON：摘要 + 深链按钮" },
+  "timestamp": "1700000000",
+  "sign": "<base64>"
+}
 ```
 
-如果机器人开启了「签名校验」，把签名密钥填到 `secret`；OpsPilot 会发
-`X-OpsPilot-Timestamp` / `X-OpsPilot-Signature`。若飞书侧要求它自己的
-`timestamp + "\n" + secret` 签名算法，需要在网关/适配层转换——本切片只发
-OpsPilot 的统一签名头。
+卡片摘要只用 outbox 行已有字段，文案与面板口径一致：
+
+- 优先级（空显示「未定」）、指纹（事故单号 `incidentId`）、标题；
+- 时间（创建时间，ISO-8601 UTC；有 `dueAt` 时另列时限）；
+- 计数（投递记录 id）、负责人（空显示「未指派」）、事件类型（新建/指派/SLA 临期/SLA 超时/重新打开）；
+- 一个「查看事故单」深链按钮：`<safeUrl(ui-base-url)>/?inc=<URL 编码的 incidentId>`
+  （基址先去 userinfo/query/fragment，只允许 http/https，与面板 `inc` 深链口径一致）。
+
+卡片不含 query 原文、诊断正文、评论正文、引用片段、secret 或 `sign`。
+`ui-base-url` 为空/非法或卡片构造失败时，回落为**带签名**的 `text` 信封
+（`{"msg_type":"text","content":{"text":"..."},"timestamp":...,"sign":...}`；`secret` 为空时不含签名键），
+照常发送/重试；回落原因脱敏后写入 `last_error = feishu card fallback: <原因>`，text 送达后该说明仍保留，
+让降级可见而不静默丢告警。
+
+**业务码回执（不假绿）**：`format=feishu` 的 2xx 响应读取有界响应体（最多 64 KiB，超出截断），判定：
+
+| 2xx 响应体 | 判定 | `last_error` |
+| --- | --- | --- |
+| 空 body（0 字节） | `sent` | — |
+| JSON 对象，`code`/`StatusCode` 为 `0` 或缺省 | `sent` | — |
+| JSON 对象，业务码非 0 | 可重试失败（退避；达 `max-attempts` 转 `dead`） | `feishu code=<code> msg=<≤120 字符>` |
+| 非空但非 JSON，或根不是 JSON 对象 | 可重试失败（同上） | `feishu non-JSON response status=<status> bytes=<n>` |
+
+`code` 缺失/`null`/空白时回退取 `StatusCode`；`msg` 依次取 `msg`/`message`/`StatusMessage`，
+先截 120 字符再过脱敏（整体 ≤500 字符）。业务码失败时 `last_status` 记该 2xx 状态码；
+不标 `sent`、不计 `ok` 指标。所有非 0 业务码统一按可重试失败处理，不猜飞书错误码分类表。
+
+**业务码排查表**（只列协议已证实案例，未证实的码以飞书文档/响应 `msg` 为准）：
+
+| `lastStatus` / `last_error` | 含义 | 处理 |
+| --- | --- | --- |
+| `200` / `feishu code=19021 msg=sign match fail` | 飞书签名校验失败（协议/实测已知例：secret 不匹配、缺 `timestamp`/`sign` 或时间戳偏差过大） | 核对频道 `secret` 与机器人「签名校验」密钥一致、服务器时钟准确；修好后管理端点手动 retry |
+| `200` / `feishu code=<其它非 0> msg=...` | 飞书业务拒绝（具体码义以飞书文档/响应 `msg` 为准，OpsPilot 不内置猜测表） | 按 `msg` 与飞书文档处理；修好后手动 retry |
+| `200` / `feishu non-JSON response status=200 bytes=<n>` | 2xx 但响应体不是 JSON 对象（如代理/网关错误页） | 检查 webhook 路径与中间代理；修好后手动 retry |
+| `200` / `feishu card fallback: ...`（`status=sent`） | 卡片构造失败已回落 text 并送达 | 修 `ui-base-url` 等配置后新事件恢复卡片；这是可见降级，不是失败 |
 
 ## 2. 载荷与安全
 
@@ -68,6 +116,7 @@ OpsPilot 的统一签名头。
 ```
 
 **不会出现**：query 原文、诊断正文、评论正文、引用片段、secret。
+（飞书 interactive 卡片与 text 回落同样遵守：摘要只取 outbox 行字段，深链走 `safeUrl` 口径。）
 
 请求头：
 
@@ -102,8 +151,9 @@ def verify(secret: bytes, timestamp: str, raw_body: bytes, header: str) -> bool:
 - 一个业务事件对同一频道只入一行；`created` 用 `c:<incidentId>`，
   站内通知用 `n:<dedupeKey>`（SLA/reopened 多收件人天然合并）。
 - 单线程轮询，按 `outbox_id` 顺序；每频道默认 5 条/秒。
-- 2xx → `sent`；429 → `Retry-After`；5xx/408/超时 → 指数退避；
-  其他 4xx/非法 URL/频道不存在 → `dead`；最多 8 次。
+- 2xx → `sent`（`format=feishu` 另判响应体：空 body 或业务码 `0`/缺省才算成功；非 0 业务码、
+  非空非 JSON/非对象按可重试失败处理，见 §1 飞书业务码回执）；429 → `Retry-After`；
+  5xx/408/超时 → 指数退避；其他 4xx/非法 URL/频道不存在 → `dead`；最多 8 次。
 - `sent`/`dead` 保留 90 天；`pending` 永不清理。进程重启后 pending 自动续投。
 
 ## 4. 排查死信
@@ -142,6 +192,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" \
 | `404` / `HTTP 404` | webhook 路径错或机器人被删 | 修 URL 后重试 |
 | `401/403` | 机器人 token 失效 | 换 URL/secret 后重试 |
 | `429; retry after Ns` | 上游限速 | 等自动重试；持续则降频或加频道 |
+| `feishu code=<非 0> msg=...` | 飞书 2xx 业务码拒绝（如 `19021` 签名失败） | 按 §1 飞书业务码排查表处理；修好后手动 retry |
+| `feishu non-JSON response status=...` | 飞书 2xx 但响应体不是 JSON 对象 | 检查 webhook/代理返回；修好后手动 retry |
+| `feishu card fallback: ...` | 卡片构造失败已回落带签名 text（送达后仍保留在 `lastError`） | 修 `ui-base-url` 等配置；不影响告警送达 |
 | `channel not configured or disabled` | 频道被删/禁用 | 恢复配置后重试，或让死信保留 |
 | `host not allowed` | URL host 不在 allowlist | 改 URL 或 allowlist 后重试 |
 | `HttpTimeoutException` | 上游慢/不可达 | 检查网络；确认 `request-timeout-ms` |
