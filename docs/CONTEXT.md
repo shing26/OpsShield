@@ -93,7 +93,7 @@ _Avoid_: 纯重排（那是 `alpha=1` 的特例，实验显示伤 MRR）
 按收件人持久化的事故事件记录（`incident_notifications`，ADR-0037）：指派/转交、SLA 临期/超时、重开各生成一行，只带事故 ID、标题、优先级、时限与事件类型，不复制 query、诊断正文、评论正文或引用片段。通知与事故变更同一事务写入，唯一键 `(tenant, recipient, dedupe_key)` 去重；查询、已读与全部已读都只用 JWT 里的 tenant/sub。_对外_: 无对外别名。_Avoid_: 消息（会读成聊天正文）、推送（那只指可选外发）
 
 **通知外发（Notification Webhook）**:
-可选的 IM 频道投递（ADR-0045）：默认关闭；旧 `webhook-url` 映射为 `default` 单通道，新配置走 `channels.<id>`。业务事务只写 outbox，单线程调度器负责 HTTP；2xx 成功、429 读 `Retry-After`、5xx/超时指数退避、其他 4xx 进死信，最多 8 次。载荷不含 query/诊断/评论正文/secret。_对外_: 无对外别名。_Avoid_: 个人私聊（本切片不解用户 IM 身份）、告警投递（那是 Alertmanager 告警链路）
+可选的 IM 频道投递（ADR-0045 / ADR-0059）：默认关闭；旧 `webhook-url` 映射为 `default` 单通道，新配置走 `channels.<id>`。业务事务只写 outbox，单线程调度器负责 HTTP；2xx 成功、429 读 `Retry-After`、5xx/超时指数退避、其他 4xx 进死信，最多 8 次。载荷不含 query/诊断/评论正文/secret。`format=feishu` 按飞书原生协议在请求体写 `timestamp`/`sign`（与 `scripts/notify.py` 同一固定向量互锁），默认发 interactive 卡片（只用 outbox 行字段与 `safeUrl` 深链；构造失败回落带签名 text 并在 `last_error` 留原因），2xx 还须业务码为 0/缺省或空 body 才算 `sent`——非 0 业务码一律可重试失败，不假绿。_对外_: 无对外别名。_Avoid_: 个人私聊（本切片不解用户 IM 身份）、告警投递（那是 Alertmanager 告警链路）
 
 **外发投递（Outbox Delivery）**:
 `incident_push_outbox` 里的一条持久化待发事实（ADR-0045）。站内通知行或建单事故行与它**同一事务**写入；唯一键 `(tenant, event_key, channel_id)` 让同一业务事件对同一频道只入一行（`created` 为 `c:<incidentId>`，通知为 `n:<dedupeKey>`）。`pending` 永不清理，`sent`/`dead` 90 天留存；进程重启后 pending 继续投递。运营可用管理端点查 `dead` 并手动重试。_对外_: 无对外别名。_Avoid_: 消息队列（本项目不引入 MQ/Redis）、重试任务（outbox 是事实，不是临时任务）
