@@ -51,13 +51,28 @@ class IncidentPushDispatcherTest {
 
     private static IncidentNotificationProperties props(
             String channelId, String url, String format, String secret) {
+        return props(channelId, url, format, secret, "https://ui.example.test");
+    }
+
+    private static IncidentNotificationProperties props(
+            String channelId, String url, String format, String secret, String uiBaseUrl) {
         Map<String, IncidentNotificationProperties.Channel> channels = channelId == null
                 ? Map.of()
                 : Map.of(channelId, new IncidentNotificationProperties.Channel(
                         format, url, secret, "P3", List.of(), "", true, 5));
         return new IncidentNotificationProperties("", "generic", 256, 3000, "22:00-08:00",
                 "Asia/Shanghai", 90, "0 17 4 * * *", channels, "P2",
-                "https://ui.example.test", "", 8, 1000, 300000, 1000, 20, 1000);
+                uiBaseUrl, "", 8, 1000, 300000, 1000, 20, 1000);
+    }
+
+    private static IncidentNotificationProperties feishuProps(
+            String url, String secret, String uiBaseUrl, int maxAttempts) {
+        Map<String, IncidentNotificationProperties.Channel> channels = Map.of(
+                "fs", new IncidentNotificationProperties.Channel(
+                        "feishu", url, secret, "P3", List.of(), "", true, 5));
+        return new IncidentNotificationProperties("", "generic", 256, 3000, "22:00-08:00",
+                "Asia/Shanghai", 90, "0 17 4 * * *", channels, "P2",
+                uiBaseUrl, "", maxAttempts, 1000, 300000, 1000, 20, 1000);
     }
 
     private static IncidentPushDispatcher dispatcher(IncidentNotificationProperties props,
@@ -97,6 +112,38 @@ class IncidentPushDispatcherTest {
             exchange.sendResponseHeaders(status, -1);
             exchange.close();
             latch.countDown();
+        });
+        server.start();
+        return server;
+    }
+
+    private static HttpServer jsonServer(AtomicReference<String> body,
+                                         AtomicReference<String> idem,
+                                         AtomicReference<String> timestamp,
+                                         AtomicReference<String> signature,
+                                         AtomicInteger hits,
+                                         int status,
+                                         String responseBody) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/hook", exchange -> {
+            hits.incrementAndGet();
+            body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            if (idem != null) idem.set(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
+            if (timestamp != null) {
+                timestamp.set(exchange.getRequestHeaders().getFirst("X-OpsPilot-Timestamp"));
+            }
+            if (signature != null) {
+                signature.set(exchange.getRequestHeaders().getFirst("X-OpsPilot-Signature"));
+            }
+            if (responseBody == null) {
+                exchange.sendResponseHeaders(status, -1);
+            } else {
+                byte[] out = responseBody.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(status, out.length);
+                exchange.getResponseBody().write(out);
+            }
+            exchange.close();
         });
         server.start();
         return server;
@@ -182,8 +229,9 @@ class IncidentPushDispatcherTest {
         CountDownLatch latch = new CountDownLatch(1);
         HttpServer server = server(body, new AtomicInteger(), latch, 200, 0);
         Fixture f = fixture();
+        // text 兼容/回落路径：ui-base-url 为空 → 构造不出带深链的卡片 → 回落 text 信封。
         IncidentPushDispatcher d = dispatcher(props("fs",
-                "http://127.0.0.1:" + server.getAddress().getPort() + "/hook", "feishu", ""), f);
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/hook", "feishu", "", ""), f);
         try {
             f.store().insertIfAbsent(row("fs", "c:INC-1", 0));
             d.pollOnce(NOON);
@@ -192,6 +240,300 @@ class IncidentPushDispatcherTest {
             assertTrue(raw.contains("\"msg_type\":\"text\""));
             assertTrue(raw.contains("\"content\""));
             assertFalse(raw.contains("deliveryId"), "feishu 只允许 text 信封");
+            IncidentPushOutbox saved = f.store().find("tenant-1", 1).orElseThrow();
+            assertEquals(IncidentPushOutbox.STATUS_SENT, saved.status());
+            assertTrue(saved.lastError().startsWith("feishu card fallback:"),
+                    "卡片构造失败回落 text 必须记 last_error，不得静默");
+            assertFalse(raw.contains("\"timestamp\""), "无 secret 时不得带飞书签名字段");
+            assertFalse(raw.contains("\"sign\""));
+        } finally {
+            d.shutdown();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void feishuInteractiveCardCarriesSummaryDeepLinkAndSignatures() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        AtomicReference<String> idem = new AtomicReference<>();
+        AtomicReference<String> timestamp = new AtomicReference<>();
+        AtomicReference<String> signature = new AtomicReference<>();
+        HttpServer server = jsonServer(body, idem, timestamp, signature, new AtomicInteger(),
+                200, "{\"code\":0,\"msg\":\"success\"}");
+        Fixture f = fixture();
+        String secret = "synthetic-card-secret";
+        String uiBase = "https://ops.example.test/app?token=must-not-leak#frag";
+        IncidentPushDispatcher d = dispatcher(feishuProps(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/hook",
+                secret, uiBase, 8), f);
+        try {
+            f.store().insertIfAbsent(row("fs", "c:INC-1", 0));
+            assertEquals(1, d.pollOnce(NOON));
+            JsonNode root = JsonMapper.builder().build().readTree(body.get());
+            assertEquals("interactive", root.get("msg_type").asString());
+            assertTrue(root.has("card"), "必须带飞书卡片 JSON");
+            String cardText = root.get("card").toString();
+            assertTrue(cardText.contains("优先级"));
+            assertTrue(cardText.contains("P1"));
+            assertTrue(cardText.contains("指纹"));
+            assertTrue(cardText.contains("INC-1"));
+            assertTrue(cardText.contains("标题"));
+            assertTrue(cardText.contains("支付网关 502"));
+            assertTrue(cardText.contains("时间"));
+            assertTrue(cardText.contains("计数"));
+            assertTrue(cardText.contains("#1"));
+            assertTrue(cardText.contains("https://ops.example.test/app/?inc=INC-1"));
+            assertFalse(cardText.contains("must-not-leak"), "卡片深链必须走 safeUrl 口径");
+            assertFalse(cardText.contains(secret), "卡片不得包含 secret");
+
+            String ts = root.get("timestamp").asString();
+            assertEquals(timestamp.get(), ts, "body 与 OpsPilot 头使用同一发送时间戳");
+            assertEquals(IncidentPushPayload.feishuSign(secret, ts), root.get("sign").asString());
+            assertTrue(Long.parseLong(ts) > 1_600_000_000L);
+            assertEquals("c:INC-1:fs", idem.get());
+            assertEquals("sha256=" + IncidentPushPayload.signature(
+                    secret, Long.parseLong(timestamp.get()), body.get()), signature.get(),
+                    "OpsPilot 头按含 timestamp/sign 的最终 rawBody 计算");
+
+            IncidentPushOutbox saved = f.store().find("tenant-1", 1).orElseThrow();
+            assertEquals(IncidentPushOutbox.STATUS_SENT, saved.status());
+            assertEquals(1, saved.attempts());
+            assertNull(saved.lastError(), "正常卡片送达不写 last_error");
+            assertEquals(1.0, f.registry().counter("aiops.incident.push",
+                    "channel", "fs", "result", "ok").count());
+        } finally {
+            d.shutdown();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void feishuWithoutSecretHasNoSignatureFieldsOrHeaders() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        AtomicReference<String> timestamp = new AtomicReference<>();
+        AtomicReference<String> signature = new AtomicReference<>();
+        HttpServer server = jsonServer(body, null, timestamp, signature, new AtomicInteger(),
+                200, "{\"code\":0}");
+        Fixture f = fixture();
+        IncidentPushDispatcher d = dispatcher(props("fs",
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/hook",
+                "feishu", ""), f);
+        try {
+            f.store().insertIfAbsent(row("fs", "c:INC-1", 0));
+            d.pollOnce(NOON);
+            JsonNode root = JsonMapper.builder().build().readTree(body.get());
+            assertEquals("interactive", root.get("msg_type").asString());
+            assertFalse(root.has("timestamp"));
+            assertFalse(root.has("sign"));
+            assertNull(timestamp.get());
+            assertNull(signature.get());
+            assertEquals(IncidentPushOutbox.STATUS_SENT,
+                    f.store().find("tenant-1", 1).orElseThrow().status());
+        } finally {
+            d.shutdown();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void feishuCardFallbackSendsSignedTextAndRecordsLastError() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        AtomicReference<String> timestamp = new AtomicReference<>();
+        AtomicReference<String> signature = new AtomicReference<>();
+        HttpServer server = jsonServer(body, null, timestamp, signature, new AtomicInteger(),
+                200, "{\"code\":0}");
+        Fixture f = fixture();
+        String secret = "synthetic-fallback-secret";
+        // 无 ui-base-url → 无法生成深链按钮 → 卡片构造失败 → 回落带签名 text。
+        IncidentPushDispatcher d = dispatcher(feishuProps(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/hook",
+                secret, "", 8), f);
+        try {
+            f.store().insertIfAbsent(row("fs", "c:INC-1", 0));
+            d.pollOnce(NOON);
+            JsonNode root = JsonMapper.builder().build().readTree(body.get());
+            assertEquals("text", root.get("msg_type").asString());
+            assertTrue(root.get("content").get("text").asString().contains("支付网关 502"));
+            String ts = root.get("timestamp").asString();
+            String sign = root.get("sign").asString();
+            assertEquals(IncidentPushPayload.feishuSign(secret, ts), sign);
+            assertEquals(ts, timestamp.get());
+            assertEquals("sha256=" + IncidentPushPayload.signature(
+                    secret, Long.parseLong(ts), body.get()), signature.get());
+            assertFalse(body.get().contains(secret), "回落信封不得回显 secret");
+            IncidentPushOutbox saved = f.store().find("tenant-1", 1).orElseThrow();
+            assertEquals(IncidentPushOutbox.STATUS_SENT, saved.status());
+            assertEquals(1, saved.attempts());
+            assertTrue(saved.lastError().startsWith("feishu card fallback:"),
+                    "回落原因必须落 last_error");
+            assertFalse(saved.lastError().contains(secret));
+            assertEquals(1.0, f.registry().counter("aiops.incident.push",
+                    "channel", "fs", "result", "ok").count());
+        } finally {
+            d.shutdown();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void feishuBusinessCode19021RetriesThenDeadWithoutFalseOk() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        String response = "{\"code\":19021,\"msg\":\"sign match fail\"}";
+        HttpServer server = jsonServer(body, null, null, null, new AtomicInteger(), 200, response);
+        Fixture f = fixture();
+        String secret = "synthetic-19021-secret";
+        IncidentPushDispatcher d = dispatcher(feishuProps(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/hook",
+                secret, "https://ops.example.test", 3), f);
+        try {
+            f.store().insertIfAbsent(row("fs", "c:INC-1", 0));
+            d.pollOnce(NOON);
+            IncidentPushOutbox first = f.store().find("tenant-1", 1).orElseThrow();
+            assertEquals(IncidentPushOutbox.STATUS_PENDING, first.status());
+            assertEquals(1, first.attempts());
+            assertEquals(200, first.lastStatus());
+            assertTrue(first.lastError().startsWith("feishu code=19021 msg=sign match fail"));
+            assertFalse(first.lastError().contains(secret));
+            assertTrue(first.nextAttemptAt().isAfter(Instant.now()), "业务码失败必须退避重试");
+
+            d.pollOnce(first.nextAttemptAt().plusMillis(1));
+            IncidentPushOutbox second = f.store().find("tenant-1", 1).orElseThrow();
+            assertEquals(IncidentPushOutbox.STATUS_PENDING, second.status());
+            assertEquals(2, second.attempts());
+
+            d.pollOnce(second.nextAttemptAt().plusMillis(1));
+            IncidentPushOutbox third = f.store().find("tenant-1", 1).orElseThrow();
+            assertEquals(IncidentPushOutbox.STATUS_DEAD, third.status());
+            assertEquals(3, third.attempts(), "达到 max-attempts 后 dead，attempts 必须准确");
+            assertTrue(third.lastError().startsWith("feishu code=19021 msg="));
+            assertFalse(third.lastError().contains(secret));
+            assertEquals(0.0, f.registry().counter("aiops.incident.push",
+                    "channel", "fs", "result", "ok").count(), "业务码失败不得计 ok");
+            assertEquals(2.0, f.registry().counter("aiops.incident.push",
+                    "channel", "fs", "result", "retry").count());
+            assertEquals(1.0, f.registry().counter("aiops.incident.push",
+                    "channel", "fs", "result", "dead").count());
+        } finally {
+            d.shutdown();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void feishuBusinessCodeVariantsClassifyResponseBody() throws Exception {
+        record Case(String response, int expectedStatus, String expectedErrorPrefix) {}
+        List<Case> cases = List.of(
+                new Case("{\"code\":0,\"msg\":\"success\"}", 200, null),
+                new Case("{\"code\":\"0\"}", 200, null),
+                new Case("{\"StatusCode\":0}", 200, null),
+                new Case("{}", 200, null),
+                new Case("{\"StatusCode\":19021,\"StatusMessage\":\"legacy field\"}",
+                        200, "feishu code=19021 msg=legacy field"),
+                new Case("{\"code\":19021}", 200, "feishu code=19021 msg="),
+                new Case("plain text not json", 200, "feishu non-JSON response status=200 bytes="),
+                new Case("[1,2,3]", 200, "feishu non-JSON response status=200 bytes="),
+                new Case("{\"code\":0,\"msg\":\"" + "x".repeat(70_000) + "\"}", 200,
+                        "feishu non-JSON response status=200 bytes=65536"));
+        for (Case c : cases) {
+            AtomicReference<String> body = new AtomicReference<>();
+            HttpServer server = jsonServer(body, null, null, null, new AtomicInteger(),
+                    200, c.response());
+            Fixture f = fixture();
+            IncidentPushDispatcher d = dispatcher(feishuProps(
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/hook",
+                    "", "https://ops.example.test", 8), f);
+            try {
+                f.store().insertIfAbsent(row("fs", "c:INC-1", 0));
+                d.pollOnce(NOON);
+                IncidentPushOutbox saved = f.store().find("tenant-1", 1).orElseThrow();
+                if (c.expectedErrorPrefix() == null) {
+                    assertEquals(IncidentPushOutbox.STATUS_SENT, saved.status(), c.response());
+                    assertNull(saved.lastError(), c.response());
+                } else {
+                    assertEquals(IncidentPushOutbox.STATUS_PENDING, saved.status(), c.response());
+                    assertTrue(saved.lastError().startsWith(c.expectedErrorPrefix()),
+                            c.response() + " -> " + saved.lastError());
+                    assertEquals(0.0, f.registry().counter("aiops.incident.push",
+                            "channel", "fs", "result", "ok").count());
+                }
+            } finally {
+                d.shutdown();
+                server.stop(0);
+            }
+        }
+    }
+
+    @Test
+    void feishuEmptyBody200CountsAsSent() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        HttpServer server = jsonServer(body, null, null, null, new AtomicInteger(), 200, null);
+        Fixture f = fixture();
+        IncidentPushDispatcher d = dispatcher(props("fs",
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/hook",
+                "feishu", "synthetic-secret"), f);
+        try {
+            f.store().insertIfAbsent(row("fs", "c:INC-1", 0));
+            d.pollOnce(NOON);
+            IncidentPushOutbox saved = f.store().find("tenant-1", 1).orElseThrow();
+            assertEquals(IncidentPushOutbox.STATUS_SENT, saved.status());
+            assertEquals(1, saved.attempts());
+            assertNull(saved.lastError());
+            assertEquals(1.0, f.registry().counter("aiops.incident.push",
+                    "channel", "fs", "result", "ok").count());
+        } finally {
+            d.shutdown();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void feishuBusinessErrorSanitizesSecretUrlQueryAndTruncatesMsg() throws Exception {
+        String secret = "synthetic-secret-not-real";
+        String url = "http://127.0.0.1:1/hook?token=query-token-abc";
+        String longMsg = secret + " " + url + " " + "x".repeat(300);
+        AtomicReference<String> body = new AtomicReference<>();
+        HttpServer server = jsonServer(body, null, null, null, new AtomicInteger(), 200,
+                "{\"code\":19021,\"msg\":" + JsonMapper.builder().build()
+                        .writeValueAsString(longMsg) + "}");
+        Fixture f = fixture();
+        IncidentPushDispatcher d = dispatcher(feishuProps(
+                "http://127.0.0.1:" + server.getAddress().getPort()
+                        + "/hook?token=query-token-abc",
+                secret, "https://ops.example.test", 8), f);
+        try {
+            f.store().insertIfAbsent(row("fs", "c:INC-1", 0));
+            d.pollOnce(NOON);
+            IncidentPushOutbox saved = f.store().find("tenant-1", 1).orElseThrow();
+            assertEquals(IncidentPushOutbox.STATUS_PENDING, saved.status());
+            String error = saved.lastError();
+            assertTrue(error.startsWith("feishu code=19021 msg="));
+            assertFalse(error.contains(secret), "last_error 不得含 secret");
+            assertFalse(error.contains("query-token-abc"), "last_error 不得含完整 URL query");
+            assertTrue(error.length() <= 500);
+            String msgPart = error.substring(error.indexOf("msg=") + 4);
+            assertTrue(msgPart.length() <= 120, "msg 先截 120 字符");
+        } finally {
+            d.shutdown();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void feishuNonZeroBusinessCodeDoesNotChangeNon2xxSemantics() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        HttpServer server = jsonServer(new AtomicReference<>(), null, null, null, hits,
+                500, "{\"code\":19021,\"msg\":\"sign match fail\"}");
+        Fixture f = fixture();
+        IncidentPushDispatcher d = dispatcher(feishuProps(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/hook",
+                "synthetic", "https://ops.example.test", 8), f);
+        try {
+            f.store().insertIfAbsent(row("fs", "c:INC-1", 0));
+            d.pollOnce(NOON);
+            IncidentPushOutbox saved = f.store().find("tenant-1", 1).orElseThrow();
+            assertEquals(IncidentPushOutbox.STATUS_PENDING, saved.status());
+            assertTrue(saved.lastError().contains("HTTP 500"));
+            assertEquals(1, hits.get());
         } finally {
             d.shutdown();
             server.stop(0);
