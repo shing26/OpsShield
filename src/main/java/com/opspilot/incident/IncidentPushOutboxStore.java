@@ -126,10 +126,16 @@ public class IncidentPushOutboxStore {
     }
 
     public int markSent(long id, int statusCode, Instant now) {
+        return markSent(id, statusCode, now, null);
+    }
+
+    /** 送达时允许保留一条已脱敏的说明（如卡片回落 text 的原因），不静默降级。 */
+    public int markSent(long id, int statusCode, Instant now, String lastError) {
         return jdbc.update("UPDATE incident_push_outbox SET status = ?, last_status = ?, "
-                        + "last_error = NULL, sent_at = ?, next_attempt_at = ? "
+                        + "last_error = ?, sent_at = ?, next_attempt_at = ? "
                         + "WHERE outbox_id = ? AND status = ?",
-                IncidentPushOutbox.STATUS_SENT, statusCode, Timestamp.from(now), Timestamp.from(now),
+                IncidentPushOutbox.STATUS_SENT, statusCode, lastError,
+                Timestamp.from(now), Timestamp.from(now),
                 id, IncidentPushOutbox.STATUS_PENDING);
     }
 

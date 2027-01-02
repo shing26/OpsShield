@@ -2,10 +2,13 @@ package com.opspilot.incident;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpRequest;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,12 +20,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Flow;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -40,6 +47,7 @@ public class IncidentPushDispatcher {
 
     private static final Logger log = LoggerFactory.getLogger(IncidentPushDispatcher.class);
     private static final long MAX_RETRY_AFTER_SECONDS = 300;
+    private static final int MAX_FEISHU_RESPONSE_BYTES = 64 * 1024;
 
     private final IncidentNotificationProperties props;
     private final IncidentPushOutboxStore store;
@@ -147,10 +155,37 @@ public class IncidentPushDispatcher {
         }
 
         String url = IncidentPushPayload.deepLink(props.uiBaseUrl(), row.incidentId());
-        String body = IncidentPushPayload.body(channel.format(), json,
-                new IncidentPushPayload.Body(IncidentPushPayload.text(row, url),
-                        row.incidentId(), row.kind(), row.priority(), row.recipient(),
-                        url, row.id()));
+        String text = IncidentPushPayload.text(row, url);
+        boolean feishu = IncidentNotificationProperties.FORMAT_FEISHU.equals(channel.format());
+        long timestamp = Instant.now().getEpochSecond();
+        String body;
+        String fallbackNote = null;
+        try {
+            if (feishu) {
+                FeishuCardBuilder.Card card = new FeishuCardBuilder.Card(
+                        row.kind(), row.priority(), row.incidentId(), row.title(), row.recipient(),
+                        row.dueAt(), row.createdAt(), row.id(),
+                        IncidentPushPayload.safeDeepLink(props.uiBaseUrl(), row.incidentId()));
+                IncidentPushPayload.FeishuDelivery delivery = IncidentPushPayload.feishuDelivery(
+                        json,
+                        new IncidentPushPayload.Body(text, row.incidentId(), row.kind(),
+                                row.priority(), row.recipient(), url, row.id()),
+                        card, channel.secret(), Long.toString(timestamp));
+                body = delivery.body();
+                if (delivery.fallbackError() != null) {
+                    fallbackNote = IncidentPushPayload.sanitize(
+                            delivery.fallbackError(), channel.url(), channel.secret());
+                }
+            } else {
+                body = IncidentPushPayload.generic(json,
+                        new IncidentPushPayload.Body(text, row.incidentId(), row.kind(),
+                                row.priority(), row.recipient(), url, row.id()));
+            }
+        } catch (RuntimeException e) {
+            retryOrDead(row, attempt, null, "payload build failed: "
+                    + IncidentPushPayload.sanitize(e, channel.url(), channel.secret()));
+            return;
+        }
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                 .timeout(Duration.ofMillis(props.requestTimeoutMs()))
@@ -158,7 +193,6 @@ public class IncidentPushDispatcher {
                 .header("Idempotency-Key", row.eventKey() + ":" + row.channelId())
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         if (channel.secret() != null && !channel.secret().isBlank()) {
-            long timestamp = Instant.now().getEpochSecond();
             builder.header("X-OpsPilot-Timestamp", Long.toString(timestamp));
             builder.header("X-OpsPilot-Signature",
                     "sha256=" + IncidentPushPayload.signature(channel.secret(), timestamp, body));
@@ -166,17 +200,33 @@ public class IncidentPushDispatcher {
 
         long start = System.nanoTime();
         try {
-            HttpResponse<Void> response = http.send(builder.build(),
-                    HttpResponse.BodyHandlers.discarding());
-            metrics.pushLatency(row.channelId(), System.nanoTime() - start);
+            HttpResponse<?> response;
+            String feishuError = null;
+            if (feishu) {
+                HttpResponse<BoundedBody> raw = http.send(builder.build(),
+                        boundedBodyHandler(MAX_FEISHU_RESPONSE_BYTES));
+                metrics.pushLatency(row.channelId(), System.nanoTime() - start);
+                response = raw;
+                if (raw.statusCode() >= 200 && raw.statusCode() < 300) {
+                    feishuError = feishuBusinessError(raw.statusCode(), raw.body(), channel);
+                }
+            } else {
+                response = http.send(builder.build(), HttpResponse.BodyHandlers.discarding());
+                metrics.pushLatency(row.channelId(), System.nanoTime() - start);
+            }
             int status = response.statusCode();
             if (status >= 200 && status < 300) {
-                store.markSent(row.id(), status, Instant.now());
+                if (feishuError != null) {
+                    retryOrDead(row, attempt, status, combine(fallbackNote, feishuError));
+                    return;
+                }
+                store.markSent(row.id(), status, Instant.now(), fallbackNote);
                 metrics.push(row.channelId(), "ok");
                 metrics.pushSuccess(row.channelId(), Instant.now());
                 if (isDefault(row.channelId())) metrics.webhook("ok");
-                log.info("incident push sent id={} incident={} channel={} status={}",
-                        row.id(), row.incidentId(), row.channelId(), status);
+                log.info("incident push sent id={} incident={} channel={} status={}{}",
+                        row.id(), row.incidentId(), row.channelId(), status,
+                        fallbackNote == null ? "" : " fallback=true");
                 return;
             }
             Instant receivedAt = Instant.now();
@@ -184,7 +234,8 @@ public class IncidentPushDispatcher {
                 long delay = retryAfterSeconds(response, receivedAt)
                         .orElseGet(() -> backoffSeconds(attempt));
                 Instant next = receivedAt.plusSeconds(delay);
-                store.markRetry(row.id(), status, "HTTP 429; retry after " + delay + "s", next);
+                store.markRetry(row.id(), status,
+                        combine(fallbackNote, "HTTP 429; retry after " + delay + "s"), next);
                 metrics.push(row.channelId(), "retry");
                 if (isDefault(row.channelId())) metrics.webhook("fail");
                 log.info("incident push retry id={} incident={} channel={} status=429 delay_s={}",
@@ -192,23 +243,138 @@ public class IncidentPushDispatcher {
                 return;
             }
             if (status >= 500 || status == 408) {
-                retryOrDead(row, attempt, status, "HTTP " + status);
+                retryOrDead(row, attempt, status, combine(fallbackNote, "HTTP " + status));
                 return;
             }
-            dead(row.id(), status, "HTTP " + status, row.channelId());
+            dead(row.id(), status, combine(fallbackNote, "HTTP " + status), row.channelId());
         } catch (HttpTimeoutException e) {
             metrics.pushLatency(row.channelId(), System.nanoTime() - start);
-            retryOrDead(row, attempt, null,
-                    IncidentPushPayload.sanitize(e, channel.url(), channel.secret()));
+            retryOrDead(row, attempt, null, combine(fallbackNote,
+                    IncidentPushPayload.sanitize(e, channel.url(), channel.secret())));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             metrics.pushLatency(row.channelId(), System.nanoTime() - start);
-            retryOrDead(row, attempt, null, "interrupted");
+            retryOrDead(row, attempt, null, combine(fallbackNote, "interrupted"));
         } catch (Exception e) {
             metrics.pushLatency(row.channelId(), System.nanoTime() - start);
-            retryOrDead(row, attempt, null,
-                    IncidentPushPayload.sanitize(e, channel.url(), channel.secret()));
+            retryOrDead(row, attempt, null, combine(fallbackNote,
+                    IncidentPushPayload.sanitize(e, channel.url(), channel.secret())));
         }
+    }
+
+    private String feishuBusinessError(int status, BoundedBody body,
+                                       IncidentNotificationProperties.Channel channel) {
+        byte[] bytes = body == null ? new byte[0] : body.bytes();
+        if (bytes.length == 0) return null;
+        JsonNode root;
+        try {
+            root = json.readTree(new String(bytes, StandardCharsets.UTF_8));
+        } catch (RuntimeException e) {
+            root = null;
+        }
+        if (root == null || !root.isObject()) {
+            return IncidentPushPayload.feishuNonJsonError(status, bytes.length,
+                    channel.url(), channel.secret());
+        }
+        String code = businessCode(root);
+        if (code == null || isZeroCode(code)) return null;
+        String msg = businessMessage(root);
+        return IncidentPushPayload.feishuBusinessError(code, msg,
+                channel.url(), channel.secret());
+    }
+
+    private static String businessCode(JsonNode root) {
+        for (String key : new String[]{"code", "StatusCode"}) {
+            JsonNode node = root.get(key);
+            if (node == null || node.isNull()) continue;
+            String value;
+            if (node.isString()) {
+                value = node.asText().trim();
+                if (value.isEmpty()) continue;
+            } else if (node.isNumber() || node.isBoolean()) {
+                value = node.asText();
+            } else {
+                value = node.toString();
+            }
+            if (!value.isBlank()) return value;
+        }
+        return null;
+    }
+
+    private static String businessMessage(JsonNode root) {
+        for (String key : new String[]{"msg", "message", "StatusMessage"}) {
+            JsonNode node = root.get(key);
+            if (node == null || node.isNull()) continue;
+            String value = node.isString() || node.isNumber() || node.isBoolean()
+                    ? node.asText() : node.toString();
+            if (value != null && !value.isBlank()) return value;
+        }
+        return "";
+    }
+
+    private static boolean isZeroCode(String code) {
+        if (code == null || code.isBlank()) return true;
+        try {
+            return new java.math.BigDecimal(code.trim())
+                    .compareTo(java.math.BigDecimal.ZERO) == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private static String combine(String note, String error) {
+        if (note == null || note.isBlank()) return error;
+        if (error == null || error.isBlank()) return note;
+        return note + "; " + error;
+    }
+
+    record BoundedBody(byte[] bytes) {}
+
+    /** 有界读取响应体：最多保留前 maxBytes 字节，超出部分丢弃（不放大内存）。 */
+    static HttpResponse.BodyHandler<BoundedBody> boundedBodyHandler(int maxBytes) {
+        return info -> new HttpResponse.BodySubscriber<BoundedBody>() {
+            private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            private final CompletableFuture<BoundedBody> result = new CompletableFuture<>();
+            private Flow.Subscription subscription;
+
+            @Override
+            public void onSubscribe(Flow.Subscription s) {
+                this.subscription = s;
+                s.request(1);
+            }
+
+            @Override
+            public void onNext(List<ByteBuffer> items) {
+                for (ByteBuffer item : items) {
+                    int remaining = item.remaining();
+                    if (remaining <= 0) continue;
+                    int room = maxBytes - buffer.size();
+                    if (room > 0) {
+                        int take = Math.min(room, remaining);
+                        byte[] chunk = new byte[take];
+                        item.get(chunk, 0, take);
+                        buffer.write(chunk, 0, take);
+                    }
+                    item.position(item.limit());
+                }
+                subscription.request(1);
+            }
+
+            @Override
+            public void onError(Throwable throwable) {
+                result.completeExceptionally(throwable);
+            }
+
+            @Override
+            public void onComplete() {
+                result.complete(new BoundedBody(buffer.toByteArray()));
+            }
+
+            @Override
+            public CompletionStage<BoundedBody> getBody() {
+                return result;
+            }
+        };
     }
 
     private void retryOrDead(IncidentPushOutbox row, int attempt, Integer status, String error) {
