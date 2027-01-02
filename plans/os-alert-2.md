@@ -175,7 +175,7 @@ cd ..
 E:/Git/bin/bash.exe scripts/check_panel_contract.sh
 "D:/OpsPilot — AIOps/offline/.venv/Scripts/python.exe" scripts/check_public_copy.py --check
 "D:/OpsPilot — AIOps/offline/.venv/Scripts/python.exe" offline/doc_numbers.py --check
-"D:/OpsPilot — AIOps/offline/.venv/Scripts/python.exe" offline/eval/provenance.py --check
+"D:/OpsPilot — AIOps/offline/.venv/Scripts/python.exe" offline/provenance.py --check
 cd offline && "D:/OpsPilot — AIOps/offline/.venv/Scripts/python.exe" eval/answer_eval.py --check
 
 # PR 与 CI（HEAD 必须等于独立验收绑定的 SHA）
@@ -265,3 +265,6 @@ offline/doc_numbers.json                       # 仅门闩要求时
 - 2027-01-02：冻结（基线 `cf776119188ea9d686ccd8e7146556bfed9a90d2`）。按冻结令修订合并草稿：
   改号 OS-ALERT-2、`plans/os-alert-2.md`、分支/worktree、interactive 卡片（覆盖草稿 Q2「仅 text」）、
   ADR-0059、Allowed paths 增补（`src/main/java/com/opspilot/incident/` 与回落 `markSent` 重载）。
+- 2027-01-02：勘误 Verification commands 的 provenance 路径：仓库实际为 `offline/provenance.py`
+  （CI 同口径在 `offline/` 下执行 `python provenance.py --check`）；原稿 `offline/eval/provenance.py`
+  不存在。验收判据不变。
