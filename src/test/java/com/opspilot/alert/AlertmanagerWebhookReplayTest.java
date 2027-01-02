@@ -3,6 +3,7 @@ package com.opspilot.alert;
 import com.opspilot.cache.L1CacheService;
 import com.opspilot.cache.L2SemanticCacheService;
 import com.opspilot.llm.LlmClient;
+import com.opspilot.llm.EmbeddingClient;
 import com.opspilot.metrics.AuditService;
 import com.opspilot.resilience.DegradationState;
 import com.opspilot.resilience.AdmissionGate;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,8 +77,11 @@ class AlertmanagerWebhookReplayTest {
 
     @Autowired AlertmanagerWebhookController controller;
     @Autowired AlertIntakeStore store;
+    @Autowired AlertIntakeService intake;
+    @Autowired AlertmanagerPayloadParser parser;
     @Autowired L1CacheService l1;
     @Autowired L2SemanticCacheService l2;
+    @Autowired EmbeddingClient embedding;
     @Autowired DegradationState degrade;
     @Autowired JdbcTemplate jdbc;
     @Autowired FingerprintService fingerprint;
@@ -547,6 +552,97 @@ class AlertmanagerWebhookReplayTest {
             releaseOld.countDown();
             releaseNew.countDown();
         }
+    }
+
+    @Test
+    void refireAfterResolvedDoesNotReplayOldGenerationL1OrL2Cache() throws Exception {
+        AtomicReference<String> answer = new AtomicReference<>("旧世代答案");
+        AtomicInteger llmCalls = new AtomicInteger();
+        doAnswer(inv -> {
+            llmCalls.incrementAndGet();
+            @SuppressWarnings("unchecked")
+            Consumer<String> onToken = inv.getArgument(1);
+            String text = answer.get();
+            onToken.accept(text);
+            return text;
+        }).when(llm).streamChat(any(), any());
+
+        String query = parser.parse(read("duplicate-firing-01.json")).alerts().get(0).query();
+        String fp = fingerprint.identity(ALERT_ID);
+
+        var first = post("duplicate-firing-01.json");
+        assertEquals(HttpStatus.OK, first.getStatusCode());
+        awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+        long oldGen = intake.activeDiagnosisGeneration(TENANT, ALERT_ID);
+        assertTrue(oldGen > 0, "旧 firing 应有活动世代");
+        String oldCacheFp = fp + ":gen=" + oldGen;
+        String oldCached = l1.get(TENANT, 3, oldCacheFp);
+        assertNotNull(oldCached, "旧世代成功答案应预热 L1");
+        assertTrue(oldCached.contains("旧世代答案"));
+
+        // webhook 告警世代按 P1-3 不改写共享 L2；这里直接预置旧世代 L2 成功答案，并放一份到
+        // 无世代旧 L1 键（模拟修复前/其他路径已存在的旧缓存），验证 refire 新世代都不会命中。
+        l2.store(query, embedding.embedOne(query), oldCached, 3, TENANT);
+        L2SemanticCacheService.CacheHit seededL2 = awaitL2Hit(query);
+        assertTrue(seededL2.payloadJson().contains("旧世代答案"));
+        l1.put(TENANT, 3, fp, oldCached);
+
+        clearInvocations(search, llm);
+        llmCalls.set(0);
+        answer.set("新世代答案");
+
+        var resolved = post("resolved.json");
+        assertEquals("resolved", firstResult(resolved).get("outcome"));
+        assertEquals(0L, intake.activeDiagnosisGeneration(TENANT, ALERT_ID),
+                "resolved 必须清掉旧世代");
+
+        var refire = post("duplicate-firing-01.json");
+        assertEquals(HttpStatus.OK, refire.getStatusCode());
+        assertEquals(1, refire.getBody().get("diagnosisSubmitted"));
+        AlertIntake diagnosed = awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+        assertEquals("firing", diagnosed.alertStatus());
+
+        verify(search, timeout(5_000).times(1)).search(anyString(), eq(TENANT), eq(3), anyString());
+        verify(llm, timeout(5_000).times(1)).streamChat(any(), any());
+        assertEquals(1, llmCalls.get(), "refire 新世代必须真实进入检索/LLM，不得回放旧 L1/L2 缓存");
+
+        long newGen = intake.activeDiagnosisGeneration(TENANT, ALERT_ID);
+        assertTrue(newGen > oldGen, "refire 必须分配新世代");
+        String newCached = l1.get(TENANT, 3, fp + ":gen=" + newGen);
+        assertNotNull(newCached, "新世代答案应写入其独立 L1 键");
+        assertTrue(newCached.contains("新世代答案"), "新世代 L1 必须是新答案");
+        assertFalse(newCached.contains("旧世代答案"), "新世代不得回放旧世代 L1 答案");
+        assertTrue(l1.get(TENANT, 3, oldCacheFp).contains("旧世代答案"), "旧世代 L1 条目不被覆盖");
+        assertTrue(l1.get(TENANT, 3, fp).contains("旧世代答案"), "无世代旧 L1 键不得被新世代改写");
+        assertTrue(awaitL2Hit(query).payloadJson().contains("旧世代答案"),
+                "旧 L2 条目仍在，但新世代不得命中它");
+
+        // 同世代顺序重复 firing 仍复用同世代 L1，不重复调用检索/LLM。
+        clearInvocations(search, llm, audit);
+        llmCalls.set(0);
+        var duplicate = post("duplicate-firing-02.json");
+        assertEquals(HttpStatus.OK, duplicate.getStatusCode());
+        assertEquals(1, duplicate.getBody().get("diagnosisSubmitted"));
+        verify(audit, timeout(5_000).atLeastOnce()).log(any(), eq("chat"),
+                eq("alertmanager-webhook"), eq("alert"), anyString(), anyString(), eq("L1"),
+                anyString(), eq(false), anyInt(), anyLong(), any(), any(), any(), any(), any(), any());
+        AlertIntake dupRow = store.find(TENANT, ALERT_ID).orElseThrow();
+        assertEquals(diagnosed.seenCount() + 1, dupRow.seenCount());
+        assertEquals("firing", dupRow.alertStatus());
+        assertEquals("diagnosed", dupRow.diagnosisStatus());
+        verify(llm, times(0)).streamChat(any(), any());
+        assertEquals(0, llmCalls.get(), "同世代重复 firing 不得重复调用 LLM");
+    }
+
+    private L2SemanticCacheService.CacheHit awaitL2Hit(String query) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            var hit = l2.lookup(query, TENANT, 3);
+            if (hit != null) return hit;
+            Thread.sleep(20);
+        }
+        fail("L2 旧世代答案未在 10s 内预热完成");
+        return null;
     }
 
     // ---------- helpers ----------

@@ -45,7 +45,9 @@ LLM/RAG 不可用时请求失败，台账无法表达「已落库但未诊断」
    重新置 firing、`seen_count+1` 并重置为未诊断重新走诊断，不自动关闭/改写人工事故单。
    每轮 firing 分配独立诊断世代并进入 SingleFlight 组键：resolved 清掉旧世代，
    旧世代在途答案（成功或失败）不得回填或阻断 refire 的新世代，同世代并发重复
-   firing 仍正常合流。
+   firing 仍正常合流。L1 缓存键按世代命名（`fp:gen=<N>`），同世代复用、新世代
+   不命中旧条目；webhook 告警世代跳过跨世代共享的 L2 语义缓存读写，确保
+   resolved 前的旧成功答案不会被 refire 回放，非告警 chat 的 L1/L2 行为不变。
 5. **先落库再诊断，失败保持未诊断**：V17 给 `alert_intake` 增加
    `diagnosis_status VARCHAR(16) NOT NULL DEFAULT 'undiagnosed'`（取值闭集
    `undiagnosed | diagnosed`）。每条 firing 先写入台账（firing + undiagnosed），

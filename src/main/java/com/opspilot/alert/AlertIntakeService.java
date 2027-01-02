@@ -215,6 +215,13 @@ public class AlertIntakeService {
         }
     }
 
+    /** 仅用于包内测试/诊断观察：当前活动诊断世代；无活动世代返回 0。 */
+    long activeDiagnosisGeneration(String tenant, String alertId) {
+        if (tenant == null || tenant.isBlank() || alertId == null || alertId.isBlank()) return 0L;
+        Long generation = activeDiagnosisGenerations.get(generationKey(tenant, alertId));
+        return generation == null ? 0L : generation;
+    }
+
     /**
      * 面板读取（AC4）：跨租户、{@code last_seen DESC}。返回
      * {@code {alerts, nextSince, retention_days, max_per_tenant, truncated}}。

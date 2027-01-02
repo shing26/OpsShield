@@ -69,7 +69,9 @@ receivers:
   `skipped`。`resolved` 只关闭既有行、不新建；重复 resolved 幂等返回
   `already_resolved`；未知 alertId 返回 `unknown` 零插入；resolved 后再 firing 重开同一行，
   并分配新的诊断世代：世代号进入 SingleFlight 组键，旧世代在途结果（成功或失败）
-  不会回填或阻断新世代，同世代并发重复 firing 仍合流。
+  不会回填或阻断新世代，同世代并发重复 firing 仍合流；L1 缓存键带世代
+  （`fp:gen=<N>`），webhook 告警世代跳过共享 L2 语义缓存读写，旧成功答案不会被
+  新世代回放（非告警 chat 的 L1/L2 行为不变）。
 - **文本清洗**：摘要取 `annotations.summary`（缺失取 `description`），去控制字符/折叠空白，
   按既有台账列宽截断（summary 200 / service 128 / env 32 / error_code 64 /
   trace_id 64）；永不因脏字段 500。

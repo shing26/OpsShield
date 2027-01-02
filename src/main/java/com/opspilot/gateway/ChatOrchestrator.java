@@ -334,6 +334,12 @@ public class ChatOrchestrator {
         // 全文+引用（引擎层过滤管不到"共享在途结果"这条旁路）。权限维度必须完备：
         // 租户×密级（ADR-0008），与 L1 key 的 cache:l1:<tenant>:<level>: 同构。
         String sfKey = singleFlightKey(user, fp, alertGeneration);
+        // OS-ALERT-1 P1-3：resolved→refire 的新世代不能命中旧世代缓存答案。L1 用世代后缀
+        // 命名（fp 恒为 32hex，无碰撞）；L2 是语义相似检索、没有世代键位，且给 query 追加
+        // 后缀在真实 embedding 下仍可能 >0.95 命中旧条目，故 webhook 告警世代跳过 L2 读写
+        // （同世代并发仍由单飞合流、顺序重复仍命中同世代 L1；非告警 chat 行为不变）。
+        String cacheFp = cacheFingerprint(fp, alertGeneration);
+        boolean skipSemanticCache = alertGeneration > 0;
         SingleFlight.Registration reg = singleFlight.getOrCreate(sfKey);
         if (!reg.leader()) {
             String shared = reg.future().get(90, TimeUnit.SECONDS);
@@ -379,7 +385,7 @@ public class ChatOrchestrator {
                 return;
             }
 
-            String cached = l1.get(user.tenantId(), user.authLevel(), fp);
+            String cached = l1.get(user.tenantId(), user.authLevel(), cacheFp);
             if (cached != null) {
                 metrics.l1Hit();
                 reg.future().complete(cached);
@@ -388,18 +394,19 @@ public class ChatOrchestrator {
             }
             // G1：L2 档位直出 SOP，语义检索/缓存写入都没有意义——先查 L2 只会多等一次 embedding
             // 超时（上游整体挂掉时首字节从 0 变成 15s）。L2 档位跳过 lookup/store。
-            L2SemanticCacheService.CacheHit l2hit = level == Level.L2
+            L2SemanticCacheService.CacheHit l2hit = level == Level.L2 || skipSemanticCache
                     ? null
                     : l2.lookup(query, user.tenantId(), user.authLevel());
             if (l2hit != null) {
                 metrics.l2Hit();
                 String json = l2hit.payloadJson();   // 含 refs，回放溯源完整
-                l1.put(user.tenantId(), user.authLevel(), fp, json);
+                l1.put(user.tenantId(), user.authLevel(), cacheFp, json);
                 reg.future().complete(json);
                 replay(sink, json, "L2", false, fp, t0, user, query, via, source);
                 return;
             }
-            String json = runPipeline(req, user, sink, fp, t0, via, source);
+            String json = runPipeline(req, user, sink, fp, cacheFp, skipSemanticCache,
+                    t0, via, source);
             reg.future().complete(json);
         } catch (Exception e) {
             reg.future().completeExceptionally(e);
@@ -411,7 +418,8 @@ public class ChatOrchestrator {
 
     /** leader 全链路：降级判定 → 检索 → LLM 流式（或 SOP 直出）→ 写缓存。返回答案 JSON。 */
     private String runPipeline(ChatRequest req, UserContext user, ChatSink sink,
-                               String fp, long t0, String via, String source) throws Exception {
+                               String fp, String cacheFp, boolean skipSemanticCache,
+                               long t0, String via, String source) throws Exception {
         Level level = degrade.current();
         String query = req.query();
 
@@ -478,7 +486,7 @@ public class ChatOrchestrator {
             sink.delta(refusal);
             sink.deliver(new DeliveryOutcome.Completed(
                     new TtftTiming(t0, refusalNano), p, AnswerDelivery.STREAMED));
-            l1.put(user.tenantId(), user.authLevel(), fp, json);
+            l1.put(user.tenantId(), user.authLevel(), cacheFp, json);
             audit.log(user, "chat", via, source, query, fp, "none", outcome.mode(), true, 0,
                     (System.nanoTime() - t0) / 1_000_000, null, null, 0, 0,
                     stageTimings(outcome, 0, 0, 0),   // 拒答在 LLM 前 return：llm/l2_store 恒 0（测了且为 0）
@@ -531,7 +539,7 @@ public class ChatOrchestrator {
             AnswerPayload p = new AnswerPayload(answer, refs, actions, outcome.mode(), outcome.fastPath(),
                     maxAuth, user.tenantId(), false, List.of());
             String json = mapper.writeValueAsString(p);
-            l1.put(user.tenantId(), user.authLevel(), fp, json);
+            l1.put(user.tenantId(), user.authLevel(), cacheFp, json);
             long ftNano = firstTokenNano.get();
             long llmMs = (System.nanoTime() - llmStartNano) / 1_000_000;
             long llmTtftMs = ftNano == 0 ? llmMs : (ftNano - llmStartNano) / 1_000_000;
@@ -544,10 +552,14 @@ public class ChatOrchestrator {
                     new TtftTiming(t0, ftNano == 0 ? System.nanoTime() : ftNano), p,
                     AnswerDelivery.STREAMED));
             // 口径变更（G1）：L2 写入已异步，stage_ms.l2_store 记录的是"入队开销"而不是磁盘/网络写入耗时。
-            // 仍要测：入队也可能因执行器拒绝/队列慢而变慢；把它留成 0 会违反本仓"0=测了且为 0"的纪律。
-            long l2EnqueueNano = System.nanoTime();
-            asyncStoreL2(query, json, maxAuth, user.tenantId());
-            long l2EnqueueMs = (System.nanoTime() - l2EnqueueNano) / 1_000_000;
+            // 仍要测：入队也可能因执行器拒绝/队列慢而变慢；webhook 告警世代（P1-3）跳过共享 L2，
+            // 此时没有入队动作，l2_store 记 0。
+            long l2EnqueueMs = 0;
+            if (!skipSemanticCache) {
+                long l2EnqueueNano = System.nanoTime();
+                asyncStoreL2(query, json, maxAuth, user.tenantId());
+                l2EnqueueMs = (System.nanoTime() - l2EnqueueNano) / 1_000_000;
+            }
             audit.log(user, "chat", via, source, query, fp, "none", outcome.mode(), false, maxAuth,
                     (System.nanoTime() - t0) / 1_000_000, null, masked > 0 ? masked : null,
                     refs.size(), actions.size(),
@@ -656,6 +668,14 @@ public class ChatOrchestrator {
     static String singleFlightKey(UserContext user, String fp, long alertGeneration) {
         String base = singleFlightKey(user, fp);
         return alertGeneration > 0 ? base + ":gen=" + alertGeneration : base;
+    }
+
+    /**
+     * 告警世代 L1 缓存键：同世代复用、跨世代隔离。{@code fp} 恒为 32 位十六进制，
+     * 追加 {@code :gen=} 不会与任何合法指纹碰撞；非告警/旧路径（generation<=0）原样返回。
+     */
+    static String cacheFingerprint(String fp, long alertGeneration) {
+        return alertGeneration > 0 ? fp + ":gen=" + alertGeneration : fp;
     }
 
     /**
