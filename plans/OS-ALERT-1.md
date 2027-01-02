@@ -45,6 +45,8 @@
 - `src/test/java/com/opspilot/auth/FlywayMigrationTest.java`（仅新增 V17 断言）
 - `src/test/java/com/opspilot/store/it/PostgresStoreStorageIT.java`（仅新增 V17/
   resolved/诊断状态 SQL 断言）
+- `src/test/java/com/opspilot/store/it/PostgresMigrationStorageIT.java`（仅把迁移计数
+  16→17 与 V1..V17 断言同步到 V17；属于新增迁移的机械约束，不改其它断言）
 - `src/test/resources/alertmanager/**`（真实 Alertmanager 格式回放样本 JSON）
 - `.env.example`（仅新增 `ALERT_WEBHOOK_*` 空占位，不含真实凭据）
 - `docs/adr/0058-alertmanager-webhook-adapter.md`
@@ -205,6 +207,9 @@ E:/java/apache-maven-3.9.14/bin/mvn.cmd -o -B -Dtest="AlertIntakeServiceTest,Ale
 # 全量 Java 测试（含空库迁移与 H2 存储）
 E:/java/apache-maven-3.9.14/bin/mvn.cmd -o -B test
 
+# 真栈迁移计数（可选：本机有 Docker 时）
+E:/java/apache-maven-3.9.14/bin/mvn.cmd -o -B -Pstorage-it -Dtest="PostgresMigrationStorageIT,PostgresStoreStorageIT" -Djacoco.skip=true test
+
 # 全量离线护栏
 python -m pytest offline/tests -q
 python scripts/check_public_copy.py --check
@@ -238,3 +243,6 @@ git status --short                                  # 仍须为空
 
 - 2027-01-02：冻结（基线 `2217f462f906234c46604df6032b9ec7e0fb8f4d`）。仅覆盖 item 297；
   飞书外发批已改号 OS-ALERT-2，不在本契约。冻结后仅 Planner 可按规范记录修订。
+- 2027-01-02：修订（实现前勘察发现）——`PostgresMigrationStorageIT` 硬编码迁移计数
+  `CONTRACT_MIGRATIONS = 16`，新增 V17 后必须同步为 17（及 V1..V17 断言），故加入
+  Allowed paths；仅此一处机械断言，无其它扩范围。
