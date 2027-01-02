@@ -53,6 +53,7 @@
 - `docs/ops/alertmanager-webhook.md`
 - `docs/CONTEXT.md`（仅新增/修订告警入口与适配器词条）
 - `docs/repo-map.md`（仅登记新入口/文件）
+- `README.md`（仅机械同步 Java 测试计数 806→826 与 ADR 篇数 57→58，不含其它改动）
 - `offline/doc_numbers.json`（仅当文档/测试计数变化时同步）
 
 **登记为不得改动**：`src/main/java/com/opspilot/retrieval/**`、`src/main/java/com/opspilot/llm/**`
@@ -246,3 +247,7 @@ git status --short                                  # 仍须为空
 - 2027-01-02：修订（实现前勘察发现）——`PostgresMigrationStorageIT` 硬编码迁移计数
   `CONTRACT_MIGRATIONS = 16`，新增 V17 后必须同步为 17（及 V1..V17 断言），故加入
   Allowed paths；仅此一处机械断言，无其它扩范围。
+- 2027-01-02：修订（实现后验证发现）——新增 20 个 `@Test`（806→826）与 ADR-0058
+  （57→58）后，`python offline/doc_numbers.py --check` 与 `offline/tests/test_doc_numbers.py`
+  因 `README.md` 计数引用陈旧而失败；经协调方批准把 `README.md` 加入 Allowed paths，仅机械
+  同步测试数 806→826（badge 数字 / alt / 正文）与 ADR 篇数 57→58（两处）；无其它 README 改动。
