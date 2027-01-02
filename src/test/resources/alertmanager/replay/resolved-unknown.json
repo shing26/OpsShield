@@ -1,0 +1,29 @@
+{
+  "version": "4",
+  "groupKey": "{}/{alertname=\"OpsPilotNeverFired\"}",
+  "truncatedAlerts": 0,
+  "status": "resolved",
+  "receiver": "opspilot-gateway",
+  "groupLabels": {
+    "alertname": "OpsPilotNeverFired"
+  },
+  "commonLabels": {},
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093",
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "OpsPilotNeverFired",
+        "job": "opspilot"
+      },
+      "annotations": {
+        "summary": "没有 firing 行的 resolved"
+      },
+      "startsAt": "2026-12-30T02:10:00.000Z",
+      "endsAt": "2026-12-30T02:12:00.000Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "ffffffffffffffff"
+    }
+  ]
+}

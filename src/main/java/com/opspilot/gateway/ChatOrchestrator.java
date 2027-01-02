@@ -128,7 +128,7 @@ public class ChatOrchestrator {
 
     /** 兼容旧调用（单测/内部工具）：不占准入许可。 */
     public void submit(ChatRequest req, UserContext user, ChatSink sink, String via) {
-        submit(req, user, sink, via, null);
+        submit(req, user, sink, via, null, false, 0L);
     }
 
     /** 异步编排：错误经 Failed 终态收尾（协议各自决定呈现），degrade.enter/exit 维护在飞计数。
@@ -141,9 +141,31 @@ public class ChatOrchestrator {
      */
     public void submit(ChatRequest req, UserContext user, ChatSink sink, String via,
                        AdmissionGate.Permit permit) {
+        submit(req, user, sink, via, permit, false, 0L);
+    }
+
+    /**
+     * OS-ALERT-1：Alertmanager webhook 已在网关入口先落库（保证推理不可用时不丢告警），
+     * 故用 {@code skipIntakeRecord=true} 避免同一投递在台账里被记两次 seen_count；
+     * 诊断终态仍由本次编排的 sink 包装统一回填 diagnosis_status。
+     */
+    public void submit(ChatRequest req, UserContext user, ChatSink sink, String via,
+                       AdmissionGate.Permit permit, boolean skipIntakeRecord) {
+        submit(req, user, sink, via, permit, skipIntakeRecord, 0L);
+    }
+
+    /**
+     * OS-ALERT-1 P1-3：webhook 每轮 firing 携带一个世代号（resolved 关闭后作废，refire 重新分配）。
+     * 世代进入 SingleFlight 组键，保证旧世代在途诊断不能被 refire 的新世代复用；诊断终态回填也
+     * 只在世代仍有效时生效。{@code alertGeneration<=0} 时行为与既有路径逐字一致。
+     */
+    public void submit(ChatRequest req, UserContext user, ChatSink sink, String via,
+                       AdmissionGate.Permit permit, boolean skipIntakeRecord,
+                       long alertGeneration) {
+        ChatSink effective = diagnosisTrackingSink(req, user, sink, alertGeneration);
         if (shuttingDown) {
             if (permit != null) permit.release();
-            sink.deliver(new DeliveryOutcome.Failed(
+            effective.deliver(new DeliveryOutcome.Failed(
                     new IllegalStateException("gateway is shutting down"), List.of(), List.of()));
             return;
         }
@@ -161,7 +183,7 @@ public class ChatOrchestrator {
                 degrade.enter();
                 long startedNano = System.nanoTime();
                 try {
-                    handle(req, user, sink, via);
+                    handle(req, user, effective, via, skipIntakeRecord, alertGeneration);
                     metrics.requestDuration((System.nanoTime() - startedNano) / 1_000_000, true);
                 } catch (ClientAbortedException aborted) {
                     // 客户端已断：不计 LLM 失败（不是上游的错），不写缓存；审计由 chat_failed 的
@@ -170,17 +192,17 @@ public class ChatOrchestrator {
                     auditAborted(req, user, via, aborted);
                     metrics.requestAborted();
                     metrics.requestDuration((System.nanoTime() - startedNano) / 1_000_000, false);
-                    sink.deliver(new DeliveryOutcome.Failed(aborted, List.of(), List.of()));
+                    effective.deliver(new DeliveryOutcome.Failed(aborted, List.of(), List.of()));
                 } catch (FailedWithContract fc) {
                     logWarn(fc.getCause());
                     auditFailed(req, user, via, fc.getCause());
                     metrics.requestDuration((System.nanoTime() - startedNano) / 1_000_000, false);
-                    sink.deliver(new DeliveryOutcome.Failed(fc.getCause(), fc.refs(), fc.actions()));
+                    effective.deliver(new DeliveryOutcome.Failed(fc.getCause(), fc.refs(), fc.actions()));
                 } catch (Exception e) {
                     logWarn(e);
                     auditFailed(req, user, via, e);
                     metrics.requestDuration((System.nanoTime() - startedNano) / 1_000_000, false);
-                    sink.deliver(new DeliveryOutcome.Failed(e, List.of(), List.of()));
+                    effective.deliver(new DeliveryOutcome.Failed(e, List.of(), List.of()));
                 } finally {
                     degrade.exit();
                     inFlight.decrementAndGet();
@@ -222,7 +244,60 @@ public class ChatOrchestrator {
         }
     }
 
-    private void handle(ChatRequest req, UserContext user, ChatSink sink, String via) throws Exception {
+    /**
+     * 告警诊断终态回填（ADR-0058）：只有经真实检索 + LLM 生成、非拒答/非 SOP 的答案才算
+     * diagnosed；拒答、澄清、L2 SOP 与失败一律不冒充已诊断。只对 source=alert ∧ alertId
+     * 生效，人工提问不受影响。台账写失败只 warn，不改变原交付。
+     */
+    private ChatSink diagnosisTrackingSink(ChatRequest req, UserContext user, ChatSink sink,
+                                           long alertGeneration) {
+        String alertId = req.alertIdOrNull();
+        if (alertIntake == null || alertId == null || !"alert".equals(req.sourceOrDefault())) {
+            return sink;
+        }
+        return new ChatSink() {
+            @Override
+            public void meta(Meta meta) {
+                sink.meta(meta);
+            }
+
+            @Override
+            public void delta(String token) {
+                sink.delta(token);
+            }
+
+            @Override
+            public boolean aborted() {
+                return sink.aborted();
+            }
+
+            @Override
+            public void deliver(DeliveryOutcome outcome) {
+                boolean diagnosed = false;
+                if (outcome instanceof DeliveryOutcome.Completed completed) {
+                    AnswerPayload p = completed.payload();
+                    diagnosed = p != null && !p.refused()
+                            && p.answer() != null && !p.answer().isBlank()
+                            && !"sop_fallback".equals(p.mode())
+                            && !"clarify".equals(p.mode());
+                }
+                try {
+                    if (alertGeneration > 0) {
+                        alertIntake.markDiagnosisForGeneration(user.tenantId(), alertId,
+                                alertGeneration, diagnosed);
+                    } else {
+                        alertIntake.markDiagnosis(user.tenantId(), alertId, diagnosed);
+                    }
+                } catch (Exception e) {
+                    log.warn("alert diagnosis status update failed (best-effort): {}", e.toString());
+                }
+                sink.deliver(outcome);
+            }
+        };
+    }
+
+    private void handle(ChatRequest req, UserContext user, ChatSink sink, String via,
+                        boolean skipIntakeRecord, long alertGeneration) throws Exception {
         // G1：SSE 客户端可能在首字节前就断开（等待检索/上游时最常见）。入口先判一次，
         // 避免为一个已死的连接跑完检索、精排、LLM 与缓存写。
         if (sink.aborted()) {
@@ -242,7 +317,7 @@ public class ChatOrchestrator {
         // 告警台账（ADR-0035 / 契约 AC2）：只记真实告警请求，且**必须 best-effort**——
         // 台账坏了不能拖垮排障。errorCode/alertStatus 不在 ChatRequest 里（桥不发送），
         // 故如实落空，不从前端文案猜测。
-        if ("alert".equals(source) && alertId != null && alertIntake != null) {
+        if (!skipIntakeRecord && "alert".equals(source) && alertId != null && alertIntake != null) {
             try {
                 alertIntake.record(user.tenantId(), alertId,
                         org.slf4j.MDC.get(com.opspilot.metrics.RequestIdFilter.TRACE_KEY),
@@ -258,7 +333,13 @@ public class ChatOrchestrator {
         // 2026-09-11 QA P0-1：key 曾缺 tenant——跨租户同密级并发风暴下 follower 回放 leader
         // 全文+引用（引擎层过滤管不到"共享在途结果"这条旁路）。权限维度必须完备：
         // 租户×密级（ADR-0008），与 L1 key 的 cache:l1:<tenant>:<level>: 同构。
-        String sfKey = singleFlightKey(user, fp);
+        String sfKey = singleFlightKey(user, fp, alertGeneration);
+        // OS-ALERT-1 P1-3：resolved→refire 的新世代不能命中旧世代缓存答案。L1 用世代后缀
+        // 命名（fp 恒为 32hex，无碰撞）；L2 是语义相似检索、没有世代键位，且给 query 追加
+        // 后缀在真实 embedding 下仍可能 >0.95 命中旧条目，故 webhook 告警世代跳过 L2 读写
+        // （同世代并发仍由单飞合流、顺序重复仍命中同世代 L1；非告警 chat 行为不变）。
+        String cacheFp = cacheFingerprint(fp, alertGeneration);
+        boolean skipSemanticCache = alertGeneration > 0;
         SingleFlight.Registration reg = singleFlight.getOrCreate(sfKey);
         if (!reg.leader()) {
             String shared = reg.future().get(90, TimeUnit.SECONDS);
@@ -304,7 +385,7 @@ public class ChatOrchestrator {
                 return;
             }
 
-            String cached = l1.get(user.tenantId(), user.authLevel(), fp);
+            String cached = l1.get(user.tenantId(), user.authLevel(), cacheFp);
             if (cached != null) {
                 metrics.l1Hit();
                 reg.future().complete(cached);
@@ -313,18 +394,19 @@ public class ChatOrchestrator {
             }
             // G1：L2 档位直出 SOP，语义检索/缓存写入都没有意义——先查 L2 只会多等一次 embedding
             // 超时（上游整体挂掉时首字节从 0 变成 15s）。L2 档位跳过 lookup/store。
-            L2SemanticCacheService.CacheHit l2hit = level == Level.L2
+            L2SemanticCacheService.CacheHit l2hit = level == Level.L2 || skipSemanticCache
                     ? null
                     : l2.lookup(query, user.tenantId(), user.authLevel());
             if (l2hit != null) {
                 metrics.l2Hit();
                 String json = l2hit.payloadJson();   // 含 refs，回放溯源完整
-                l1.put(user.tenantId(), user.authLevel(), fp, json);
+                l1.put(user.tenantId(), user.authLevel(), cacheFp, json);
                 reg.future().complete(json);
                 replay(sink, json, "L2", false, fp, t0, user, query, via, source);
                 return;
             }
-            String json = runPipeline(req, user, sink, fp, t0, via, source);
+            String json = runPipeline(req, user, sink, fp, cacheFp, skipSemanticCache,
+                    t0, via, source);
             reg.future().complete(json);
         } catch (Exception e) {
             reg.future().completeExceptionally(e);
@@ -336,7 +418,8 @@ public class ChatOrchestrator {
 
     /** leader 全链路：降级判定 → 检索 → LLM 流式（或 SOP 直出）→ 写缓存。返回答案 JSON。 */
     private String runPipeline(ChatRequest req, UserContext user, ChatSink sink,
-                               String fp, long t0, String via, String source) throws Exception {
+                               String fp, String cacheFp, boolean skipSemanticCache,
+                               long t0, String via, String source) throws Exception {
         Level level = degrade.current();
         String query = req.query();
 
@@ -403,7 +486,7 @@ public class ChatOrchestrator {
             sink.delta(refusal);
             sink.deliver(new DeliveryOutcome.Completed(
                     new TtftTiming(t0, refusalNano), p, AnswerDelivery.STREAMED));
-            l1.put(user.tenantId(), user.authLevel(), fp, json);
+            l1.put(user.tenantId(), user.authLevel(), cacheFp, json);
             audit.log(user, "chat", via, source, query, fp, "none", outcome.mode(), true, 0,
                     (System.nanoTime() - t0) / 1_000_000, null, null, 0, 0,
                     stageTimings(outcome, 0, 0, 0),   // 拒答在 LLM 前 return：llm/l2_store 恒 0（测了且为 0）
@@ -456,7 +539,7 @@ public class ChatOrchestrator {
             AnswerPayload p = new AnswerPayload(answer, refs, actions, outcome.mode(), outcome.fastPath(),
                     maxAuth, user.tenantId(), false, List.of());
             String json = mapper.writeValueAsString(p);
-            l1.put(user.tenantId(), user.authLevel(), fp, json);
+            l1.put(user.tenantId(), user.authLevel(), cacheFp, json);
             long ftNano = firstTokenNano.get();
             long llmMs = (System.nanoTime() - llmStartNano) / 1_000_000;
             long llmTtftMs = ftNano == 0 ? llmMs : (ftNano - llmStartNano) / 1_000_000;
@@ -469,10 +552,14 @@ public class ChatOrchestrator {
                     new TtftTiming(t0, ftNano == 0 ? System.nanoTime() : ftNano), p,
                     AnswerDelivery.STREAMED));
             // 口径变更（G1）：L2 写入已异步，stage_ms.l2_store 记录的是"入队开销"而不是磁盘/网络写入耗时。
-            // 仍要测：入队也可能因执行器拒绝/队列慢而变慢；把它留成 0 会违反本仓"0=测了且为 0"的纪律。
-            long l2EnqueueNano = System.nanoTime();
-            asyncStoreL2(query, json, maxAuth, user.tenantId());
-            long l2EnqueueMs = (System.nanoTime() - l2EnqueueNano) / 1_000_000;
+            // 仍要测：入队也可能因执行器拒绝/队列慢而变慢；webhook 告警世代（P1-3）跳过共享 L2，
+            // 此时没有入队动作，l2_store 记 0。
+            long l2EnqueueMs = 0;
+            if (!skipSemanticCache) {
+                long l2EnqueueNano = System.nanoTime();
+                asyncStoreL2(query, json, maxAuth, user.tenantId());
+                l2EnqueueMs = (System.nanoTime() - l2EnqueueNano) / 1_000_000;
+            }
             audit.log(user, "chat", via, source, query, fp, "none", outcome.mode(), false, maxAuth,
                     (System.nanoTime() - t0) / 1_000_000, null, masked > 0 ? masked : null,
                     refs.size(), actions.size(),
@@ -572,6 +659,23 @@ public class ChatOrchestrator {
     /** Single-Flight 组键 = 租户+指纹+密级（P0-1 修复：租户是第一字段，跨租户永不共组）。 */
     static String singleFlightKey(UserContext user, String fp) {
         return user.tenantId() + ":" + fp + ":" + user.authLevel();
+    }
+
+    /**
+     * 告警诊断世代键：同世代并发重复 firing 仍合流（同 key）；resolved 后 refire 的新世代
+     * 使用不同 key，避免复用旧在途 future。{@code alertGeneration<=0} 不加后缀，既有键不变。
+     */
+    static String singleFlightKey(UserContext user, String fp, long alertGeneration) {
+        String base = singleFlightKey(user, fp);
+        return alertGeneration > 0 ? base + ":gen=" + alertGeneration : base;
+    }
+
+    /**
+     * 告警世代 L1 缓存键：同世代复用、跨世代隔离。{@code fp} 恒为 32 位十六进制，
+     * 追加 {@code :gen=} 不会与任何合法指纹碰撞；非告警/旧路径（generation<=0）原样返回。
+     */
+    static String cacheFingerprint(String fp, long alertGeneration) {
+        return alertGeneration > 0 ? fp + ":gen=" + alertGeneration : fp;
     }
 
     /**

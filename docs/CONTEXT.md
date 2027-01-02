@@ -303,6 +303,12 @@ _对外_: 无对外别名。_Avoid_: A/B 测试（这里是离线三档对照，
 **告警回看（Alert History Browse）**:
 在保留窗口内逐页读取老告警的能力（`GET /api/v1/admin/alerts/history`，[ADR-0047](adr/0047-alert-history-cursor.md)）。排序键统一为 `(last_seen DESC, tenant DESC, alert_id DESC)`；游标是不透明键集位置（微秒时间 + 租户 + 告警 ID），只表达"下一页从哪开始"，不是授权凭据——端点仍是平台门禁，跨租户可见性与 `/alerts/recent` 相同。轮询继续用 `/alerts/recent?since=` 拉增量，两者分工明确：回看负责历史深度，水位负责新告警。行被 `touch` 后前移、被保留任务删除后会从后续页消失，刷新即最新（键集分页对可变排序键的快照边界）。**只覆盖保留窗口，不是永久历史**：窗口之外没有读取路径。_对外_: 无对外别名。_Avoid_: 告警历史归档（暗示永久存储）、全量搜索（本切片无筛选/搜索）
 
+**Alertmanager Webhook 适配器（Alertmanager Webhook Adapter）**:
+网关原生入口 `POST /api/v1/integrations/alertmanager/webhook`，接收标准 Alertmanager webhook JSON（[ADR-0058](adr/0058-alertmanager-webhook-adapter.md)）：按 `fingerprint`（缺失/非法时按清洗后的 labels 派生 32 位十六进制，仍空落 `am-unlabeled`）映射到既有 `alertId` 与 `FingerprintService.identity` 收敛键，`status` 不参与身份；`resolved` 只关闭既有 `(tenant, alert_id)` 行且幂等；组关联仍为 `groupKey`+最早 `startsAt` 的 `am-<32hex>` `trace_id`。安全默认关闭——token 与 tenant 由配置提供（任一为空即 404 零写入），Bearer 机器鉴权，`tenant` 永不来自 payload/query/header。_对外_: 无对外别名。_Avoid_: 告警源平台化（本切片只接 Alertmanager 标准协议）、替换 `scripts/alert_bridge.py`（既有桥保留）
+
+**告警诊断状态（Alert Diagnosis Status）**:
+告警台账上的诊断结论状态列 `diagnosis_status`（V17，闭集 `undiagnosed | diagnosed`，既有行缺省 `undiagnosed`）。firing 先落库为 `firing + undiagnosed` 再异步进入既有诊断链；准入/配额/检索/LLM 不可用、L2 SOP 兜底、拒答或澄清都保持 `undiagnosed` 且 webhook 返回 200，只有真实非拒答/非 SOP 答案（含缓存回放）才回填 `diagnosed`。它回答"这条告警有没有可信诊断结论"，与告警生命周期 `alert_status`（firing/resolved）严格分开。_对外_: 无对外别名。_Avoid_: 告警状态（会与 `alert_status` 混为一谈）、已处理（那是人工事故单的处置状态）
+
 ### 部署域
 
 **存储模式（Storage Mode）**:

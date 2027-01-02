@@ -32,7 +32,8 @@ public class AlertIntakeStore {
             instant(rs, "first_seen"),
             instant(rs, "last_seen"),
             rs.getInt("seen_count"),
-            rs.getString("incident_id"));
+            rs.getString("incident_id"),
+            rs.getString("diagnosis_status"));
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {
         Timestamp ts = rs.getTimestamp(column);
@@ -71,11 +72,53 @@ public class AlertIntakeStore {
 
     public void insert(AlertIntake row) {
         jdbc.update("INSERT INTO alert_intake (tenant, alert_id, trace_id, service, env, error_code, "
-                        + "summary, alert_status, first_seen, last_seen, seen_count, incident_id) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "summary, alert_status, first_seen, last_seen, seen_count, incident_id, "
+                        + "diagnosis_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 row.tenant(), row.alertId(), row.traceId(), row.service(), row.env(), row.errorCode(),
                 row.summary(), row.alertStatus(), Timestamp.from(row.firstSeen()),
-                Timestamp.from(row.lastSeen()), row.seenCount(), row.incidentId());
+                Timestamp.from(row.lastSeen()), row.seenCount(), row.incidentId(),
+                row.diagnosisStatus());
+    }
+
+    /**
+     * Alertmanager webhook 的 firing 写入（ADR-0058）：与 {@link #touch} 一样增量收敛，
+     * 但 alert_status 恒置 firing；从 resolved 重新 fire 时把诊断结论重置为 undiagnosed
+     * （上一轮事故的结论不能冒充新一轮已诊断）。同一 firing 期内已有诊断结论则保持。
+     */
+    public int touchFiring(String tenant, String alertId, String traceId, String summary,
+                           String service, String env, String errorCode, Instant now) {
+        return jdbc.update("UPDATE alert_intake SET seen_count = seen_count + 1, last_seen = ?, "
+                        + "trace_id = COALESCE(?, trace_id), summary = COALESCE(?, summary), "
+                        + "service = COALESCE(?, service), env = COALESCE(?, env), "
+                        + "error_code = COALESCE(?, error_code), "
+                        + "diagnosis_status = CASE WHEN alert_status = 'resolved' "
+                        + "THEN 'undiagnosed' ELSE diagnosis_status END, alert_status = 'firing' "
+                        + "WHERE tenant = ? AND alert_id = ?",
+                Timestamp.from(now), traceId, summary, service, env, errorCode, tenant, alertId);
+    }
+
+    /**
+     * resolved 关闭：只在首次从非 resolved 迁移时推进 last_seen，重复 resolved 返回 0
+     * （幂等，不刷新计数/时间）。
+     */
+    public int markResolved(String tenant, String alertId, Instant now) {
+        return jdbc.update("UPDATE alert_intake SET alert_status = 'resolved', last_seen = ? "
+                        + "WHERE tenant = ? AND alert_id = ? AND alert_status <> 'resolved'",
+                Timestamp.from(now), tenant, alertId);
+    }
+
+    public int markDiagnosed(String tenant, String alertId) {
+        return jdbc.update("UPDATE alert_intake SET diagnosis_status = 'diagnosed' "
+                        + "WHERE tenant = ? AND alert_id = ? AND alert_status = 'firing'",
+                tenant, alertId);
+    }
+
+    /** 失败/拒答/SOP 只把尚未诊断的行保持/归一到 undiagnosed；已诊断不因一次重试失败被抹掉。 */
+    public int markUndiagnosed(String tenant, String alertId) {
+        return jdbc.update("UPDATE alert_intake SET diagnosis_status = 'undiagnosed' "
+                        + "WHERE tenant = ? AND alert_id = ? AND alert_status = 'firing' "
+                        + "AND diagnosis_status <> 'diagnosed'",
+                tenant, alertId);
     }
 
     /**

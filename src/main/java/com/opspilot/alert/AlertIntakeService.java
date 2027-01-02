@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -40,6 +42,7 @@ public class AlertIntakeService {
     private static final int MAX_TRACE = 64;
     private static final int MAX_LIMIT = 200;
     private static final int DEFAULT_HISTORY_LIMIT = 50;
+    private static final int GENERATION_LOCK_STRIPES = 64;
     private static final Set<String> PRIORITIES = Set.of("P1", "P2", "P3");
 
     private final AlertIntakeStore store;
@@ -47,6 +50,10 @@ public class AlertIntakeService {
     private final AuditService audit;
     private final OpsPilotProperties props;
     private final ObjectMapper json;
+    private final AtomicLong diagnosisGenerationSeq = new AtomicLong();
+    private final ConcurrentHashMap<String, Long> activeDiagnosisGenerations =
+            new ConcurrentHashMap<>();
+    private final Object[] generationLocks = createGenerationLocks();
 
     public AlertIntakeService(AlertIntakeStore store, IncidentService incidents, AuditService audit,
                               OpsPilotProperties props, ObjectMapper json) {
@@ -91,6 +98,128 @@ public class AlertIntakeService {
             log.warn("alert intake record failed (best-effort): tenant={} alertId={} err={}",
                     tenant, alertId, ex.toString());
         }
+    }
+
+    /**
+     * Alertmanager webhook 的 firing 落库（ADR-0058）：先落库再诊断，保证推理不可用时告警
+     * 不丢。与 {@link #record} 同为 best-effort：台账坏了不能把 webhook 变成 5xx，
+     * 也不阻断诊断链路。同一 firing 期的诊断结论保持；resolved 后重新 firing 则重置为
+     * undiagnosed，直到拿到真实诊断答案。
+     */
+    public long recordFiring(String tenant, String alertId, String traceId, String summary,
+                             String service, String env, String errorCode) {
+        if (tenant == null || tenant.isBlank() || alertId == null || alertId.isBlank()) return 0L;
+        String s = truncOrNull(summary, MAX_SUMMARY);
+        String t = truncOrNull(traceId, MAX_TRACE);
+        String svc = truncOrNull(service, 128);
+        String e = truncOrNull(env, 32);
+        String code = truncOrNull(errorCode, 64);
+        Instant now = Instant.now();
+        String key = generationKey(tenant, alertId);
+        synchronized (generationLock(key)) {
+            long generation = activeDiagnosisGenerations.computeIfAbsent(
+                    key, ignored -> diagnosisGenerationSeq.incrementAndGet());
+            try {
+                int updated = store.touchFiring(tenant, alertId, t, s, svc, e, code, now);
+                if (updated == 0) {
+                    try {
+                        store.insert(new AlertIntake(tenant, alertId, t, orEmpty(svc), orEmpty(e),
+                                orEmpty(code), orEmpty(s), "firing", now, now, 1, null,
+                                AlertIntake.DIAGNOSIS_UNDIAGNOSED));
+                    } catch (DuplicateKeyException race) {
+                        store.touchFiring(tenant, alertId, t, s, svc, e, code, now);
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("alert firing record failed (best-effort): tenant={} alertId={} err={}",
+                        tenant, alertId, ex.toString());
+            }
+            return generation;
+        }
+    }
+
+    public enum ResolveOutcome {
+        RESOLVED,
+        ALREADY_RESOLVED,
+        UNKNOWN
+    }
+
+    /**
+     * resolved 关闭（ADR-0058）：只关闭既有台账行，不新建行、不提交诊断。重复 resolved
+     * 幂等（不改 seen_count/last_seen）；未知 resolved 返回 UNKNOWN 且零写入。
+     * 存储异常向上抛（webhook 回 500，让 Alertmanager 重试；与 best-effort 诊断落库不同）。
+     */
+    public ResolveOutcome resolve(String tenant, String alertId) {
+        if (tenant == null || tenant.isBlank() || alertId == null || alertId.isBlank()) {
+            return ResolveOutcome.UNKNOWN;
+        }
+        String key = generationKey(tenant, alertId);
+        synchronized (generationLock(key)) {
+            AlertIntake row = store.find(tenant, alertId).orElse(null);
+            if (row == null) {
+                activeDiagnosisGenerations.remove(key);
+                return ResolveOutcome.UNKNOWN;
+            }
+            if ("resolved".equalsIgnoreCase(row.alertStatus())) {
+                activeDiagnosisGenerations.remove(key);
+                return ResolveOutcome.ALREADY_RESOLVED;
+            }
+            int changed = store.markResolved(tenant, alertId, Instant.now());
+            if (changed > 0) {
+                activeDiagnosisGenerations.remove(key);
+                return ResolveOutcome.RESOLVED;
+            }
+            AlertIntake again = store.find(tenant, alertId).orElse(null);
+            if (again != null && "resolved".equalsIgnoreCase(again.alertStatus())) {
+                activeDiagnosisGenerations.remove(key);
+                return ResolveOutcome.ALREADY_RESOLVED;
+            }
+            return ResolveOutcome.UNKNOWN;
+        }
+    }
+
+    /**
+     * 诊断终态回填（best-effort）。只有真实答案（非拒答/非 SOP）才允许 diagnosed；
+     * 失败路径把尚未诊断的行保持/归一到 undiagnosed。已 resolved 的行不再被诊断回填改写。
+     */
+    public void markDiagnosis(String tenant, String alertId, boolean diagnosed) {
+        if (tenant == null || tenant.isBlank() || alertId == null || alertId.isBlank()) return;
+        try {
+            if (diagnosed) {
+                store.markDiagnosed(tenant, alertId);
+            } else {
+                store.markUndiagnosed(tenant, alertId);
+            }
+        } catch (Exception ex) {
+            log.warn("alert diagnosis status update failed (best-effort): tenant={} alertId={} err={}",
+                    tenant, alertId, ex.toString());
+        }
+    }
+
+    /**
+     * 世代受控的诊断回填（ADR-0058 / P1-3）：只有仍属于当前 firing 世代的编排才能回填
+     * diagnosis_status；resolved 已清掉世代、或 refire 已分配新世代时，旧在途答案（成功或
+     * 失败）直接丢弃，不能污染新一轮。检查与回填在同一把条纹锁内，避免 resolved→refire 竞态。
+     */
+    public void markDiagnosisForGeneration(String tenant, String alertId, long generation,
+                                           boolean diagnosed) {
+        if (tenant == null || tenant.isBlank() || alertId == null || alertId.isBlank()
+                || generation <= 0) {
+            return;
+        }
+        String key = generationKey(tenant, alertId);
+        synchronized (generationLock(key)) {
+            Long current = activeDiagnosisGenerations.get(key);
+            if (current == null || current.longValue() != generation) return;
+            markDiagnosis(tenant, alertId, diagnosed);
+        }
+    }
+
+    /** 仅用于包内测试/诊断观察：当前活动诊断世代；无活动世代返回 0。 */
+    long activeDiagnosisGeneration(String tenant, String alertId) {
+        if (tenant == null || tenant.isBlank() || alertId == null || alertId.isBlank()) return 0L;
+        Long generation = activeDiagnosisGenerations.get(generationKey(tenant, alertId));
+        return generation == null ? 0L : generation;
     }
 
     /**
@@ -206,9 +335,28 @@ public class AlertIntakeService {
         for (String tenant : store.tenants()) {
             overflow += store.deleteOverflow(tenant, props.alert().maxPerTenant());
         }
+        pruneInactiveGenerations();
         audit.logAdmin(null, "alert_retention", "ok",
                 "expired=" + expired + " overflow=" + overflow);
         return new CleanupResult(expired, overflow);
+    }
+
+    /** 清理已删除台账行对应的世代条目，避免长期运行累积无主 key。 */
+    private void pruneInactiveGenerations() {
+        if (activeDiagnosisGenerations.isEmpty()) return;
+        for (String key : activeDiagnosisGenerations.keySet()) {
+            int sep = key.indexOf('\u0000');
+            if (sep <= 0) continue;
+            try {
+                synchronized (generationLock(key)) {
+                    if (store.find(key.substring(0, sep), key.substring(sep + 1)).isEmpty()) {
+                        activeDiagnosisGenerations.remove(key);
+                    }
+                }
+            } catch (Exception e) {
+                log.debug("alert diagnosis generation prune skipped: {}", e.toString());
+            }
+        }
     }
 
     @Scheduled(cron = "${opspilot.alert.retention-cron:0 17 3 * * *}")
@@ -233,6 +381,7 @@ public class AlertIntakeService {
         m.put("errorCode", a.errorCode());
         m.put("summary", a.summary());
         m.put("alertStatus", a.alertStatus());
+        m.put("diagnosisStatus", a.diagnosisStatus());
         m.put("firstSeen", a.firstSeen() == null ? null : a.firstSeen().toEpochMilli());
         m.put("lastSeen", a.lastSeen() == null ? null : a.lastSeen().toEpochMilli());
         m.put("lastSeenMicros",
@@ -254,5 +403,19 @@ public class AlertIntakeService {
     /** insert 用：{@code alert_intake} 的文本列是 NOT NULL，缺席时落列默认值空串。 */
     private static String orEmpty(String s) {
         return s == null ? "" : s;
+    }
+
+    private static String generationKey(String tenant, String alertId) {
+        return tenant + "\u0000" + alertId;
+    }
+
+    private static Object[] createGenerationLocks() {
+        Object[] locks = new Object[GENERATION_LOCK_STRIPES];
+        for (int i = 0; i < locks.length; i++) locks[i] = new Object();
+        return locks;
+    }
+
+    private Object generationLock(String key) {
+        return generationLocks[Math.floorMod(key.hashCode(), generationLocks.length)];
     }
 }

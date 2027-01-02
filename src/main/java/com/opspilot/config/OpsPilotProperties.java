@@ -6,6 +6,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -86,7 +87,7 @@ public record OpsPilotProperties(
      */
     @Override
     public Alert alert() {
-        return alert == null ? new Alert(null, null) : alert;
+        return alert == null ? new Alert(null, null, null) : alert;
     }
 
     /** {@code citation} 的空值兜底：整段缺失时按 180 天 / 0.90 / 0.97 判定（与 application.yml 同口径）。 */
@@ -209,10 +210,43 @@ public record OpsPilotProperties(
      * Spring 绑定得到 null，而 {@code int} 会变 0 并撞 {@code @Min(1)}，把"没配"变成启动失败。
      * null 在紧凑构造器里归一到同一组默认值——与 {@code application.yml} 两处同口径。
      */
-    public record Alert(@Min(1) Integer retentionDays, @Min(1) Integer maxPerTenant) {
+    public record Alert(@Min(1) Integer retentionDays, @Min(1) Integer maxPerTenant,
+                        @Valid Webhook webhook) {
+        @org.springframework.boot.context.properties.bind.ConstructorBinding
         public Alert {
             if (retentionDays == null) retentionDays = 30;
             if (maxPerTenant == null) maxPerTenant = 500;
+        }
+
+        /** 旧两参兼容构造：webhook 段缺省 = 未启用（token/tenant 均空）。 */
+        public Alert(Integer retentionDays, Integer maxPerTenant) {
+            this(retentionDays, maxPerTenant, null);
+        }
+
+        public Webhook webhook() {
+            return webhook == null ? new Webhook(null, null, null, null) : webhook;
+        }
+
+        /**
+         * Alertmanager 原生 webhook 入口配置（ADR-0058）：token 与 tenant 任一为空即未启用，
+         * 端点 404 且零写入（安全默认关闭）。tenant 只来自这里，绝不信任 payload。
+         */
+        public record Webhook(
+                @Size(max = 256, message = "alert.webhook.token 超长（上限 256 字符）") String token,
+                @Size(max = 64, message = "alert.webhook.tenant 必须 ≤64 字符（与 JWT tenant 同口径）")
+                String tenant,
+                @Size(max = 64, message = "alert.webhook.subject 超长（上限 64 字符）") String subject,
+                @Min(1) @Max(3) Integer authLevel) {
+
+            public Webhook {
+                if (subject == null || subject.isBlank()) subject = "alertmanager";
+                if (authLevel == null) authLevel = 1;
+            }
+
+            /** 启用判据只有一处：缺 token 或缺 tenant 都视为未配置，不做未鉴权/无租户写入。 */
+            public boolean active() {
+                return token != null && !token.isBlank() && tenant != null && !tenant.isBlank();
+            }
         }
     }
 

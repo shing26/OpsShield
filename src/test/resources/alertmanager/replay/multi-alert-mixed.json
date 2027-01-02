@@ -1,0 +1,57 @@
+{
+  "version": "4",
+  "groupKey": "{}/{alertname=\"MultiGroup\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "opspilot-gateway",
+  "groupLabels": {
+    "alertname": "MultiGroup"
+  },
+  "commonLabels": {},
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093",
+  "alerts": [
+    {
+      "labels": {
+        "alertname": "MultiA",
+        "job": "job-a",
+        "error_code": "50001_ONE",
+        "env": "prod"
+      },
+      "annotations": {
+        "summary": "多告警 A（逐条 status 缺席，回退组级 firing）"
+      },
+      "startsAt": "2026-12-30T04:00:00.000Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "1111111111111111"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "MultiB",
+        "job": "job-b",
+        "error_code": "50002_TWO",
+        "env": "prod"
+      },
+      "annotations": {
+        "summary": "多告警 B"
+      },
+      "startsAt": "2026-12-30T04:01:00.000Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "2222222222222222"
+    },
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "MultiC",
+        "job": "job-c"
+      },
+      "annotations": {
+        "summary": "多告警 C（resolved，无既有行）"
+      },
+      "startsAt": "2026-12-30T04:02:00.000Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "3333333333333333"
+    }
+  ]
+}
