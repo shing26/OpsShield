@@ -1,0 +1,12 @@
+{
+  "version": "4",
+  "groupKey": "{}/{alertname=\"EmptyGroup\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "opspilot-gateway",
+  "groupLabels": {},
+  "commonLabels": {},
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093",
+  "alerts": []
+}

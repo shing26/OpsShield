@@ -1,0 +1,30 @@
+{
+  "version": "4",
+  "groupKey": "{}/{alertname=\"SecondGroup\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "opspilot-gateway",
+  "groupLabels": {
+    "alertname": "SecondGroup"
+  },
+  "commonLabels": {},
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "SecondA",
+        "job": "job-c",
+        "error_code": "50003_THREE",
+        "env": "prod"
+      },
+      "annotations": {
+        "summary": "第二组告警"
+      },
+      "startsAt": "2026-12-30T05:00:00.000Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "4444444444444444"
+    }
+  ]
+}

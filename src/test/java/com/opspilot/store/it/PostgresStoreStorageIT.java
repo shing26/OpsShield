@@ -148,6 +148,54 @@ class PostgresStoreStorageIT {
     }
 
     /**
+     * OS-ALERT-1：V17 diagnosis_status 在真实 PostgreSQL 上的生命周期契约——
+     * firing 先落 undiagnosed；诊断成功置 diagnosed（失败不回退已诊断）；resolved 幂等；
+     * resolved 后重开同一行时重置为 undiagnosed。
+     */
+    @Test
+    void alertDiagnosisLifecycleUsesV17Column() {
+        String alert = "am-0123456789abcdef";
+        Instant at = Instant.parse("2026-12-01T12:00:00.500Z");
+        alertStore.insert(new AlertIntake(TENANT, alert, "am-trace-1", "svc", "prod", "E1",
+                "first", "firing", at, at, 1, null));
+        AlertIntake inserted = alertStore.find(TENANT, alert).orElseThrow();
+        assertEquals("undiagnosed", inserted.diagnosisStatus(), "新行默认必须是未诊断");
+
+        Instant t2 = at.plusSeconds(30);
+        assertEquals(1, alertStore.touchFiring(TENANT, alert, "am-trace-2", "second", "svc",
+                "prod", "E1", t2));
+        AlertIntake refired = alertStore.find(TENANT, alert).orElseThrow();
+        assertEquals(2, refired.seenCount());
+        assertEquals("firing", refired.alertStatus());
+        assertEquals("undiagnosed", refired.diagnosisStatus());
+
+        assertEquals(1, alertStore.markDiagnosed(TENANT, alert));
+        assertEquals("diagnosed", alertStore.find(TENANT, alert).orElseThrow().diagnosisStatus());
+        // 失败/拒答/SOP 的 markUndiagnosed 不得把已诊断行退回未诊断。
+        assertEquals(0, alertStore.markUndiagnosed(TENANT, alert));
+        assertEquals("diagnosed", alertStore.find(TENANT, alert).orElseThrow().diagnosisStatus());
+
+        Instant t3 = at.plusSeconds(60);
+        assertEquals(1, alertStore.markResolved(TENANT, alert, t3));
+        AlertIntake resolved = alertStore.find(TENANT, alert).orElseThrow();
+        assertEquals("resolved", resolved.alertStatus());
+        assertEquals(0, alertStore.markResolved(TENANT, alert, at.plusSeconds(90)),
+                "重复 resolved 必须幂等返回 0");
+        assertEquals(t3, alertStore.find(TENANT, alert).orElseThrow().lastSeen());
+        assertEquals(0, alertStore.markDiagnosed(TENANT, alert),
+                "已 resolved 的行不得再被诊断回填改写");
+
+        Instant t4 = at.plusSeconds(120);
+        assertEquals(1, alertStore.touchFiring(TENANT, alert, "am-trace-3", "reopened", "svc",
+                "prod", "E1", t4));
+        AlertIntake reopened = alertStore.find(TENANT, alert).orElseThrow();
+        assertEquals(3, reopened.seenCount());
+        assertEquals("firing", reopened.alertStatus());
+        assertEquals("undiagnosed", reopened.diagnosisStatus(),
+                "resolved 后再次 firing 必须重置为未诊断（上一轮结论不能冒充本轮）");
+    }
+
+    /**
      * AC4：同一事故的并发评论追加。第一个事务持 {@code FOR UPDATE} 行锁不提交时，
      * 第二个事务必须阻塞在 lockIncident 上；第一个提交后两条评论都在，且顺序确定。
      */

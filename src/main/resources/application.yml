@@ -119,6 +119,14 @@ opspilot:
   alert:
     retention-days: ${ALERT_RETENTION_DAYS:30}
     max-per-tenant: ${ALERT_MAX_PER_TENANT:500}
+    # ADR-0058 / OS-ALERT-1：Alertmanager 标准 webhook 原生入口。
+    # 安全默认关闭——token 与 tenant 任一为空则 POST /api/v1/integrations/alertmanager/webhook
+    # 返回 404 且零写入；tenant 只来自本配置，绝不读取 payload 的 tenant/标签。
+    webhook:
+      token: ${ALERT_WEBHOOK_TOKEN:}
+      tenant: ${ALERT_WEBHOOK_TENANT:}
+      subject: ${ALERT_WEBHOOK_SUBJECT:alertmanager}
+      auth-level: ${ALERT_WEBHOOK_AUTH_LEVEL:1}
   # ADR-0039 引用时效：reviewed_at 距今天数超过阈值判 stale；缺失/非法/未来一律 unknown。
   # 只在 Ref 生成时计算一次，随载荷缓存（快照语义，回放不重算）。
   citation:

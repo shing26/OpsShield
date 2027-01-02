@@ -238,6 +238,25 @@ class FlywayMigrationTest {
         }
     }
 
+    /** V17 只新增诊断状态列：VARCHAR(16) NOT NULL DEFAULT 'undiagnosed'，旧行获得缺省值。 */
+    private static void assertAlertDiagnosisStatus(DataSource ds) throws Exception {
+        try (Connection c = ds.getConnection(); Statement st = c.createStatement()) {
+            try (ResultSet rs = st.executeQuery("SELECT DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT,"
+                    + " CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS"
+                    + " WHERE TABLE_NAME = 'ALERT_INTAKE' AND COLUMN_NAME = 'DIAGNOSIS_STATUS'")) {
+                assertTrue(rs.next(), "V17 必须新增 alert_intake.diagnosis_status 列");
+                assertTrue(rs.getString(1).toUpperCase(java.util.Locale.ROOT)
+                                .startsWith("CHARACTER VARYING"),
+                        "diagnosis_status 必须是 VARCHAR");
+                assertEquals(16, rs.getInt(4), "diagnosis_status 列宽必须为 16");
+                assertEquals("NO", rs.getString(2), "diagnosis_status 必须 NOT NULL");
+                String def = rs.getString(3);
+                assertTrue(def != null && def.toLowerCase(java.util.Locale.ROOT).contains("undiagnosed"),
+                        "diagnosis_status 默认值必须是 undiagnosed");
+            }
+        }
+    }
+
     @Test
     void v6UpgradesExistingV5DataAndAddsAssignmentTable() throws Exception {
         DataSource ds = ds("v5-to-v6");
@@ -359,6 +378,11 @@ class FlywayMigrationTest {
                 assertTrue(rs.next());
                 assertEquals(1, rs.getInt(1), "空库一次跑完必须留下 V15 版本记录");
             }
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '17' AND \"success\"")) {
+                assertTrue(rs.next());
+                assertEquals(1, rs.getInt(1), "空库一次跑完必须留下 V17 版本记录");
+            }
         }
         assertEquals(4000, bodyColumnWidth(ds), "空库跑完 V1..V9 后 body 应为 VARCHAR(4000)");
         assertHistoryCursorIndex(ds);
@@ -366,6 +390,56 @@ class FlywayMigrationTest {
         assertAlertHistoryIndex(ds);
         assertIncidentCases(ds);
         assertAgentRuns(ds);
+        assertAlertDiagnosisStatus(ds);
+    }
+
+    /** V16 库升级到 V17：只加诊断状态列，既有告警行必须保留并默认 undiagnosed。 */
+    @Test
+    void v17AddsDiagnosisStatusOnExistingV16Database() throws Exception {
+        DataSource ds = ds("v16-to-v17");
+        Flyway.configure()
+                .dataSource(ds)
+                .locations("classpath:db/migration")
+                .baselineOnMigrate(true)
+                .baselineVersion("1")
+                .target("16")
+                .load()
+                .migrate();
+
+        try (Connection c = ds.getConnection(); Statement st = c.createStatement()) {
+            st.execute("INSERT INTO alert_intake (tenant, alert_id, trace_id, service, env,"
+                    + " error_code, summary, alert_status, first_seen, last_seen, seen_count)"
+                    + " VALUES ('tenant-1', 'am-old', 'am-trace', 'svc', 'prod', 'E1', 'V16 old',"
+                    + " 'firing', TIMESTAMP '2026-12-01 10:00:00', TIMESTAMP '2026-12-01 10:00:00', 1)");
+        }
+
+        flyway(ds).migrate();
+
+        try (Connection c = ds.getConnection(); Statement st = c.createStatement()) {
+            try (ResultSet rs = st.executeQuery("SELECT alert_status, diagnosis_status FROM alert_intake"
+                    + " WHERE tenant = 'tenant-1' AND alert_id = 'am-old'")) {
+                assertTrue(rs.next(), "V17 升级不得丢已有告警行");
+                assertEquals("firing", rs.getString(1));
+                assertEquals("undiagnosed", rs.getString(2),
+                        "旧行必须获得默认 undiagnosed，不得假装已诊断");
+            }
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '17' AND \"success\"")) {
+                assertTrue(rs.next());
+                assertEquals(1, rs.getInt(1), "已有 V16 库升级后必须留下 V17 版本记录");
+            }
+            // 新行省略 diagnosis_status 时也必须默认 undiagnosed，而不是 NULL 或 diagnosed。
+            st.execute("INSERT INTO alert_intake (tenant, alert_id, service, env, error_code, summary,"
+                    + " alert_status, first_seen, last_seen, seen_count) VALUES ('tenant-1', 'am-new',"
+                    + " '', '', '', 'new', 'firing', TIMESTAMP '2026-12-02 10:00:00',"
+                    + " TIMESTAMP '2026-12-02 10:00:00', 1)");
+            try (ResultSet rs = st.executeQuery("SELECT diagnosis_status FROM alert_intake"
+                    + " WHERE tenant = 'tenant-1' AND alert_id = 'am-new'")) {
+                assertTrue(rs.next());
+                assertEquals("undiagnosed", rs.getString(1));
+            }
+        }
+        assertAlertDiagnosisStatus(ds);
     }
 
     /** V11 库升级到 V12：只新增 outbox 表，既有事故/通知数据必须原样保留。 */

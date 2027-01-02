@@ -1,0 +1,465 @@
+package com.opspilot.alert;
+
+import com.opspilot.cache.L1CacheService;
+import com.opspilot.cache.L2SemanticCacheService;
+import com.opspilot.llm.LlmClient;
+import com.opspilot.metrics.AuditService;
+import com.opspilot.resilience.DegradationState;
+import com.opspilot.resilience.AdmissionGate;
+import com.opspilot.resilience.QuotaService;
+import com.opspilot.retrieval.HybridSearchService;
+import com.opspilot.retrieval.LegTimings;
+import com.opspilot.retrieval.ScoredChunk;
+import com.opspilot.retrieval.SearchOutcome;
+import com.opspilot.store.KvStore;
+import com.opspilot.storm.FingerprintService;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+/**
+ * OS-ALERT-1 回放集（ADR-0058）：用真实 Alertmanager 格式样本驱动网关原生 webhook，
+ * 覆盖同 fingerprint 收敛、resolved 关闭/幂等/未知、脏字段不崩、多组多告警摊平、
+ * 未授权零写入，以及 LLM/RAG 不可用时告警落库未诊断 + 恢复后回填 diagnosed。
+ *
+ * <p>推理不可用通过 @MockitoBean LlmClient / HybridSearchService 注入桩，走真实
+ * ChatOrchestrator（准入/配额/收敛/检索→LLM 管线/审计/诊断状态回填）。
+ */
+@SpringBootTest(properties = {
+        "opspilot.storage.mode=memory", "opspilot.dashscope.mode=mock",
+        "opspilot.probes.enabled=false",
+        "spring.datasource.url=jdbc:h2:mem:alertmanagerwebhook;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.username=sa", "spring.datasource.password=",
+        "opspilot.alert.retention-days=30", "opspilot.alert.max-per-tenant=500",
+        "opspilot.alert.webhook.token=test-webhook-token",
+        "opspilot.alert.webhook.tenant=tenant-am",
+        "opspilot.alert.webhook.subject=am-webhook",
+        "opspilot.alert.webhook.auth-level=3",
+        "opspilot.degrade.llm-failure-threshold=1000",
+        "opspilot.degrade.llm-open-seconds=1",
+        "opspilot.admission.tenant-permits=32"})
+class AlertmanagerWebhookReplayTest {
+
+    private static final String TENANT = "tenant-am";
+    private static final String SUBJECT = "am-webhook";
+    private static final String TOKEN = "Bearer test-webhook-token";
+    private static final String ALERT_ID = "am-a1b2c3d4e5f60718";
+    private static final LegTimings LEGS = new LegTimings(1, 1, 1, 1);
+
+    @DynamicPropertySource
+    static void jwtSecret(DynamicPropertyRegistry r) {
+        r.add("JWT_SECRET", () -> "alertmanagerwebhook".repeat(3));
+    }
+
+    @Autowired AlertmanagerWebhookController controller;
+    @Autowired AlertIntakeStore store;
+    @Autowired L1CacheService l1;
+    @Autowired L2SemanticCacheService l2;
+    @Autowired DegradationState degrade;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired FingerprintService fingerprint;
+    @Autowired AdmissionGate admission;
+    @Autowired QuotaService quota;
+    @Autowired KvStore kv;
+
+    @MockitoBean HybridSearchService search;
+    @MockitoBean LlmClient llm;
+    @MockitoBean AuditService audit;
+
+    @BeforeEach
+    void resetState() throws InterruptedException {
+        awaitAdmissionIdle();
+        store.deleteOlderThan(Instant.now().plus(1, ChronoUnit.HOURS));
+        l1.flush();
+        l2.flush();
+        kv.delete("quota:" + SUBJECT + ":" + java.time.LocalDate.now());
+        degrade.manualClear();
+        clearInvocations(audit);
+        when(search.search(anyString(), anyString(), anyInt(), anyString())).thenReturn(outcome());
+        doAnswer(inv -> {
+            @SuppressWarnings("unchecked")
+            Consumer<String> onToken = inv.getArgument(1);
+            onToken.accept("诊断答案");
+            return "诊断答案";
+        }).when(llm).streamChat(any(), any());
+    }
+
+    // ---------- AC-3 同 fingerprint 收敛 ----------
+
+    @Test
+    void duplicateFiringWithSameFingerprintConvergesToOneRow() throws Exception {
+        var first = post("duplicate-firing-01.json");
+        assertEquals(HttpStatus.OK, first.getStatusCode());
+        assertEquals(1, first.getBody().get("firing"));
+        assertEquals(1, first.getBody().get("diagnosisSubmitted"));
+        assertEquals(0, first.getBody().get("derivedFingerprint"));
+
+        AlertIntake row1 = store.find(TENANT, ALERT_ID).orElseThrow();
+        assertEquals(1, row1.seenCount());
+        assertEquals("firing", row1.alertStatus());
+        assertEquals("undiagnosed", row1.diagnosisStatus(), "先落库时必须是未诊断");
+        Instant firstSeen = row1.firstSeen();
+        awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+
+        var second = post("duplicate-firing-02.json");
+        assertEquals(HttpStatus.OK, second.getStatusCode());
+        AlertIntake row2 = store.find(TENANT, ALERT_ID).orElseThrow();
+        assertEquals(2, row2.seenCount(), "同 fingerprint 重复投递只递增 seen_count，不新建行");
+        assertEquals(firstSeen, row2.firstSeen());
+        assertTrue(row2.summary().contains("480"), "可变字段按最新投递刷新");
+        assertEquals(1, countRows(TENANT), "台账只有一行");
+        assertEquals(0, countRows("tenant-evil"), "payload 的 tenant label 不能决定租户");
+        assertTrue(store.find("tenant-evil", ALERT_ID).isEmpty());
+        awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+
+        // 收敛键仍是既有 FingerprintService.identity(alertId)，不是新造哈希
+        verify(audit, timeout(5_000).atLeastOnce()).log(any(), eq("chat"), eq("alertmanager-webhook"), eq("alert"),
+                anyString(), eq(fingerprint.identity(ALERT_ID)), anyString(), anyString(), anyBoolean(),
+                anyInt(), anyLong(), any(), any(), any(), any(), any(), any());
+    }
+
+    // ---------- AC-4 resolved 关闭 / 幂等 / 未知 / 重开 ----------
+
+    @Test
+    void resolvedClosesExistingRowIsIdempotentAndUnknownResolvedInsertsNothing() throws Exception {
+        post("duplicate-firing-01.json");
+        awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+        Instant beforeResolve = store.find(TENANT, ALERT_ID).orElseThrow().lastSeen();
+
+        var resolved = post("resolved.json");   // 逐条 status 缺席，回退组级 resolved
+        assertEquals(HttpStatus.OK, resolved.getStatusCode());
+        assertEquals(1, resolved.getBody().get("resolved"));
+        assertEquals("resolved", firstResult(resolved).get("outcome"));
+        AlertIntake closed = store.find(TENANT, ALERT_ID).orElseThrow();
+        assertEquals("resolved", closed.alertStatus());
+        assertEquals(1, closed.seenCount(), "resolved 不增加 seen_count");
+        assertFalse(closed.lastSeen().isBefore(beforeResolve));
+        Instant resolvedAt = closed.lastSeen();
+
+        var again = post("resolved.json");
+        assertEquals("already_resolved", firstResult(again).get("outcome"));
+        AlertIntake againRow = store.find(TENANT, ALERT_ID).orElseThrow();
+        assertEquals(1, againRow.seenCount());
+        assertEquals(resolvedAt, againRow.lastSeen(), "重复 resolved 幂等：不刷新 last_seen");
+
+        var explicit = post("resolved-explicit.json");   // 逐条 resolved 优先于组级 firing
+        assertEquals("already_resolved", firstResult(explicit).get("outcome"));
+        assertEquals(1, store.find(TENANT, ALERT_ID).orElseThrow().seenCount());
+
+        var unknown = post("resolved-unknown.json");
+        assertEquals("unknown", firstResult(unknown).get("outcome"));
+        assertTrue(store.find(TENANT, "am-ffffffffffffffff").isEmpty(),
+                "未知 resolved 零插入，不得新建未诊断脏行");
+        assertEquals(1, countRows(TENANT));
+
+        // resolved 后再 firing：重开同一行并重新诊断
+        var reopen = post("duplicate-firing-01.json");
+        assertEquals(HttpStatus.OK, reopen.getStatusCode());
+        AlertIntake reopened = awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+        assertEquals("firing", reopened.alertStatus());
+        assertEquals(2, reopened.seenCount());
+    }
+
+    // ---------- AC-5 脏字段 / 空数组 / 畸形根 ----------
+
+    @Test
+    void dirtyMissingAndOversizedFieldsDoNotCrash() throws Exception {
+        var dirty = post("dirty-missing.json");
+        assertEquals(HttpStatus.OK, dirty.getStatusCode());
+        Map<String, Object> body = dirty.getBody();
+        assertEquals(5, body.get("processed"));
+        assertEquals(3, body.get("firing"));
+        assertEquals(2, body.get("skipped"), "非对象元素 + 未知状态");
+        assertEquals(true, body.get("degraded"));
+        assertEquals(3, body.get("derivedFingerprint"));
+        assertEquals(3, results(dirty).size());
+        assertEquals(3, countRows(TENANT));
+        assertEquals(0, countRows("tenant-evil"), "payload tenant label 不生效");
+        assertTrue(store.find(TENANT, "am-bbbbbbbbbbbbbbbb").isEmpty(),
+                "未知状态跳过，不猜成 firing");
+
+        String firstId = String.valueOf(results(dirty).get(0).get("alertId"));
+        AlertIntake longRow = store.find(TENANT, firstId).orElseThrow();
+        assertEquals(200, longRow.summary().length(), "超长 summary 按既有列宽截断");
+        assertEquals("firing", longRow.alertStatus());
+        assertTrue(store.find(TENANT, "am-unlabeled").isPresent(),
+                "labels 类型异常降级到确定性 unlabeled 桶");
+        assertEquals(1, store.find(TENANT, "am-unlabeled").orElseThrow().seenCount());
+
+        var empty = post("empty-alerts.json");
+        assertEquals(HttpStatus.OK, empty.getStatusCode());
+        assertEquals(0, empty.getBody().get("processed"));
+        assertEquals(0, empty.getBody().get("firing"));
+        assertEquals(List.of(), empty.getBody().get("results"));
+        assertEquals(3, countRows(TENANT), "空数组零写入");
+
+        var malformed = postRaw("{\"status\":\"firing\"}");
+        assertEquals(HttpStatus.BAD_REQUEST, malformed.getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, postRaw("not-json").getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, postRaw("{\"alerts\":{}}").getStatusCode());
+        assertEquals(3, countRows(TENANT), "畸形请求零写入且不 5xx");
+        for (Map<String, Object> result : results(dirty)) {
+            awaitDiagnosis(TENANT, String.valueOf(result.get("alertId")), "diagnosed");
+        }
+    }
+
+    // ---------- 多告警组 / 多组摊平 ----------
+
+    @Test
+    void multiAlertGroupsAreFlattenedAndShareGroupTraceId() throws Exception {
+        var mixed = post("multi-alert-mixed.json");
+        assertEquals(HttpStatus.OK, mixed.getStatusCode());
+        assertEquals(3, mixed.getBody().get("processed"));
+        assertEquals(2, mixed.getBody().get("firing"));
+        assertEquals(1, mixed.getBody().get("resolved"));
+        assertEquals(0, mixed.getBody().get("skipped"));
+        assertEquals(false, mixed.getBody().get("degraded"));
+
+        AlertIntake a = store.find(TENANT, "am-1111111111111111").orElseThrow();
+        AlertIntake b = store.find(TENANT, "am-2222222222222222").orElseThrow();
+        assertTrue(store.find(TENANT, "am-3333333333333333").isEmpty());
+        assertEquals("firing", a.alertStatus(), "逐条 status 缺席回退组级 firing");
+        assertTrue(a.traceId().matches("am-[0-9a-f]{32}"));
+        assertEquals(a.traceId(), b.traceId(), "同组告警共用上游分组关联键");
+
+        var second = post("multi-group-second.json");
+        assertEquals(HttpStatus.OK, second.getStatusCode());
+        AlertIntake c = store.find(TENANT, "am-4444444444444444").orElseThrow();
+        assertNotEquals(a.traceId(), c.traceId(), "不同 groupKey 是不同事故关联");
+        assertEquals(3, countRows(TENANT));
+        awaitDiagnosis(TENANT, "am-1111111111111111", "diagnosed");
+        awaitDiagnosis(TENANT, "am-2222222222222222", "diagnosed");
+        awaitDiagnosis(TENANT, "am-4444444444444444", "diagnosed");
+    }
+
+    // ---------- AC-2 鉴权 / 租户 ----------
+
+    @Test
+    void unauthorizedRequestsNeverWriteAndPayloadTenantIsIgnored() throws Exception {
+        var noToken = post("duplicate-firing-01.json", null);
+        assertEquals(HttpStatus.UNAUTHORIZED, noToken.getStatusCode());
+        var wrongToken = post("duplicate-firing-01.json", "Bearer wrong-token");
+        assertEquals(HttpStatus.UNAUTHORIZED, wrongToken.getStatusCode());
+        assertEquals(0, countRows(TENANT), "未授权请求零写入");
+        verify(audit, times(2)).logAuthDenied(anyString(), anyString(), anyString(), anyString());
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST",
+                AlertmanagerWebhookController.PATH);
+        req.setQueryString("tenant=tenant-evil");
+        var ok = controller.receive(TOKEN, read("duplicate-firing-02.json"), req);
+        assertEquals(HttpStatus.OK, ok.getStatusCode());
+        assertTrue(store.find(TENANT, ALERT_ID).isPresent());
+        assertEquals(0, countRows("tenant-evil"), "query/header/payload 都不能指定租户");
+        awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+    }
+
+    // ---------- AC-6 降级直通：准入/配额拒绝 ----------
+
+    @Test
+    void admissionRejectionKeepsAlertStoredUndiagnosedAndReturns200() throws Exception {
+        java.util.List<AdmissionGate.Permit> held = new java.util.ArrayList<>();
+        try {
+            AdmissionGate.Permit permit;
+            while ((permit = admission.tryAcquire(TENANT)) != null) held.add(permit);
+            assertFalse(held.isEmpty(), "准入测试必须先占满本租户许可");
+
+            var resp = postRaw(firingPayload("7777777777777777", "准入拒绝告警"));
+            assertEquals(HttpStatus.OK, resp.getStatusCode(), "准入拒绝不得让 webhook 5xx");
+            assertEquals(1, resp.getBody().get("firing"));
+            assertEquals(0, resp.getBody().get("diagnosisSubmitted"));
+            assertEquals("accepted_undiagnosed", firstResult(resp).get("outcome"));
+            AlertIntake row = store.find(TENANT, "am-7777777777777777").orElseThrow();
+            assertEquals("firing", row.alertStatus());
+            assertEquals("undiagnosed", row.diagnosisStatus(), "准入拒绝必须保留告警并标记未诊断");
+            assertEquals(1, row.seenCount());
+        } finally {
+            held.forEach(AdmissionGate.Permit::release);
+        }
+    }
+
+    @Test
+    void quotaExhaustionKeepsAlertStoredUndiagnosedAndReleasesPermit() throws Exception {
+        for (int i = 0; i < quota.dailyLimit(); i++) quota.checkAndConsume(SUBJECT);
+        try {
+            var resp = postRaw(firingPayload("8888888888888888", "配额耗尽告警"));
+            assertEquals(HttpStatus.OK, resp.getStatusCode(), "配额 429 不得让 webhook 5xx");
+            assertEquals(1, resp.getBody().get("firing"));
+            assertEquals(0, resp.getBody().get("diagnosisSubmitted"));
+            assertEquals("accepted_undiagnosed", firstResult(resp).get("outcome"));
+            AlertIntake row = store.find(TENANT, "am-8888888888888888").orElseThrow();
+            assertEquals("firing", row.alertStatus());
+            assertEquals("undiagnosed", row.diagnosisStatus(), "配额 429 后告警仍落库且未诊断");
+            assertEquals(1, row.seenCount());
+            assertEquals(32, admission.availableGlobalPermits(), "precheck 429 后许可必须归还不泄漏");
+            assertEquals(32, admission.availableTenantPermits(TENANT));
+        } finally {
+            kv.delete("quota:" + SUBJECT + ":" + java.time.LocalDate.now());
+        }
+    }
+
+    // ---------- AC-6 推理不可用直通 + 恢复 ----------
+
+    @Test
+    void llmUnavailableKeepsAlertStoredUndiagnosedThenRecoveryMarksDiagnosed() throws Exception {
+        doThrow(new LlmClient.LlmHttpException(503)).when(llm).streamChat(any(), any());
+
+        var first = post("duplicate-firing-01.json");
+        assertEquals(HttpStatus.OK, first.getStatusCode(), "推理不可用不得让 webhook 5xx");
+        assertEquals(1, first.getBody().get("firing"));
+        assertEquals(1, first.getBody().get("diagnosisSubmitted"));
+        AlertIntake row = store.find(TENANT, ALERT_ID).orElseThrow();
+        assertEquals("firing", row.alertStatus());
+        assertEquals("undiagnosed", row.diagnosisStatus(), "告警先落库且明确未诊断");
+        assertEquals(1, row.seenCount());
+
+        verify(audit, timeout(5_000)).logChatFailed(any(), eq("alertmanager-webhook"), eq("alert"),
+                anyString(), any(), any(), anyString());
+        AlertIntake afterFailure = store.find(TENANT, ALERT_ID).orElseThrow();
+        assertEquals(1, afterFailure.seenCount(), "失败不丢告警、不新增行");
+        assertEquals("undiagnosed", afterFailure.diagnosisStatus(), "不能把失败假装成已诊断");
+
+        // 恢复后重复 firing 投递 → 同一行走既有诊断链路并回填 diagnosed
+        doAnswer(inv -> {
+            @SuppressWarnings("unchecked")
+            Consumer<String> onToken = inv.getArgument(1);
+            onToken.accept("恢复后的诊断答案");
+            return "恢复后的诊断答案";
+        }).when(llm).streamChat(any(), any());
+        var recovered = post("duplicate-firing-01.json");
+        assertEquals(HttpStatus.OK, recovered.getStatusCode());
+        AlertIntake diagnosed = awaitDiagnosis(TENANT, ALERT_ID, "diagnosed");
+        assertEquals("firing", diagnosed.alertStatus());
+        assertEquals(2, diagnosed.seenCount());
+        assertEquals(1, countRows(TENANT));
+    }
+
+    @Test
+    void ragUnavailableAlsoKeepsAlertStoredUndiagnosed() throws Exception {
+        when(search.search(anyString(), anyString(), anyInt(), anyString()))
+                .thenThrow(new RuntimeException("es/qdrant unavailable"));
+        String raw = firingPayload("6666666666666666", "检索不可用告警");
+        var resp = postRaw(raw);
+        assertEquals(HttpStatus.OK, resp.getStatusCode());
+        assertEquals(1, resp.getBody().get("firing"));
+        verify(audit, timeout(5_000)).logChatFailed(any(), eq("alertmanager-webhook"), eq("alert"),
+                anyString(), any(), any(), anyString());
+        AlertIntake row = store.find(TENANT, "am-6666666666666666").orElseThrow();
+        assertEquals("undiagnosed", row.diagnosisStatus());
+        assertEquals("firing", row.alertStatus());
+    }
+
+    @Test
+    void sopFallbackNeverPretendsDiagnosed() throws Exception {
+        degrade.manualSet(DegradationState.Level.L2);
+        try {
+            var resp = postRaw(firingPayload("5555555555555555", "熔断 SOP 告警"));
+            assertEquals(HttpStatus.OK, resp.getStatusCode());
+            verify(audit, timeout(5_000)).log(any(), eq("chat"), eq("alertmanager-webhook"),
+                    eq("alert"), anyString(), anyString(), anyString(), eq("sop_fallback"),
+                    eq(false), anyInt(), anyLong(), any(), any(), any(), any());
+            AlertIntake row = store.find(TENANT, "am-5555555555555555").orElseThrow();
+            assertEquals("undiagnosed", row.diagnosisStatus(), "L2 SOP 兜底不是诊断结论");
+        } finally {
+            degrade.manualClear();
+        }
+    }
+
+    // ---------- helpers ----------
+
+    private ResponseEntity<Map<String, Object>> post(String fixture) throws Exception {
+        return post(fixture, TOKEN);
+    }
+
+    private ResponseEntity<Map<String, Object>> post(String fixture, String authorization)
+            throws Exception {
+        return controller.receive(authorization, read(fixture),
+                new MockHttpServletRequest("POST", AlertmanagerWebhookController.PATH));
+    }
+
+    private ResponseEntity<Map<String, Object>> postRaw(String raw) {
+        return controller.receive(TOKEN, raw,
+                new MockHttpServletRequest("POST", AlertmanagerWebhookController.PATH));
+    }
+
+    private static String read(String fixture) throws Exception {
+        try (InputStream in = AlertmanagerWebhookReplayTest.class
+                .getResourceAsStream("/alertmanager/replay/" + fixture)) {
+            assertNotNull(in, "missing replay fixture: " + fixture);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String firingPayload(String fingerprint, String summary) {
+        return """
+                {"version":"4","groupKey":"{}/{alertname=\\"Inline\\"}","status":"firing",
+                 "receiver":"opspilot-gateway","groupLabels":{},"commonLabels":{},
+                 "commonAnnotations":{},"externalURL":"http://alertmanager:9093","alerts":[
+                  {"status":"firing","labels":{"alertname":"Inline","job":"opspilot","env":"prod"},
+                   "annotations":{"summary":"%s"},"startsAt":"2026-12-30T06:00:00.000Z",
+                   "generatorURL":"http://prometheus:9090/graph","fingerprint":"%s"}]}
+                """.formatted(summary, fingerprint);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> results(ResponseEntity<Map<String, Object>> r) {
+        return (List<Map<String, Object>>) r.getBody().get("results");
+    }
+
+    private static Map<String, Object> firstResult(ResponseEntity<Map<String, Object>> r) {
+        return results(r).get(0);
+    }
+
+    private int countRows(String tenant) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM alert_intake WHERE tenant = ?", Integer.class, tenant);
+        return n == null ? 0 : n;
+    }
+
+    private AlertIntake awaitDiagnosis(String tenant, String alertId, String expected)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
+        AlertIntake last = null;
+        while (System.nanoTime() < deadline) {
+            last = store.find(tenant, alertId).orElse(null);
+            if (last != null && expected.equals(last.diagnosisStatus())) return last;
+            Thread.sleep(25);
+        }
+        fail("diagnosis_status 未在 15s 内变为 " + expected + "：row=" + last);
+        return last;
+    }
+
+    private void awaitAdmissionIdle() throws InterruptedException {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while ((admission.availableGlobalPermits() < 32
+                || admission.availableTenantPermits(TENANT) < 32)
+                && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+    }
+
+    private static SearchOutcome outcome() {
+        ScoredChunk chunk = new ScoredChunk("chunk-am-1", "doc-am-1", "runbook",
+                "数据库连接池耗尽：先确认连接数并回滚最近变更。", "runbooks/db", "opspilot",
+                List.of("50012_DB_TIMEOUT"), 3, new ScoredChunk.Scores(1, 1, 1, 1));
+        return new SearchOutcome(List.of(chunk), "hybrid", true, false, 1.0, 3, LEGS);
+    }
+}

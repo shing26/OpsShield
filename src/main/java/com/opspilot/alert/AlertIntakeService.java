@@ -94,6 +94,83 @@ public class AlertIntakeService {
     }
 
     /**
+     * Alertmanager webhook 的 firing 落库（ADR-0058）：先落库再诊断，保证推理不可用时告警
+     * 不丢。与 {@link #record} 同为 best-effort：台账坏了不能把 webhook 变成 5xx，
+     * 也不阻断诊断链路。同一 firing 期的诊断结论保持；resolved 后重新 firing 则重置为
+     * undiagnosed，直到拿到真实诊断答案。
+     */
+    public void recordFiring(String tenant, String alertId, String traceId, String summary,
+                             String service, String env, String errorCode) {
+        if (tenant == null || tenant.isBlank() || alertId == null || alertId.isBlank()) return;
+        String s = truncOrNull(summary, MAX_SUMMARY);
+        String t = truncOrNull(traceId, MAX_TRACE);
+        String svc = truncOrNull(service, 128);
+        String e = truncOrNull(env, 32);
+        String code = truncOrNull(errorCode, 64);
+        Instant now = Instant.now();
+        try {
+            int updated = store.touchFiring(tenant, alertId, t, s, svc, e, code, now);
+            if (updated == 0) {
+                try {
+                    store.insert(new AlertIntake(tenant, alertId, t, orEmpty(svc), orEmpty(e),
+                            orEmpty(code), orEmpty(s), "firing", now, now, 1, null,
+                            AlertIntake.DIAGNOSIS_UNDIAGNOSED));
+                } catch (DuplicateKeyException race) {
+                    store.touchFiring(tenant, alertId, t, s, svc, e, code, now);
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("alert firing record failed (best-effort): tenant={} alertId={} err={}",
+                    tenant, alertId, ex.toString());
+        }
+    }
+
+    public enum ResolveOutcome {
+        RESOLVED,
+        ALREADY_RESOLVED,
+        UNKNOWN
+    }
+
+    /**
+     * resolved 关闭（ADR-0058）：只关闭既有台账行，不新建行、不提交诊断。重复 resolved
+     * 幂等（不改 seen_count/last_seen）；未知 resolved 返回 UNKNOWN 且零写入。
+     * 存储异常向上抛（webhook 回 500，让 Alertmanager 重试；与 best-effort 诊断落库不同）。
+     */
+    public ResolveOutcome resolve(String tenant, String alertId) {
+        if (tenant == null || tenant.isBlank() || alertId == null || alertId.isBlank()) {
+            return ResolveOutcome.UNKNOWN;
+        }
+        AlertIntake row = store.find(tenant, alertId).orElse(null);
+        if (row == null) return ResolveOutcome.UNKNOWN;
+        if ("resolved".equalsIgnoreCase(row.alertStatus())) {
+            return ResolveOutcome.ALREADY_RESOLVED;
+        }
+        int changed = store.markResolved(tenant, alertId, Instant.now());
+        if (changed > 0) return ResolveOutcome.RESOLVED;
+        AlertIntake again = store.find(tenant, alertId).orElse(null);
+        return again != null && "resolved".equalsIgnoreCase(again.alertStatus())
+                ? ResolveOutcome.ALREADY_RESOLVED : ResolveOutcome.UNKNOWN;
+    }
+
+    /**
+     * 诊断终态回填（best-effort）。只有真实答案（非拒答/非 SOP）才允许 diagnosed；
+     * 失败路径把尚未诊断的行保持/归一到 undiagnosed。已 resolved 的行不再被诊断回填改写。
+     */
+    public void markDiagnosis(String tenant, String alertId, boolean diagnosed) {
+        if (tenant == null || tenant.isBlank() || alertId == null || alertId.isBlank()) return;
+        try {
+            if (diagnosed) {
+                store.markDiagnosed(tenant, alertId);
+            } else {
+                store.markUndiagnosed(tenant, alertId);
+            }
+        } catch (Exception ex) {
+            log.warn("alert diagnosis status update failed (best-effort): tenant={} alertId={} err={}",
+                    tenant, alertId, ex.toString());
+        }
+    }
+
+    /**
      * 面板读取（AC4）：跨租户、{@code last_seen DESC}。返回
      * {@code {alerts, nextSince, retention_days, max_per_tenant, truncated}}。
      * 无数据时 {@code alerts=[]}，不造样例。
@@ -233,6 +310,7 @@ public class AlertIntakeService {
         m.put("errorCode", a.errorCode());
         m.put("summary", a.summary());
         m.put("alertStatus", a.alertStatus());
+        m.put("diagnosisStatus", a.diagnosisStatus());
         m.put("firstSeen", a.firstSeen() == null ? null : a.firstSeen().toEpochMilli());
         m.put("lastSeen", a.lastSeen() == null ? null : a.lastSeen().toEpochMilli());
         m.put("lastSeenMicros",

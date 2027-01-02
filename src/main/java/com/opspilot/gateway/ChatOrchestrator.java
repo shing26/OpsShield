@@ -128,7 +128,7 @@ public class ChatOrchestrator {
 
     /** 兼容旧调用（单测/内部工具）：不占准入许可。 */
     public void submit(ChatRequest req, UserContext user, ChatSink sink, String via) {
-        submit(req, user, sink, via, null);
+        submit(req, user, sink, via, null, false);
     }
 
     /** 异步编排：错误经 Failed 终态收尾（协议各自决定呈现），degrade.enter/exit 维护在飞计数。
@@ -141,9 +141,20 @@ public class ChatOrchestrator {
      */
     public void submit(ChatRequest req, UserContext user, ChatSink sink, String via,
                        AdmissionGate.Permit permit) {
+        submit(req, user, sink, via, permit, false);
+    }
+
+    /**
+     * OS-ALERT-1：Alertmanager webhook 已在网关入口先落库（保证推理不可用时不丢告警），
+     * 故用 {@code skipIntakeRecord=true} 避免同一投递在台账里被记两次 seen_count；
+     * 诊断终态仍由本次编排的 sink 包装统一回填 diagnosis_status。
+     */
+    public void submit(ChatRequest req, UserContext user, ChatSink sink, String via,
+                       AdmissionGate.Permit permit, boolean skipIntakeRecord) {
+        ChatSink effective = diagnosisTrackingSink(req, user, sink);
         if (shuttingDown) {
             if (permit != null) permit.release();
-            sink.deliver(new DeliveryOutcome.Failed(
+            effective.deliver(new DeliveryOutcome.Failed(
                     new IllegalStateException("gateway is shutting down"), List.of(), List.of()));
             return;
         }
@@ -161,7 +172,7 @@ public class ChatOrchestrator {
                 degrade.enter();
                 long startedNano = System.nanoTime();
                 try {
-                    handle(req, user, sink, via);
+                    handle(req, user, effective, via, skipIntakeRecord);
                     metrics.requestDuration((System.nanoTime() - startedNano) / 1_000_000, true);
                 } catch (ClientAbortedException aborted) {
                     // 客户端已断：不计 LLM 失败（不是上游的错），不写缓存；审计由 chat_failed 的
@@ -170,17 +181,17 @@ public class ChatOrchestrator {
                     auditAborted(req, user, via, aborted);
                     metrics.requestAborted();
                     metrics.requestDuration((System.nanoTime() - startedNano) / 1_000_000, false);
-                    sink.deliver(new DeliveryOutcome.Failed(aborted, List.of(), List.of()));
+                    effective.deliver(new DeliveryOutcome.Failed(aborted, List.of(), List.of()));
                 } catch (FailedWithContract fc) {
                     logWarn(fc.getCause());
                     auditFailed(req, user, via, fc.getCause());
                     metrics.requestDuration((System.nanoTime() - startedNano) / 1_000_000, false);
-                    sink.deliver(new DeliveryOutcome.Failed(fc.getCause(), fc.refs(), fc.actions()));
+                    effective.deliver(new DeliveryOutcome.Failed(fc.getCause(), fc.refs(), fc.actions()));
                 } catch (Exception e) {
                     logWarn(e);
                     auditFailed(req, user, via, e);
                     metrics.requestDuration((System.nanoTime() - startedNano) / 1_000_000, false);
-                    sink.deliver(new DeliveryOutcome.Failed(e, List.of(), List.of()));
+                    effective.deliver(new DeliveryOutcome.Failed(e, List.of(), List.of()));
                 } finally {
                     degrade.exit();
                     inFlight.decrementAndGet();
@@ -222,7 +233,54 @@ public class ChatOrchestrator {
         }
     }
 
-    private void handle(ChatRequest req, UserContext user, ChatSink sink, String via) throws Exception {
+    /**
+     * 告警诊断终态回填（ADR-0058）：只有经真实检索 + LLM 生成、非拒答/非 SOP 的答案才算
+     * diagnosed；拒答、澄清、L2 SOP 与失败一律不冒充已诊断。只对 source=alert ∧ alertId
+     * 生效，人工提问不受影响。台账写失败只 warn，不改变原交付。
+     */
+    private ChatSink diagnosisTrackingSink(ChatRequest req, UserContext user, ChatSink sink) {
+        String alertId = req.alertIdOrNull();
+        if (alertIntake == null || alertId == null || !"alert".equals(req.sourceOrDefault())) {
+            return sink;
+        }
+        return new ChatSink() {
+            @Override
+            public void meta(Meta meta) {
+                sink.meta(meta);
+            }
+
+            @Override
+            public void delta(String token) {
+                sink.delta(token);
+            }
+
+            @Override
+            public boolean aborted() {
+                return sink.aborted();
+            }
+
+            @Override
+            public void deliver(DeliveryOutcome outcome) {
+                boolean diagnosed = false;
+                if (outcome instanceof DeliveryOutcome.Completed completed) {
+                    AnswerPayload p = completed.payload();
+                    diagnosed = p != null && !p.refused()
+                            && p.answer() != null && !p.answer().isBlank()
+                            && !"sop_fallback".equals(p.mode())
+                            && !"clarify".equals(p.mode());
+                }
+                try {
+                    alertIntake.markDiagnosis(user.tenantId(), alertId, diagnosed);
+                } catch (Exception e) {
+                    log.warn("alert diagnosis status update failed (best-effort): {}", e.toString());
+                }
+                sink.deliver(outcome);
+            }
+        };
+    }
+
+    private void handle(ChatRequest req, UserContext user, ChatSink sink, String via,
+                        boolean skipIntakeRecord) throws Exception {
         // G1：SSE 客户端可能在首字节前就断开（等待检索/上游时最常见）。入口先判一次，
         // 避免为一个已死的连接跑完检索、精排、LLM 与缓存写。
         if (sink.aborted()) {
@@ -242,7 +300,7 @@ public class ChatOrchestrator {
         // 告警台账（ADR-0035 / 契约 AC2）：只记真实告警请求，且**必须 best-effort**——
         // 台账坏了不能拖垮排障。errorCode/alertStatus 不在 ChatRequest 里（桥不发送），
         // 故如实落空，不从前端文案猜测。
-        if ("alert".equals(source) && alertId != null && alertIntake != null) {
+        if (!skipIntakeRecord && "alert".equals(source) && alertId != null && alertIntake != null) {
             try {
                 alertIntake.record(user.tenantId(), alertId,
                         org.slf4j.MDC.get(com.opspilot.metrics.RequestIdFilter.TRACE_KEY),

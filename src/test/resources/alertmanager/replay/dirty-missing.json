@@ -1,0 +1,61 @@
+{
+  "version": "4",
+  "groupKey": "{}/{alertname=\"DirtyGroup\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "opspilot-gateway",
+  "groupLabels": {
+    "alertname": "DirtyGroup"
+  },
+  "commonLabels": {},
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093",
+  "unknownTopLevel": {"nested": true},
+  "alerts": [
+    {
+      "labels": {
+        "alertname": "DirtyA",
+        "job": "job-a",
+        "error_code": "50099_DIRTY",
+        "env": "prod"
+      },
+      "annotations": {
+        "summary": "超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要超长摘要",
+        "runbook_url": "http://runbook.example/50099"
+      },
+      "startsAt": "2026-12-30T03:00:00.000Z",
+      "unknownAlertField": {"nested": true}
+    },
+    {
+      "status": "firing",
+      "labels": "not-an-object",
+      "annotations": 42,
+      "startsAt": null,
+      "fingerprint": 12345
+    },
+    "not-an-alert-object",
+    {
+      "status": "paused",
+      "labels": {
+        "alertname": "BadStatus"
+      },
+      "annotations": {
+        "summary": "未知状态必须跳过而不是猜成 firing"
+      },
+      "fingerprint": "bbbbbbbbbbbbbbbb"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "WithTenantLabel",
+        "tenant": "tenant-evil",
+        "job": "job-b"
+      },
+      "annotations": {
+        "description": "description 作为 summary 缺席时的回退"
+      },
+      "startsAt": "2026-12-30T03:02:00.000Z",
+      "fingerprint": ""
+    }
+  ]
+}
